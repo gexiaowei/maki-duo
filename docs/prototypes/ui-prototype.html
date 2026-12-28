@@ -1,0 +1,1346 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PureMark macOS UI Prototype</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+  }
+  .prototype-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 100%;
+    font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif);
+    color: var(--foreground, #1f2328);
+  }
+
+  /* Top interactive mode selector */
+  .scene-nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .scene-tabs {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px;
+    background: var(--secondary, #f3f4f6);
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: var(--radius, 8px);
+  }
+  .scene-tab {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--muted-foreground, #656d76);
+    font-family: var(--font-sans, -apple-system, sans-serif);
+    font-size: 12.5px;
+    font-weight: 500;
+    padding: 6px 10px;
+    border-radius: calc(var(--radius, 8px) - 3px);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.15s ease;
+  }
+  .scene-tab:hover {
+    color: var(--foreground, #1f2328);
+  }
+  .scene-tab.active {
+    background: var(--card, #ffffff);
+    color: var(--foreground, #1f2328);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  }
+  .kbd-badge {
+    font-family: var(--font-mono, "SF Mono", Menlo, monospace);
+    font-size: 10.5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--muted, #eaeef2);
+    color: var(--muted-foreground, #656d76);
+    border: 1px solid var(--border, #d0d7de);
+  }
+  .scene-hint {
+    font-size: 11.5px;
+    color: var(--muted-foreground, #656d76);
+  }
+
+  /* macOS Native Window Mock */
+  .mac-window {
+    background: var(--card, #ffffff);
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+  }
+
+  /* Unified Minimal Titlebar */
+  .mac-titlebar {
+    height: 42px;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--secondary, #f3f4f6);
+    border-bottom: 1px solid var(--border, #d0d7de);
+    user-select: none;
+    gap: 8px;
+  }
+  .titlebar-left, .titlebar-center, .titlebar-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .traffic-lights {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-right: 4px;
+  }
+  .dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    display: inline-block;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+  }
+  .dot.close { background: var(--destructive, #ff5f57); }
+  .dot.min { background: var(--warning, #febc2e); }
+  .dot.max { background: var(--success, #28c840); }
+
+  .icon-btn {
+    appearance: none;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted-foreground, #656d76);
+    font-family: var(--font-sans, -apple-system, sans-serif);
+    font-size: 12px;
+    padding: 4px 7px;
+    border-radius: 6px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .icon-btn:hover {
+    background: var(--muted, #eaeef2);
+    color: var(--foreground, #1f2328);
+  }
+  .icon-btn.active {
+    background: var(--card, #ffffff);
+    color: var(--foreground, #1f2328);
+    border-color: var(--border, #d0d7de);
+  }
+  .nav-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .doc-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--foreground, #1f2328);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .doc-folder {
+    font-weight: 400;
+    color: var(--muted-foreground, #656d76);
+    font-size: 11.5px;
+  }
+  .edited-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--primary, #0969da);
+  }
+
+  .seg-pill {
+    display: inline-flex;
+    background: var(--muted, #eaeef2);
+    padding: 2px;
+    border-radius: 7px;
+    border: 1px solid var(--border, #d0d7de);
+  }
+  .seg-pill button {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--muted-foreground, #656d76);
+    font-size: 11.5px;
+    font-family: var(--font-sans, -apple-system, sans-serif);
+    padding: 3px 9px;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+  .seg-pill button.active {
+    background: var(--card, #ffffff);
+    color: var(--foreground, #1f2328);
+    font-weight: 500;
+  }
+
+  /* Workspace Body */
+  .workspace-body {
+    display: flex;
+    height: 490px;
+    background: var(--card, #ffffff);
+  }
+
+  /* TOC Sidebar */
+  .toc-sidebar {
+    width: 170px;
+    flex-shrink: 0;
+    background: var(--secondary, #f6f8fa);
+    border-right: 1px solid var(--border, #d0d7de);
+    display: flex;
+    flex-direction: column;
+    padding: 10px;
+    gap: 8px;
+  }
+  .toc-sidebar.hidden {
+    display: none;
+  }
+  .toc-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    color: var(--muted-foreground, #656d76);
+    padding: 0 4px;
+  }
+  .toc-search {
+    width: 100%;
+    padding: 5px 8px;
+    font-size: 11.5px;
+    border-radius: 6px;
+    border: 1px solid var(--border, #d0d7de);
+    background: var(--card, #ffffff);
+    color: var(--foreground, #1f2328);
+    font-family: var(--font-sans, -apple-system, sans-serif);
+  }
+  .toc-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow-y: auto;
+  }
+  .toc-item {
+    font-size: 12px;
+    padding: 5px 8px;
+    border-radius: 6px;
+    color: var(--muted-foreground, #656d76);
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .toc-item:hover {
+    background: var(--muted, #eaeef2);
+    color: var(--foreground, #1f2328);
+  }
+  .toc-item.active {
+    background: var(--accent-surface, rgba(9, 105, 218, 0.12));
+    color: var(--primary, #0969da);
+    font-weight: 600;
+  }
+  .toc-h2 { padding-left: 18px; }
+  .toc-h3 { padding-left: 28px; font-size: 11.5px; }
+
+  /* Panes container */
+  .panes {
+    flex: 1;
+    display: flex;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  /* Native NSTextView Editor Pane */
+  .editor-pane {
+    flex: 1;
+    min-width: 0;
+    padding: 18px 20px;
+    overflow-y: auto;
+    font-family: var(--font-mono, "SF Mono", Menlo, monospace);
+    font-size: 12.5px;
+    line-height: 1.7;
+    border-right: 1px solid var(--border, #d0d7de);
+    background: var(--card, #ffffff);
+  }
+  .editor-pane.centered-single {
+    border-right: none;
+    max-width: 580px;
+    margin: 0 auto;
+    padding: 26px 22px;
+  }
+  .md-block {
+    margin-bottom: 11px;
+    transition: opacity 0.18s ease;
+  }
+  .focus-enabled .md-block:not(.active-para) {
+    opacity: 0.28;
+  }
+  .syn-punct {
+    color: var(--muted-foreground, #656d76);
+    opacity: 0.65;
+    font-weight: 400;
+  }
+  .syn-h1 {
+    font-family: var(--font-sans, -apple-system, sans-serif);
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--foreground, #1f2328);
+    line-height: 1.4;
+  }
+  .syn-h2 {
+    font-family: var(--font-sans, -apple-system, sans-serif);
+    font-size: 15px;
+    font-weight: 650;
+    color: var(--foreground, #1f2328);
+  }
+  .syn-bold {
+    font-weight: 700;
+    color: var(--foreground, #1f2328);
+  }
+  .syn-code-inline {
+    background: var(--code-background, #f3f4f6);
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: 1px solid var(--border, #d0d7de);
+    font-size: 11.5px;
+  }
+  .syn-link {
+    color: var(--primary, #0969da);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+  }
+  .syn-codeblock {
+    background: var(--code-background, #f6f8fa);
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 8px;
+    padding: 8px 11px;
+    font-size: 11.5px;
+    line-height: 1.55;
+  }
+  .syn-quote {
+    border-left: 3px solid var(--primary, #0969da);
+    padding-left: 10px;
+    color: var(--muted-foreground, #656d76);
+  }
+  .cursor-bar {
+    display: inline-block;
+    width: 2px;
+    height: 14px;
+    background: var(--primary, #0969da);
+    vertical-align: text-bottom;
+    margin-left: 1px;
+  }
+
+  /* Preview WebView Pane */
+  .preview-pane {
+    flex: 1;
+    min-width: 0;
+    padding: 18px 22px;
+    overflow-y: auto;
+    font-family: var(--font-sans, -apple-system, sans-serif);
+    font-size: 13px;
+    line-height: 1.68;
+    background: var(--card, #ffffff);
+  }
+  .preview-pane h1 {
+    font-size: 19px;
+    margin: 0 0 10px 0;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border, #d0d7de);
+  }
+  .preview-pane h2 {
+    font-size: 15px;
+    margin: 12px 0 7px 0;
+  }
+  .preview-pane p {
+    margin: 0 0 10px 0;
+  }
+  .callout-box {
+    background: var(--accent-surface, rgba(9, 105, 218, 0.08));
+    border-left: 3px solid var(--primary, #0969da);
+    border-radius: 6px;
+    padding: 8px 11px;
+    font-size: 12px;
+    margin-bottom: 11px;
+  }
+  .callout-title {
+    font-weight: 600;
+    color: var(--primary, #0969da);
+    margin-bottom: 2px;
+    font-size: 11.5px;
+  }
+  .render-code {
+    background: var(--code-background, #f6f8fa);
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 8px;
+    padding: 9px 11px;
+    margin-bottom: 11px;
+    font-family: var(--font-mono, "SF Mono", Menlo, monospace);
+    font-size: 11.5px;
+    position: relative;
+  }
+  .copy-chip {
+    position: absolute;
+    top: 6px;
+    right: 7px;
+    font-size: 10px;
+    font-family: var(--font-sans, -apple-system, sans-serif);
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--card, #ffffff);
+    border: 1px solid var(--border, #d0d7de);
+    color: var(--muted-foreground, #656d76);
+  }
+  .mermaid-card {
+    border: 1px solid var(--border, #d0d7de);
+    background: var(--secondary, #f6f8fa);
+    border-radius: 8px;
+    padding: 9px;
+    margin-bottom: 11px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 11px;
+    flex-wrap: wrap;
+  }
+  .m-node {
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: var(--card, #ffffff);
+    border: 1px solid var(--primary, #0969da);
+    font-weight: 500;
+  }
+  .m-arrow {
+    color: var(--muted-foreground, #656d76);
+    font-family: var(--font-mono, monospace);
+  }
+  .math-card {
+    text-align: center;
+    padding: 7px;
+    margin-bottom: 10px;
+    font-family: Georgia, "Times New Roman", serif;
+    font-style: italic;
+    font-size: 14.5px;
+    background: var(--secondary, #f6f8fa);
+    border-radius: 6px;
+  }
+  .task-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .task-list label {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    cursor: pointer;
+  }
+
+  /* Bottom Minimal Status Bar */
+  .mac-statusbar {
+    height: 30px;
+    padding: 0 12px;
+    background: var(--secondary, #f3f4f6);
+    border-top: 1px solid var(--border, #d0d7de);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--muted-foreground, #656d76);
+    user-select: none;
+  }
+  .status-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .sync-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--success, #1a7f37);
+    font-weight: 500;
+  }
+  .sync-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--success, #2da44e);
+  }
+
+  /* Scene 3: Dual-Monitor Visual Layout */
+  .dual-screen-stage {
+    display: none;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .monitors-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  @media (max-width: 620px) {
+    .monitors-grid { grid-template-columns: 1fr; }
+  }
+  .monitor-frame {
+    background: var(--secondary, #f3f4f6);
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 12px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .monitor-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--muted-foreground, #656d76);
+  }
+  .mini-window {
+    background: var(--card, #ffffff);
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 9px;
+    overflow: hidden;
+    height: 360px;
+    display: flex;
+    flex-direction: column;
+  }
+  .mini-bar {
+    height: 32px;
+    padding: 0 10px;
+    background: var(--muted, #eaeef2);
+    border-bottom: 1px solid var(--border, #d0d7de);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 500;
+  }
+  .mini-content {
+    padding: 14px;
+    flex: 1;
+    overflow-y: auto;
+    font-size: 12px;
+    line-height: 1.65;
+  }
+  .sync-bridge-banner {
+    padding: 10px 14px;
+    border-radius: var(--radius, 8px);
+    background: var(--secondary, #f3f4f6);
+    border: 1px solid var(--border, #d0d7de);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--muted-foreground, #656d76);
+  }
+
+  /* Scene 4: Native macOS Settings Panel */
+  .settings-stage {
+    display: none;
+  }
+  .settings-window {
+    max-width: 580px;
+    margin: 0 auto;
+    background: var(--secondary, #f3f4f6);
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+  }
+  .settings-toolbar {
+    background: var(--card, #ffffff);
+    border-bottom: 1px solid var(--border, #d0d7de);
+    padding: 10px 14px 8px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .settings-top-row {
+    display: flex;
+    align-items: center;
+  }
+  .settings-win-title {
+    margin: 0 auto;
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .settings-icon-tabs {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+  }
+  .st-tab {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--muted-foreground, #656d76);
+    padding: 6px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    font-family: var(--font-sans, -apple-system, sans-serif);
+    font-size: 11.5px;
+  }
+  .st-tab:hover {
+    background: var(--secondary, #f3f4f6);
+    color: var(--foreground, #1f2328);
+  }
+  .st-tab.active {
+    background: var(--accent-surface, rgba(9, 105, 218, 0.12));
+    color: var(--primary, #0969da);
+    font-weight: 600;
+  }
+  .st-icon {
+    font-size: 16px;
+    line-height: 1;
+  }
+
+  .settings-body {
+    padding: 16px 20px 20px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .group-caption {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--muted-foreground, #656d76);
+    margin-bottom: 6px;
+    padding-left: 4px;
+  }
+  .grouped-card {
+    background: var(--card, #ffffff);
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .form-row {
+    padding: 11px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 13px;
+    border-bottom: 1px solid var(--border, #d0d7de);
+  }
+  .form-row:last-child {
+    border-bottom: none;
+  }
+  .form-row-col {
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    border-bottom: 1px solid var(--border, #d0d7de);
+  }
+  .form-row-col:last-child {
+    border-bottom: none;
+  }
+  .row-sub {
+    font-size: 11.5px;
+    color: var(--muted-foreground, #656d76);
+    margin-top: 2px;
+  }
+
+  /* Theme Swatch Cards */
+  .theme-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+  .theme-swatch {
+    border: 1.5px solid var(--border, #d0d7de);
+    border-radius: 8px;
+    padding: 8px;
+    cursor: pointer;
+    background: var(--secondary, #f6f8fa);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 11.5px;
+  }
+  .theme-swatch.selected {
+    border-color: var(--primary, #0969da);
+    background: var(--accent-surface, rgba(9, 105, 218, 0.08));
+  }
+  .swatch-preview {
+    height: 36px;
+    border-radius: 5px;
+    padding: 5px 6px;
+    border: 1px solid var(--border, #d0d7de);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .sp-line1 { width: 55%; height: 5px; border-radius: 2px; }
+  .sp-line2 { width: 85%; height: 3px; border-radius: 2px; opacity: 0.55; }
+  .sp-line3 { width: 70%; height: 3px; border-radius: 2px; opacity: 0.55; }
+
+  /* Native Toggle Switch */
+  .mac-switch {
+    position: relative;
+    width: 36px;
+    height: 20px;
+    background: var(--muted, #d0d7de);
+    border-radius: 999px;
+    border: 1px solid var(--border, #d0d7de);
+    cursor: pointer;
+    transition: background 0.15s;
+    flex-shrink: 0;
+  }
+  .mac-switch.on {
+    background: var(--primary, #0969da);
+    border-color: var(--primary, #0969da);
+  }
+  .mac-switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #ffffff;
+    transition: transform 0.15s;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  }
+  .mac-switch.on::after {
+    transform: translateX(16px);
+  }
+
+  .path-preview-box {
+    background: var(--code-background, #f6f8fa);
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 7px;
+    padding: 8px 11px;
+    font-family: var(--font-mono, "SF Mono", Menlo, monospace);
+    font-size: 11.5px;
+    color: var(--primary, #0969da);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .live-typo-sample {
+    background: var(--secondary, #f6f8fa);
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 8px;
+    padding: 10px 12px;
+    transition: all 0.15s;
+  }
+</style>
+</head>
+<body>
+<div class="prototype-shell">
+  <!-- Interactive Prototype Switcher -->
+  <div class="scene-nav">
+    <div class="scene-tabs">
+      <button class="scene-tab active" onclick="switchScene('split', this)">
+        ① 左右双栏 <span class="kbd-badge">⌘2</span>
+      </button>
+      <button class="scene-tab" onclick="switchScene('focus', this)">
+        ② 沉浸专注 <span class="kbd-badge">⌘1</span>
+      </button>
+      <button class="scene-tab" onclick="switchScene('dual', this)">
+        ③ 跨屏双显 <span class="kbd-badge">⌘⇧P</span>
+      </button>
+      <button class="scene-tab" onclick="switchScene('settings', this)">
+        ④ 原生设置 <span class="kbd-badge">⌘,</span>
+      </button>
+    </div>
+    <span class="scene-hint">可点击切换 4 种界面态体验交互</span>
+  </div>
+
+  <!-- SCENE 1 & 2: Main Window (Split / Focus Single) -->
+  <div id="mainWindowStage" class="mac-window">
+    <div class="mac-titlebar">
+      <div class="titlebar-left">
+        <div class="traffic-lights">
+          <span class="dot close"></span>
+          <span class="dot min"></span>
+          <span class="dot max"></span>
+        </div>
+        <button class="icon-btn active" id="tocToggleBtn" onclick="toggleTOC()" title="切换大纲侧边栏 (⌘⇧O)">
+          ☰ 大纲
+        </button>
+        <div class="nav-group" title="本地关联 .md 跳转历史">
+          <button class="icon-btn">◀</button>
+          <button class="icon-btn" style="opacity:0.45;">▶</button>
+        </div>
+      </div>
+
+      <div class="titlebar-center">
+        <span class="doc-title">
+          architecture.md
+          <span class="edited-dot" title="已自动保存草稿"></span>
+          <span class="doc-folder">— ~/Notes</span>
+        </span>
+      </div>
+
+      <div class="titlebar-right">
+        <div class="seg-pill">
+          <button id="pillSource" onclick="setPaneMode('source')">源码</button>
+          <button id="pillSplit" class="active" onclick="setPaneMode('split')">双栏</button>
+          <button id="pillRead" onclick="setPaneMode('read')">阅读</button>
+        </div>
+        <button class="icon-btn" onclick="triggerDualScene()" title="弹出独立副屏预览窗口 (⌘⇧P)">
+          ⧉ 副屏
+        </button>
+      </div>
+    </div>
+
+    <div class="workspace-body">
+      <!-- Left Collapsible TOC -->
+      <aside class="toc-sidebar" id="tocSidebar">
+        <div class="toc-header">
+          <span>文档大纲 (TOC)</span>
+          <span>4 节</span>
+        </div>
+        <input class="toc-search" type="text" placeholder="过滤章节..." oninput="filterTOC(this.value)">
+        <div class="toc-list" id="tocList">
+          <div class="toc-item active" onclick="selectTOC(this)">1. 架构设计目标</div>
+          <div class="toc-item toc-h2" onclick="selectTOC(this)">1.1 双核渲染管线</div>
+          <div class="toc-item toc-h2" onclick="selectTOC(this)">1.2 本地链接贴图</div>
+          <div class="toc-item toc-h3" onclick="selectTOC(this)">草稿自动迁移</div>
+          <div class="toc-item" onclick="selectTOC(this)">2. 公式与同步延迟</div>
+          <div class="toc-item" onclick="selectTOC(this)">3. 里程碑检查项</div>
+        </div>
+      </aside>
+
+      <!-- Editor + Live Preview Panes -->
+      <div class="panes" id="panesContainer">
+        <!-- Left Native NSTextView -->
+        <div class="editor-pane" id="editorPane">
+          <div class="md-block">
+            <span class="syn-h1"><span class="syn-punct"># </span>1. 架构设计目标</span>
+          </div>
+          <div class="md-block active-para">
+            PureMark 采用 <span class="syn-punct">**</span><span class="syn-bold">原生 AppKit 编辑核</span><span class="syn-punct">**</span> + 离线 <span class="syn-code-inline">`WKWebView`</span>，兼顾 Typora 的呼吸感与<span class="syn-punct">[</span><span class="syn-link" title="⌘+Click 跳转本地关联文档">双屏对照能力</span><span class="syn-punct">](./dual-screen.md)</span>。<span class="cursor-bar"></span>
+          </div>
+          <div class="md-block syn-quote">
+            <span class="syn-punct">&gt; [!TIP]</span><br>
+            <span class="syn-punct">&gt; </span>截图按 <span class="syn-code-inline">`⌘V`</span> 自动存入 <span class="syn-code-inline">`assets/`</span> 目录。
+          </div>
+          <div class="md-block">
+            <span class="syn-h2"><span class="syn-punct">## </span>1.1 双核渲染管线</span>
+          </div>
+          <div class="md-block syn-codeblock">
+            <span class="syn-punct">```mermaid</span><br>
+            graph LR; NSTextView --&gt; AST --&gt; WebPreview<br>
+            <span class="syn-punct">```</span>
+          </div>
+          <div class="md-block syn-codeblock">
+            <span class="syn-punct">```swift</span><br>
+            func pasteImage(_ img: NSImage) -&gt; URL {<br>
+            &nbsp;&nbsp;assetManager.saveToRelativeAssets(img)<br>
+            }<br>
+            <span class="syn-punct">```</span>
+          </div>
+          <div class="md-block">
+            帧同步预算：<span class="syn-punct">$$</span>T_{sync} = \sum_{i=1}^{n} \Delta t_i \le 16\text{ ms}<span class="syn-punct">$$</span>
+          </div>
+        </div>
+
+        <!-- Right Offline WebKit Preview -->
+        <div class="preview-pane" id="previewPane">
+          <h1>1. 架构设计目标</h1>
+          <p>
+            PureMark 采用 <strong>原生 AppKit 编辑核</strong> + 离线 <span class="syn-code-inline">WKWebView</span>，兼顾 Typora 的呼吸感与 <span class="syn-link">双屏对照能力 ↗</span>。
+          </p>
+          <div class="callout-box">
+            <div class="callout-title">💡 TIP</div>
+            截图按 <span class="syn-code-inline">⌘V</span> 自动存入同级 <span class="syn-code-inline">assets/</span> 目录，未保存草稿在 <span class="syn-code-inline">⌘S</span> 时自动迁移。
+          </div>
+
+          <h2>1.1 双核渲染管线</h2>
+          <div class="mermaid-card">
+            <span class="m-node">NSTextView</span>
+            <span class="m-arrow">─▶</span>
+            <span class="m-node">Swift AST</span>
+            <span class="m-arrow">─▶</span>
+            <span class="m-node">离线预览</span>
+          </div>
+
+          <div class="render-code">
+            <span class="copy-chip">复制 Swift</span>
+            <div><strong>func</strong> pasteImage(_ img: NSImage) -&gt; URL {</div>
+            <div>&nbsp;&nbsp;assetManager.saveToRelativeAssets(img)</div>
+            <div>}</div>
+          </div>
+
+          <div class="math-card">
+            T<sub>sync</sub> = ∑<sub>i=1</sub><sup>n</sup> Δt<sub>i</sub> ≤ 16 ms
+          </div>
+
+          <ul class="task-list">
+            <li><label><input type="checkbox" checked> 原生 NSTextView AST 语法染色与贴图</label></li>
+            <li><label><input type="checkbox" checked> 行号级精准双栏 &amp; 跨屏同步滚动</label></li>
+            <li><label><input type="checkbox"> 预览区点击复选框自动回写源码</label></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Typora-like Minimal Statusbar -->
+    <div class="mac-statusbar">
+      <div class="status-group">
+        <button class="icon-btn" id="focusToggleBtn" onclick="toggleFocusMode()">
+          ◎ 专注模式: 关
+        </button>
+        <span>Ln 4, Col 38</span>
+      </div>
+      <div class="status-group">
+        <span class="sync-pill" id="syncStatusIndicator">
+          <span class="sync-dot"></span> 行号同步滚动已开启
+        </span>
+        <span>1,284 字 · 约 4 分钟</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- SCENE 3: Dual-Monitor Detached Preview Workflow -->
+  <div id="dualScreenStage" class="dual-screen-stage">
+    <div class="monitors-grid">
+      <div class="monitor-frame">
+        <div class="monitor-label">
+          <span>🖥 主显示器（MacBook 内置屏）</span>
+          <span class="kbd-badge">100% 沉浸写源码</span>
+        </div>
+        <div class="mini-window">
+          <div class="mini-bar">
+            <span>● ● ● &nbsp; architecture.md — 编辑中</span>
+            <span style="color:var(--primary, #0969da);">已连接副屏 ⧉</span>
+          </div>
+          <div class="mini-content" style="font-family:var(--font-mono, monospace);">
+            <div style="font-weight:700;font-size:15px;margin-bottom:8px;font-family:var(--font-sans, sans-serif);">
+              <span class="syn-punct"># </span>1. 架构设计目标
+            </div>
+            <p style="margin:0 0 10px 0;">
+              主屏自动展开为无干扰宽版心源码模式，配合<strong>打字机居中滚动</strong>专注创作...<span class="cursor-bar"></span>
+            </p>
+            <div class="syn-codeblock" style="margin-bottom:10px;">
+              ```mermaid<br>
+              sequenceDiagram<br>
+              &nbsp;&nbsp;Editor-&gt;&gt;DetachedWindow: 广播文本 &amp; 可见首行行号<br>
+              ```
+            </div>
+            <div style="color:var(--muted-foreground, #656d76);">
+              ![](assets/img-20261227-2028.png)
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="monitor-frame">
+        <div class="monitor-label">
+          <span>🖥 外接副屏（独立原生 NSWindow）</span>
+          <span class="kbd-badge">⌘⇧P 实时同步预览</span>
+        </div>
+        <div class="mini-window">
+          <div class="mini-bar">
+            <span>● ● ● &nbsp; 预览 — architecture.md</span>
+            <span style="color:var(--success, #1a7f37);">● 毫秒级同步中</span>
+          </div>
+          <div class="mini-content">
+            <div style="font-weight:700;font-size:16px;padding-bottom:6px;border-bottom:1px solid var(--border, #d0d7de);margin-bottom:8px;">
+              1. 架构设计目标
+            </div>
+            <p style="margin:0 0 10px 0;">
+              副屏独立窗口全屏展示宽表格、大型架构图与长公式，无需频繁 <span class="syn-code-inline">⌘/</span> 来回切换。
+            </p>
+            <div class="mermaid-card" style="flex-direction:column;align-items:stretch;text-align:center;">
+              <div style="display:flex;justify-content:space-around;align-items:center;">
+                <span class="m-node">主屏 Editor</span>
+                <span class="m-arrow">── DocumentSession ──▶</span>
+                <span class="m-node">副屏 Preview</span>
+              </div>
+              <span style="font-size:11px;color:var(--muted-foreground, #656d76);">关闭副屏窗口后，预览自动无缝归位主窗口</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sync-bridge-banner">
+      <span>✨ <strong>双屏状态联动</strong>：主屏打字、贴图或滚动时，副屏按 <span class="syn-code-inline">data-line-start</span> 实时对齐；关闭副屏自动恢复单窗双栏。</span>
+      <button class="icon-btn active" onclick="switchScene('split', document.querySelectorAll('.scene-tab')[0])">返回主窗口</button>
+    </div>
+  </div>
+
+  <!-- SCENE 4: Native macOS Grouped Card Settings UI -->
+  <div id="settingsStage" class="settings-stage">
+    <div class="settings-window">
+      <div class="settings-toolbar">
+        <div class="settings-top-row">
+          <div class="traffic-lights">
+            <span class="dot close"></span>
+            <span class="dot min"></span>
+            <span class="dot max" style="opacity:0.35;"></span>
+          </div>
+          <span class="settings-win-title">PureMark 设置</span>
+        </div>
+        <div class="settings-icon-tabs">
+          <button class="st-tab active" onclick="switchSettingsTab('appearance', this)">
+            <span class="st-icon">🎨</span><span>外观排版</span>
+          </button>
+          <button class="st-tab" onclick="switchSettingsTab('editor', this)">
+            <span class="st-icon">⌨️</span><span>编辑体验</span>
+          </button>
+          <button class="st-tab" onclick="switchSettingsTab('assets', this)">
+            <span class="st-icon">🖼</span><span>图片与链接</span>
+          </button>
+          <button class="st-tab" onclick="switchSettingsTab('render', this)">
+            <span class="st-icon">⚡️</span><span>渲染增强</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Tab 1: Appearance -->
+      <div class="settings-body" id="st-appearance">
+        <div>
+          <div class="group-caption">外观与阅读主题（点击色卡即刻生效，告别 Typora 杂乱长表单）</div>
+          <div class="grouped-card">
+            <div class="form-row">
+              <span>外观模式</span>
+              <div class="seg-pill">
+                <button class="active" onclick="activateSeg(this)">跟随系统</button>
+                <button onclick="activateSeg(this)">浅色</button>
+                <button onclick="activateSeg(this)">深色</button>
+              </div>
+            </div>
+            <div class="form-row-col">
+              <span>精选排版主题</span>
+              <div class="theme-grid">
+                <div class="theme-swatch selected" onclick="selectSwatch(this, 'Typora 极简')">
+                  <div class="swatch-preview" style="background:#ffffff;">
+                    <span class="sp-line1" style="background:#1f2328;"></span>
+                    <span class="sp-line2" style="background:#57606a;"></span>
+                    <span class="sp-line3" style="background:#0969da;"></span>
+                  </div>
+                  <span>Typora 极简</span>
+                </div>
+                <div class="theme-swatch" onclick="selectSwatch(this, 'GitHub 清爽')">
+                  <div class="swatch-preview" style="background:#f6f8fa;">
+                    <span class="sp-line1" style="background:#24292f;"></span>
+                    <span class="sp-line2" style="background:#57606a;"></span>
+                    <span class="sp-line3" style="background:#2da44e;"></span>
+                  </div>
+                  <span>GitHub 清爽</span>
+                </div>
+                <div class="theme-swatch" onclick="selectSwatch(this, 'Paper 书卷')">
+                  <div class="swatch-preview" style="background:#fbf8f1;">
+                    <span class="sp-line1" style="background:#3c3226;"></span>
+                    <span class="sp-line2" style="background:#6e5f4d;"></span>
+                    <span class="sp-line3" style="background:#9c4a1a;"></span>
+                  </div>
+                  <span>Paper 书卷</span>
+                </div>
+                <div class="theme-swatch" onclick="selectSwatch(this, 'Nord 暗夜')">
+                  <div class="swatch-preview" style="background:#2e3440;">
+                    <span class="sp-line1" style="background:#eceff4;"></span>
+                    <span class="sp-line2" style="background:#d8dee9;"></span>
+                    <span class="sp-line3" style="background:#88c0d0;"></span>
+                  </div>
+                  <span>Nord 暗夜</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="group-caption">字号与呼吸感实时预览</div>
+          <div class="grouped-card">
+            <div class="form-row">
+              <span>正文字号</span>
+              <div style="display:flex;align-items:center;gap:10px;">
+                <input type="range" min="12" max="20" value="15" oninput="updateFontSample(this.value)">
+                <span id="fontValLabel" style="font-family:var(--font-mono, monospace);font-size:12px;width:40px;">15 pt</span>
+              </div>
+            </div>
+            <div class="form-row-col">
+              <div class="live-typo-sample" id="liveTypoSample" style="font-size:15px;">
+                <strong id="sampleThemeTag">[Typora 极简]</strong> 好的 Markdown 编辑器应当隐退于文字背后，同时在你需要双屏时毫不含糊。
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Editor -->
+      <div class="settings-body" id="st-editor" style="display:none;">
+        <div>
+          <div class="group-caption">沉浸写作辅助</div>
+          <div class="grouped-card">
+            <div class="form-row">
+              <div>
+                <div>打字机居中滚动（Typewriter Scrolling）</div>
+                <div class="row-sub">打字时光标所在行始终保持在屏幕垂直中央</div>
+              </div>
+              <div class="mac-switch on" onclick="this.classList.toggle('on')"></div>
+            </div>
+            <div class="form-row">
+              <div>
+                <div>段落专注模式（Focus Mode）</div>
+                <div class="row-sub">仅高亮当前编辑段落，其余段落柔和弱化</div>
+              </div>
+              <div class="mac-switch" onclick="this.classList.toggle('on')"></div>
+            </div>
+            <div class="form-row">
+              <div>
+                <div>列表与待办回车自动续行</div>
+                <div class="row-sub">支持 - / 1. / - [ ] 自动延续与空行回车退出</div>
+              </div>
+              <div class="mac-switch on" onclick="this.classList.toggle('on')"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 3: Images & Local Links -->
+      <div class="settings-body" id="st-assets" style="display:none;">
+        <div>
+          <div class="group-caption">剪贴板贴图落盘规则（⌘V）</div>
+          <div class="grouped-card">
+            <div class="form-row">
+              <span>图片保存位置</span>
+              <div class="seg-pill">
+                <button class="active" onclick="setAssetRule('shared', this)">./assets/ 共享</button>
+                <button onclick="setAssetRule('perdoc', this)">./文件名.assets/</button>
+                <button onclick="setAssetRule('same', this)">同级目录</button>
+              </div>
+            </div>
+            <div class="form-row-col">
+              <span style="font-size:12px;color:var(--muted-foreground, #656d76);">实时生成的 Markdown 插入示例：</span>
+              <div class="path-preview-box">
+                <span id="assetPathPreview">![](assets/img-20261227-2030.png)</span>
+                <span class="kbd-badge">相对路径</span>
+              </div>
+            </div>
+            <div class="form-row">
+              <div>
+                <div>未保存新建文档支持无感贴图</div>
+                <div class="row-sub">先暂存至草稿箱，按 ⌘S 保存文档时自动迁移图片文件夹</div>
+              </div>
+              <div class="mac-switch on" onclick="this.classList.toggle('on')"></div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="group-caption">本地相对链接打开方式</div>
+          <div class="grouped-card">
+            <div class="form-row">
+              <span>点击本地 .md 链接</span>
+              <div class="seg-pill">
+                <button class="active" onclick="activateSeg(this)">当前窗口 (带 ◀/▶ 返回)</button>
+                <button onclick="activateSeg(this)">新标签页打开</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 4: Rendering -->
+      <div class="settings-body" id="st-render" style="display:none;">
+        <div>
+          <div class="group-caption">双栏与副屏渲染引擎（100% 离线内置）</div>
+          <div class="grouped-card">
+            <div class="form-row">
+              <div>
+                <div>基于源码行号的精准同步滚动</div>
+                <div class="row-sub">包含大图与 Mermaid 流程图时依然保持左右对齐</div>
+              </div>
+              <div class="mac-switch on" onclick="this.classList.toggle('on')"></div>
+            </div>
+            <div class="form-row">
+              <span>KaTeX 数学公式 ($...$ 与 $$...$$)</span>
+              <div class="mac-switch on" onclick="this.classList.toggle('on')"></div>
+            </div>
+            <div class="form-row">
+              <span>Mermaid 流程图 / 时序图离线渲染</span>
+              <div class="mac-switch on" onclick="this.classList.toggle('on')"></div>
+            </div>
+            <div class="form-row">
+              <span>预览区勾选任务列表自动回写源码</span>
+              <div class="mac-switch on" onclick="this.classList.toggle('on')"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  function switchScene(scene, btn) {
+    document.querySelectorAll('.scene-tab').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+
+    const mainWin = document.getElementById('mainWindowStage');
+    const dualWin = document.getElementById('dualScreenStage');
+    const setWin = document.getElementById('settingsStage');
+
+    mainWin.style.display = 'none';
+    dualWin.style.display = 'none';
+    setWin.style.display = 'none';
+
+    if (scene === 'split') {
+      mainWin.style.display = 'block';
+      setPaneMode('split');
+      setFocusMode(false);
+    } else if (scene === 'focus') {
+      mainWin.style.display = 'block';
+      setPaneMode('source');
+      document.getElementById('tocSidebar').classList.add('hidden');
+      document.getElementById('tocToggleBtn').classList.remove('active');
+      setFocusMode(true);
+    } else if (scene === 'dual') {
+      dualWin.style.display = 'flex';
+    } else if (scene === 'settings') {
+      setWin.style.display = 'block';
+    }
+  }
+
+  function triggerDualScene() {
+    switchScene('dual', document.querySelectorAll('.scene-tab')[2]);
+  }
+
+  function toggleTOC() {
+    const sb = document.getElementById('tocSidebar');
+    const btn = document.getElementById('tocToggleBtn');
+    sb.classList.toggle('hidden');
+    btn.classList.toggle('active');
+  }
+
+  function setPaneMode(mode) {
+    const ed = document.getElementById('editorPane');
+    const pr = document.getElementById('previewPane');
+    const syncInd = document.getElementById('syncStatusIndicator');
+    ['pillSource', 'pillSplit', 'pillRead'].forEach(id => {
+      document.getElementById(id).classList.remove('active');
+    });
+
+    if (mode === 'source') {
+      document.getElementById('pillSource').classList.add('active');
+      ed.style.display = 'block';
+      ed.classList.add('centered-single');
+      pr.style.display = 'none';
+      syncInd.style.display = 'none';
+    } else if (mode === 'split') {
+      document.getElementById('pillSplit').classList.add('active');
+      ed.style.display = 'block';
+      ed.classList.remove('centered-single');
+      pr.style.display = 'block';
+      syncInd.style.display = 'inline-flex';
+      if (!document.getElementById('tocToggleBtn').classList.contains('active')) {
+        document.getElementById('tocSidebar').classList.remove('hidden');
+        document.getElementById('tocToggleBtn').classList.add('active');
+      }
+    } else {
+      document.getElementById('pillRead').classList.add('active');
+      ed.style.display = 'none';
+      pr.style.display = 'block';
+      syncInd.style.display = 'none';
+    }
+  }
+
+  function setFocusMode(enabled) {
+    const ed = document.getElementById('editorPane');
+    const btn = document.getElementById('focusToggleBtn');
+    if (enabled) {
+      ed.classList.add('focus-enabled');
+      btn.classList.add('active');
+      btn.textContent = '◎ 专注模式: 开';
+    } else {
+      ed.classList.remove('focus-enabled');
+      btn.classList.remove('active');
+      btn.textContent = '◎ 专注模式: 关';
+    }
+  }
+
+  function toggleFocusMode() {
+    const ed = document.getElementById('editorPane');
+    setFocusMode(!ed.classList.contains('focus-enabled'));
+  }
+
+  function selectTOC(el) {
+    document.querySelectorAll('.toc-item').forEach(i => i.classList.remove('active'));
+    el.classList.add('active');
+  }
+
+  function filterTOC(q) {
+    const term = q.trim().toLowerCase();
+    document.querySelectorAll('.toc-item').forEach(item => {
+      item.style.display = item.textContent.toLowerCase().includes(term) ? 'block' : 'none';
+    });
+  }
+
+  function switchSettingsTab(tabId, btn) {
+    document.querySelectorAll('.st-tab').forEach(t => t.classList.remove('active'));
+    btn.classList.add('active');
+    ['appearance', 'editor', 'assets', 'render'].forEach(id => {
+      document.getElementById('st-' + id).style.display = (id === tabId) ? 'flex' : 'none';
+    });
+  }
+
+  function activateSeg(btn) {
+    btn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  }
+
+  function selectSwatch(card, name) {
+    document.querySelectorAll('.theme-swatch').forEach(c => c.classList.remove('selected'));
+    card.classList.add('selected');
+    document.getElementById('sampleThemeTag').textContent = '[' + name + ']';
+  }
+
+  function updateFontSample(val) {
+    document.getElementById('fontValLabel').textContent = val + ' pt';
+    document.getElementById('liveTypoSample').style.fontSize = val + 'px';
+  }
+
+  function setAssetRule(rule, btn) {
+    activateSeg(btn);
+    const box = document.getElementById('assetPathPreview');
+    if (rule === 'shared') {
+      box.textContent = '![](assets/img-20261227-2030.png)';
+    } else if (rule === 'perdoc') {
+      box.textContent = '![](architecture.assets/img-20261227-2030.png)';
+    } else {
+      box.textContent = '![](img-20261227-2030.png)';
+    }
+  }
+</script>
+</body>
+</html>

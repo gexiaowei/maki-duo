@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  .cmp {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    width: 100%;
+    font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif);
+    color: var(--foreground, #1e293b);
+  }
+  @media (max-width: 620px) { .cmp { grid-template-columns: 1fr; } }
+  .panel {
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 11px;
+    background: var(--card, #ffffff);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .p-head {
+    height: 34px;
+    padding: 0 12px;
+    background: var(--secondary, #f6f8fa);
+    border-bottom: 1px solid var(--border, #d0d7de);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+  .badge-old {
+    font-size: 10.5px;
+    padding: 1.5px 7px;
+    border-radius: 999px;
+    background: rgba(239, 68, 68, 0.14);
+    color: #ef4444;
+  }
+  .badge-new {
+    font-size: 10.5px;
+    padding: 1.5px 7px;
+    border-radius: 999px;
+    background: rgba(34, 197, 94, 0.16);
+    color: #16a34a;
+  }
+  .p-body {
+    padding: 14px 10px;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+  }
+  .p-body svg { max-width: 100%; height: auto; }
+</style>
+</head>
+<body>
+<div class="cmp">
+  <!-- Before: Mermaid Default 1:1 Square Diamond (b = w + h = 168x168, rankSpacing=50) -->
+  <div class="panel" style="opacity:0.78;">
+    <div class="p-head">
+      <span>修改前（Mermaid 原生 1:1 正方菱形）</span>
+      <span class="badge-old">菱形高 168px · 松散</span>
+    </div>
+    <div class="p-body">
+      <svg viewBox="0 0 320 400" width="300" height="375">
+        <rect x="35" y="10" width="250" height="52" rx="8" fill="var(--card, #fff)" stroke="#0284c7" stroke-width="1.6"/>
+        <text x="160" y="32" text-anchor="middle" fill="var(--foreground)" font-size="12.5" font-weight="600">1. CRM 后台发起问卷推送任务</text>
+        <text x="160" y="50" text-anchor="middle" fill="var(--muted-foreground)" font-size="11.5">（生成 taskId 并绑定问卷 ID）</text>
+
+        <line x1="160" y1="62" x2="160" y2="104" stroke="#64748b" stroke-width="1.65"/>
+        <polygon points="160,112 156.5,103.6 163.5,103.6" fill="#64748b"/>
+
+        <!-- Tall 168px square rotated 45 deg -->
+        <polygon points="160,113 244,197 160,281 76,197" fill="var(--card, #fff)" stroke="#0284c7" stroke-width="1.6"/>
+        <text x="160" y="201" text-anchor="middle" fill="var(--foreground)" font-size="12.5">2. 消息触达通道</text>
+
+        <line x1="160" y1="281" x2="160" y2="330" stroke="#64748b" stroke-width="1.65"/>
+        <text x="160" y="309" text-anchor="middle" fill="var(--foreground)" font-size="11.5" font-weight="600">已授权订阅</text>
+        <polygon points="160,338 156.5,329.6 163.5,329.6" fill="#64748b"/>
+
+        <rect x="55" y="339" width="210" height="50" rx="8" fill="var(--card, #fff)" stroke="#0284c7" stroke-width="1.6"/>
+        <text x="160" y="361" text-anchor="middle" fill="var(--foreground)" font-size="12.5" font-weight="600">小程序订阅消息</text>
+        <text x="160" y="379" text-anchor="middle" fill="var(--muted-foreground)" font-size="11.5">点击直达小程序引导页</text>
+      </svg>
+    </div>
+  </div>
+
+  <!-- After: Patched Compact Architectural Rhombus (201x60, rankSpacing=30, Amber Accent + Pill Edge Badge) -->
+  <div class="panel">
+    <div class="p-head">
+      <span>修改后（紧凑扁菱形 + 30px 层距 + 胶囊标签）</span>
+      <span class="badge-new">菱形高 60px · 节省 38% 总高</span>
+    </div>
+    <div class="p-body">
+      <svg viewBox="0 0 320 264" width="300" height="248">
+        <rect x="35" y="10" width="250" height="52" rx="8" fill="var(--card, #fff)" stroke="#38bdf8" stroke-width="1.6"/>
+        <text x="160" y="32" text-anchor="middle" fill="var(--foreground)" font-size="12.5" font-weight="600">1. CRM 后台发起问卷推送任务</text>
+        <text x="160" y="50" text-anchor="middle" fill="var(--muted-foreground)" font-size="11.5">（生成 taskId 并绑定问卷 ID）</text>
+
+        <line x1="160" y1="62" x2="160" y2="84" stroke="#64748b" stroke-width="1.65"/>
+        <polygon points="160,92 156.5,83.6 163.5,83.6" fill="#64748b"/>
+
+        <!-- Compact 201 x 60 architectural rhombus with warm amber semantic border -->
+        <polygon points="160,93 260,123 160,153 60,123" fill="var(--card, #fff)" stroke="#f59e0b" stroke-width="1.65" stroke-linejoin="round"/>
+        <text x="160" y="127" text-anchor="middle" fill="var(--foreground)" font-size="12.5" font-weight="600">2. 消息触达通道</text>
+
+        <line x1="160" y1="153" x2="160" y2="193" stroke="#64748b" stroke-width="1.65"/>
+        <rect x="118" y="162" width="84" height="20" rx="10" fill="var(--secondary)" stroke="var(--border)" stroke-width="1.1"/>
+        <text x="160" y="176" text-anchor="middle" fill="var(--foreground)" font-size="11" font-weight="600">已授权订阅</text>
+        <polygon points="160,201 156.5,192.6 163.5,192.6" fill="#64748b"/>
+
+        <rect x="55" y="202" width="210" height="50" rx="8" fill="var(--card, #fff)" stroke="#38bdf8" stroke-width="1.6"/>
+        <text x="160" y="224" text-anchor="middle" fill="var(--foreground)" font-size="12.5" font-weight="600">小程序订阅消息</text>
+        <text x="160" y="242" text-anchor="middle" fill="var(--muted-foreground)" font-size="11.5">点击直达小程序引导页</text>
+      </svg>
+    </div>
+  </div>
+</div>
+</body>
+</html>

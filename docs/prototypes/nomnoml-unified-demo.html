@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  .root {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif);
+    color: var(--foreground, #1e293b);
+  }
+  .card {
+    border: 1px solid var(--border, #323744);
+    border-radius: 11px;
+    background: var(--card, #1e222b);
+    overflow: hidden;
+  }
+  .bar {
+    height: 36px;
+    padding: 0 12px;
+    background: var(--secondary, #262b36);
+    border-bottom: 1px solid var(--border, #323744);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+  }
+  .tag {
+    font-family: var(--font-mono, "SF Mono", Menlo, monospace);
+    font-weight: 600;
+    color: var(--muted-foreground, #94a3b8);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #28c840; }
+  .stage {
+    padding: 18px 14px;
+    display: flex;
+    justify-content: center;
+    overflow-x: auto;
+  }
+  .stage svg { max-width: 100%; height: auto; }
+  .pill-btn {
+    appearance: none;
+    border: 1px solid var(--border, #323744);
+    background: var(--card, #1e222b);
+    color: var(--foreground, #eef2f6);
+    font-size: 11px;
+    padding: 3px 9px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<div class="root">
+  <div class="card">
+    <div class="bar">
+      <span class="tag"><span class="dot"></span>NOMNOML · UML（已统一圆角卡片 + 顶栏色带 + 1px 细分割线 + SF Mono 成员字体）</span>
+      <button class="pill-btn" onclick="flipMode()" id="modeBtn">切换深/浅色预览</button>
+    </div>
+    <div class="stage" id="umlStage"></div>
+  </div>
+</div>
+
+<script id="raw-svg-data" type="text/plain"><svg version="1.1" baseProfile="full" width="578.0" height="430.0" viewBox="0 0 578 430" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:ev="http://www.w3.org/2001/xml-events">
+	<desc >#lineWidth: 1.5
+	#padding: 13
+	#spacing: 58
+	#leading: 1.55
+	#fontSize: 12
+	#arrowSize: 0.78
+	#edges: rounded
+	#bendSize: 0.28
+	#background: transparent
+	#direction: right
+	[DocumentSession|+fileURL: URL?;+topVisibleLine: Double|+save();+goBack()]
+	[&lt;abstract&gt;DiagramRenderer|+renderSVG(code);+retainLastValidFrame()]
+	[MermaidEngine|+theme: BaseHighContrast|+renderFlowchart()]
+	[DocumentSession] -&gt; [DiagramRenderer]
+	[MermaidEngine] -:&gt; [DiagramRenderer]</desc>
+	<g stroke-width="1.0" text-align="left" font="12pt Helvetica, Arial, sans-serif" font-size="12pt" font-family="Helvetica" font-weight="normal" font-style="normal">
+		<g font-family="Helvetica" font-size="12pt" font-weight="bold" font-style="normal" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" stroke="#33322E">
+			<g stroke="transparent" fill="transparent">
+				<rect x="0.0" y="0.0" height="430.0" width="578.0" stroke="none"></rect>
+			</g>
+			<g transform="translate(13, 13)" fill="#33322E">
+				<g transform="translate(20, 20)" fill="#eee8d5" font-family="Helvetica" font-size="12pt" font-weight="normal" font-style="normal">
+					<path d="M225.5 85.5 L267 85.5 L327.9028247423366 132.39962051325918 L327.9 132.4 " fill="none"></path>
+					<path d="M318.2 132.6 L327.9 132.4 L325.6 123.0 L333.9 137.0 Z"></path>
+					<path d="M238.0 296.5 L267 296.5 L321.92887223348833 254.2007589734816 L321.9 254.2 " fill="none"></path>
+					<path d="M325.6 259.0 L321.9 254.2 L318.2 249.4 L333.9 245.0 Z"></path>
+					<g data-name="DocumentSession">
+						<g fill="#eee8d5" stroke="#33322E" data-name="DocumentSession">
+							<rect x="12.5" y="0.0" height="171.0" width="213.0" data-name="DocumentSession"></rect>
+							<path d="M12.5 45.0 L225.5 45.0" fill="none" data-name="DocumentSession"></path>
+							<path d="M12.5 108.0 L225.5 108.0" fill="none" data-name="DocumentSession"></path>
+						</g>
+						<g transform="translate(12.5, 0)" font-family="Helvetica" font-size="12pt" font-weight="bold" font-style="normal" data-name="DocumentSession">
+							<g transform="translate(13, 13)" fill="#33322E" text-align="center" data-name="DocumentSession">
+								<text x="93.5" y="15.3" stroke="none" text-anchor="middle" data-name="DocumentSession">DocumentSession</text>
+								
+							</g>
+						</g>
+						<g transform="translate(12.5, 45)" font-family="Helvetica" font-size="12pt" font-weight="normal" font-style="normal" data-name="DocumentSession">
+							<g transform="translate(13, 13)" fill="#33322E" text-align="left" data-name="DocumentSession">
+								<text x="0.0" y="15.3" stroke="none" data-name="DocumentSession">+fileURL: URL?</text>
+								<text x="0.0" y="33.9" stroke="none" data-name="DocumentSession">+topVisibleLine: Double</text>
+								
+							</g>
+						</g>
+						<g transform="translate(12.5, 108)" font-family="Helvetica" font-size="12pt" font-weight="normal" font-style="normal" data-name="DocumentSession">
+							<g transform="translate(13, 13)" fill="#33322E" text-align="left" data-name="DocumentSession">
+								<text x="0.0" y="15.3" stroke="none" data-name="DocumentSession">+save()</text>
+								<text x="0.0" y="33.9" stroke="none" data-name="DocumentSession">+goBack()</text>
+								
+							</g>
+						</g>
+					</g>
+					<g data-name="DiagramRenderer">
+						<g fill="#eee8d5" stroke="#33322E" data-name="DiagramRenderer">
+							<rect x="296.0" y="137.0" height="108.0" width="216.0" data-name="DiagramRenderer"></rect>
+							<path d="M296.0 182.0 L512.0 182.0" fill="none" data-name="DiagramRenderer"></path>
+						</g>
+						<g transform="translate(296, 137)" font-family="Helvetica" font-size="12pt" font-weight="normal" font-style="italic" data-name="DiagramRenderer">
+							<g transform="translate(13, 13)" fill="#33322E" text-align="center" data-name="DiagramRenderer">
+								<text x="95.0" y="15.3" stroke="none" text-anchor="middle" data-name="DiagramRenderer">DiagramRenderer</text>
+								
+							</g>
+						</g>
+						<g transform="translate(296, 182)" font-family="Helvetica" font-size="12pt" font-weight="normal" font-style="normal" data-name="DiagramRenderer">
+							<g transform="translate(13, 13)" fill="#33322E" text-align="left" data-name="DiagramRenderer">
+								<text x="0.0" y="15.3" stroke="none" data-name="DiagramRenderer">+renderSVG(code)</text>
+								<text x="0.0" y="33.9" stroke="none" data-name="DiagramRenderer">+retainLastValidFrame()</text>
+								
+							</g>
+						</g>
+					</g>
+					<g data-name="MermaidEngine">
+						<g fill="#eee8d5" stroke="#33322E" data-name="MermaidEngine">
+							<rect x="0.0" y="229.0" height="135.0" width="238.0" data-name="MermaidEngine"></rect>
+							<path d="M0.0 274.0 L238.0 274.0" fill="none" data-name="MermaidEngine"></path>
+							<path d="M0.0 319.0 L238.0 319.0" fill="none" data-name="MermaidEngine"></path>
+						</g>
+						<g transform="translate(0, 229)" font-family="Helvetica" font-size="12pt" font-weight="bold" font-style="normal" data-name="MermaidEngine">
+							<g transform="translate(13, 13)" fill="#33322E" text-align="center" data-name="MermaidEngine">
+								<text x="106.0" y="15.3" stroke="none" text-anchor="middle" data-name="MermaidEngine">MermaidEngine</text>
+								
+							</g>
+						</g>
+						<g transform="translate(0, 274)" font-family="Helvetica" font-size="12pt" font-weight="normal" font-style="normal" data-name="MermaidEngine">
+							<g transform="translate(13, 13)" fill="#33322E" text-align="left" data-name="MermaidEngine">
+								<text x="0.0" y="15.3" stroke="none" data-name="MermaidEngine">+theme: BaseHighContrast</text>
+								
+							</g>
+						</g>
+						<g transform="translate(0, 319)" font-family="Helvetica" font-size="12pt" font-weight="normal" font-style="normal" data-name="MermaidEngine">
+							<g transform="translate(13, 13)" fill="#33322E" text-align="left" data-name="MermaidEngine">
+								<text x="0.0" y="15.3" stroke="none" data-name="MermaidEngine">+renderFlowchart()</text>
+								
+							</g>
+						</g>
+					</g>
+				</g>
+			</g>
+		</g>
+	</g>
+</svg></script>
+<script>
+  let forceDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+
+  function applyUnifiedStyle(isDark) {
+    const raw = document.getElementById('raw-svg-data').textContent;
+    const doc = new DOMParser().parseFromString(raw, 'image/svg+xml');
+    const svg = doc.documentElement;
+
+    const cardFill = isDark ? '#1e293b' : '#ffffff';
+    const abstractFill = isDark ? '#1f2637' : '#fafcff';
+    const primaryStroke = isDark ? '#38bdf8' : '#0284c7';
+    const abstractStroke = isDark ? '#a78bfa' : '#7c3aed';
+    const dividerStroke = isDark ? '#334155' : '#cbd5e1';
+    const headerBandFill = isDark ? 'rgba(56, 189, 248, 0.13)' : 'rgba(2, 132, 199, 0.08)';
+    const abstractBandFill = isDark ? 'rgba(167, 139, 250, 0.15)' : 'rgba(124, 58, 237, 0.08)';
+    const edgeColor = isDark ? '#94a3b8' : '#475569';
+    const titleColor = isDark ? '#f8fafc' : '#0f172a';
+    const abstractTitleColor = isDark ? '#ddd6fe' : '#5b21b6';
+    const memberColor = isDark ? '#e2e8f0' : '#334155';
+
+    svg.querySelectorAll('path').forEach(p => {
+      if (p.closest('g[data-name]')) return;
+      const f = (p.getAttribute('fill') || '').trim().toLowerCase();
+      if (f === 'none') {
+        p.setAttribute('stroke', edgeColor);
+        p.setAttribute('stroke-width', '1.6');
+      } else if (f === '#ffffff' || f === '#fff' || f === 'transparent') {
+        p.setAttribute('fill', isDark ? '#1e222b' : '#ffffff');
+        p.setAttribute('stroke', edgeColor);
+        p.setAttribute('stroke-width', '1.6');
+      } else {
+        p.setAttribute('fill', edgeColor);
+        p.setAttribute('stroke', edgeColor);
+        p.setAttribute('stroke-width', '1.2');
+      }
+    });
+
+    let clipSeq = 0;
+    let defs = svg.querySelector('defs');
+    if (!defs) {
+      defs = doc.createElementNS('http://www.w3.org/2000/svg', 'defs');
+      svg.insertBefore(defs, svg.firstChild);
+    }
+
+    Array.from(svg.querySelectorAll('g[data-name]')).forEach(g => {
+      if (g.parentElement && g.parentElement.closest('g[data-name]')) return;
+      const isAbstract = Array.from(g.querySelectorAll('g')).some(
+        sub => (sub.getAttribute('font-style') || '').toLowerCase() === 'italic'
+      );
+      const boxStroke = isAbstract ? abstractStroke : primaryStroke;
+      const boxFill = isAbstract ? abstractFill : cardFill;
+
+      const shapeGroup = g.firstElementChild;
+      if (shapeGroup) {
+        const rect = shapeGroup.querySelector('rect');
+        const dividers = Array.from(shapeGroup.querySelectorAll('path'));
+        if (rect) {
+          const rx = 9;
+          rect.setAttribute('rx', String(rx));
+          rect.setAttribute('ry', String(rx));
+          rect.setAttribute('fill', boxFill);
+          rect.setAttribute('stroke', boxStroke);
+          rect.setAttribute('stroke-width', '1.6');
+
+          if (dividers.length > 0) {
+            const dAttr = dividers[0].getAttribute('d') || '';
+            const ym = dAttr.match(/M\s*[\d.-]+\s+([\d.-]+)/i);
+            if (ym) {
+              const divY = parseFloat(ym[1]);
+              const x = parseFloat(rect.getAttribute('x') || '0');
+              const y = parseFloat(rect.getAttribute('y') || '0');
+              const w = parseFloat(rect.getAttribute('width') || '0');
+              const h = parseFloat(rect.getAttribute('height') || '0');
+              if (divY > y && w > 0 && h > 0) {
+                clipSeq += 1;
+                const clipId = 'uml-clip-' + clipSeq;
+                const clipPath = doc.createElementNS('http://www.w3.org/2000/svg', 'clipPath');
+                clipPath.setAttribute('id', clipId);
+                const clipRect = doc.createElementNS('http://www.w3.org/2000/svg', 'rect');
+                clipRect.setAttribute('x', String(x));
+                clipRect.setAttribute('y', String(y));
+                clipRect.setAttribute('width', String(w));
+                clipRect.setAttribute('height', String(h));
+                clipRect.setAttribute('rx', String(rx));
+                clipRect.setAttribute('ry', String(rx));
+                clipPath.appendChild(clipRect);
+                defs.appendChild(clipPath);
+
+                const headerBand = doc.createElementNS('http://www.w3.org/2000/svg', 'rect');
+                headerBand.setAttribute('x', String(x));
+                headerBand.setAttribute('y', String(y));
+                headerBand.setAttribute('width', String(w));
+                headerBand.setAttribute('height', String(divY - y));
+                headerBand.setAttribute('fill', isAbstract ? abstractBandFill : headerBandFill);
+                headerBand.setAttribute('stroke', 'none');
+                headerBand.setAttribute('clip-path', 'url(#' + clipId + ')');
+                shapeGroup.insertBefore(headerBand, rect.nextSibling);
+
+                const borderOverlay = rect.cloneNode(false);
+                borderOverlay.setAttribute('fill', 'none');
+                shapeGroup.appendChild(borderOverlay);
+              }
+            }
+          }
+        }
+        dividers.forEach(div => {
+          div.setAttribute('stroke', dividerStroke);
+          div.setAttribute('stroke-width', '1.1');
+        });
+      }
+
+      g.querySelectorAll('text').forEach(t => {
+        const isCenteredTitle = (t.getAttribute('text-anchor') || '') === 'middle';
+        if (isCenteredTitle) {
+          t.setAttribute('font-family', '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif');
+          t.setAttribute('font-size', '13px');
+          t.setAttribute('font-weight', '700');
+          t.setAttribute('fill', isAbstract ? abstractTitleColor : titleColor);
+        } else {
+          t.setAttribute('font-family', '"SF Mono", Menlo, Monaco, Consolas, monospace');
+          t.setAttribute('font-size', '11.5px');
+          t.setAttribute('font-weight', '500');
+          t.setAttribute('fill', memberColor);
+        }
+      });
+    });
+
+    document.getElementById('umlStage').innerHTML = new XMLSerializer().serializeToString(svg);
+  }
+
+  function flipMode() {
+    forceDark = !forceDark;
+    applyUnifiedStyle(forceDark);
+  }
+
+  applyUnifiedStyle(forceDark);
+</script>
+</body>
+</html>

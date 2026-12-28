@@ -1,0 +1,496 @@
+import AppKit
+import MakiDuoCore
+import Observation
+import SwiftUI
+
+struct ActiveDocumentSessionKey: FocusedValueKey {
+    typealias Value = DocumentSession
+}
+
+extension FocusedValues {
+    var activeDocumentSession: DocumentSession? {
+        get { self[ActiveDocumentSessionKey.self] }
+        set { self[ActiveDocumentSessionKey.self] = newValue }
+    }
+}
+
+@Observable
+@MainActor
+final class MainWindowLocalState {
+    let session: DocumentSession
+    var hudMetricIndex: Int = 0
+    var isRenameAlertPresented: Bool = false
+    var renameDraft: String = ""
+    var isViewOptionsPopoverPresented: Bool = false
+    var isDocumentPopoverPresented: Bool = false
+
+    init(initialURL: URL?) {
+        self.session = DocumentSession(initialURL: initialURL)
+    }
+}
+
+public struct MainWindowView: View {
+    @StateObject private var localHolder: ObservableHolder<MainWindowLocalState>
+    @Bindable private var settings = AppSettingsStore.shared
+    @Environment(\.openWindow) private var openWindow
+
+    public init(initialURL: URL? = nil) {
+        _localHolder = StateObject(wrappedValue: ObservableHolder { MainWindowLocalState(initialURL: initialURL) })
+    }
+
+    private var local: MainWindowLocalState { localHolder.value }
+    private var session: DocumentSession { localHolder.value.session }
+
+    private var splitVisibility: Binding<NavigationSplitViewVisibility> {
+        Binding(
+            get: { session.isSidebarVisible ? .all : .detailOnly },
+            set: { session.isSidebarVisible = ($0 != .detailOnly) }
+        )
+    }
+
+    public var body: some View {
+        @Bindable var bindableSession = session
+        @Bindable var bindableLocal = local
+
+        NavigationSplitView(columnVisibility: splitVisibility) {
+            OutlineSidebarView(session: session)
+                .navigationSplitViewColumnWidth(min: 185, ideal: 215, max: 280)
+        } detail: {
+            detailContentArea
+                .toolbar {
+                    leadingToolbarContent
+                    if #available(macOS 26.0, *) {
+                        ToolbarSpacer(.flexible)
+                    } else {
+                        ToolbarItem(placement: .principal) {
+                            Spacer()
+                        }
+                    }
+                    trailingToolbarContent
+                }
+        }
+        .navigationTitle(session.displayTitle)
+        .focusedSceneValue(\.activeDocumentSession, session)
+        .sheet(isPresented: $bindableSession.isQuickInsertPresented) {
+            QuickInsertSheetView(session: session)
+        }
+        .sheet(isPresented: $bindableSession.isExportSheetPresented) {
+            ExportSheetView(session: session, settings: settings)
+        }
+        .alert("重命名文稿", isPresented: $bindableLocal.isRenameAlertPresented) {
+            TextField("文件名", text: $bindableLocal.renameDraft)
+            Button("取消", role: .cancel) {}
+            Button("重命名") {
+                session.renameCurrentFile(to: local.renameDraft)
+            }
+        }
+        .alert(
+            "创建关联 Markdown 文稿？",
+            isPresented: Binding(
+                get: { session.missingMarkdownCandidateURL != nil },
+                set: { if !$0 { session.missingMarkdownCandidateURL = nil } }
+            ),
+            presenting: session.missingMarkdownCandidateURL
+        ) { targetURL in
+            Button("取消", role: .cancel) {
+                session.missingMarkdownCandidateURL = nil
+            }
+            Button("立即创建并打开") {
+                session.createAndOpenMissingMarkdown(targetURL)
+            }
+        } message: { targetURL in
+            Text("未找到「\(targetURL.lastPathComponent)」，是否在同级目录创建并立即跳转？")
+        }
+        .onOpenURL { incomingURL in
+            session.navigateToMarkdownFile(incomingURL, pushBackHistory: session.fileURL != nil)
+        }
+    }
+
+    // MARK: - Unified Fixed-Metric Toolbar Items (Every icon button is exact 32x28pt inside 34pt capsules)
+
+    @ToolbarContentBuilder
+    private var leadingToolbarContent: some ToolbarContent {
+        if #available(macOS 26.0, *) {
+            ToolbarItem(placement: .navigation) {
+                leadingNavigationCapsuleRow
+            }
+            .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .navigation) {
+                leadingNavigationCapsuleRow
+            }
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var trailingToolbarContent: some ToolbarContent {
+        if #available(macOS 26.0, *) {
+            ToolbarItem(placement: .primaryAction) {
+                HStack(spacing: 10) {
+                    centerModeCapsule
+                    trailingActionsCapsuleRow
+                }
+            }
+            .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .primaryAction) {
+                HStack(spacing: 10) {
+                    centerModeCapsule
+                    trailingActionsCapsuleRow
+                }
+            }
+        }
+    }
+
+    private var leadingNavigationCapsuleRow: some View {
+        @Bindable var bindableLocal = local
+        return HStack(spacing: 8) {
+            MakiToolbarCapsule {
+                MakiToolbarIconButton(
+                    icon: .navBack,
+                    help: "后退",
+                    isDisabled: !session.canGoBack
+                ) {
+                    session.goBack()
+                }
+                MakiToolbarIconButton(
+                    icon: .navForward,
+                    help: "前进",
+                    isDisabled: !session.canGoForward
+                ) {
+                    session.goForward()
+                }
+            }
+
+            Button {
+                local.isDocumentPopoverPresented.toggle()
+            } label: {
+                HStack(spacing: 6) {
+                    MakiIconImage(.docMarkdown, size: 17)
+                    Text(session.displayTitle)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    if session.isDirty {
+                        Circle()
+                            .fill(Color.accentColor)
+                            .frame(width: 6, height: 6)
+                    }
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 11)
+                .frame(height: 34)
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(Color.primary.opacity(0.045))
+                )
+                .overlay(
+                    Capsule(style: .continuous)
+                        .stroke(Color.primary.opacity(0.085), lineWidth: 0.75)
+                )
+                .contentShape(Capsule(style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .help("文稿操作")
+            .popover(isPresented: $bindableLocal.isDocumentPopoverPresented, arrowEdge: .bottom) {
+                documentMenuPopoverContent
+            }
+        }
+    }
+
+    private var centerModeCapsule: some View {
+        MakiToolbarCapsule {
+            MakiToolbarIconButton(
+                icon: .modeSource,
+                help: "源码 (⌘1)",
+                isSelected: session.viewMode == .editorOnly
+            ) {
+                session.setViewMode(.editorOnly)
+            }
+            MakiToolbarIconButton(
+                icon: .modeSplit,
+                help: "双栏 (⌘2)",
+                isSelected: session.viewMode == .split
+            ) {
+                session.setViewMode(.split)
+            }
+            MakiToolbarIconButton(
+                icon: .modePreview,
+                help: "预览 (⌘3)",
+                isSelected: session.viewMode == .previewOnly
+            ) {
+                session.setViewMode(.previewOnly)
+            }
+        }
+    }
+
+    private var trailingActionsCapsuleRow: some View {
+        @Bindable var bindableLocal = local
+        return HStack(spacing: 8) {
+            MakiToolbarCapsule {
+                MakiToolbarIconButton(
+                    icon: .actionInsert,
+                    help: "插入模板 (⇧⌘I)"
+                ) {
+                    session.isQuickInsertPresented = true
+                }
+
+                MakiToolbarIconButton(
+                    icon: session.isAuxiliaryPreviewOpen ? .actionAuxDock : .actionAuxOpen,
+                    help: "副屏预览 (⇧⌘P)",
+                    isSelected: session.isAuxiliaryPreviewOpen
+                ) {
+                    AuxiliaryPreviewWindowManager.shared.toggleAuxiliaryPreview(
+                        for: session,
+                        onOpenNewMarkdown: { url in openWindow(value: url) }
+                    )
+                }
+
+                MakiToolbarIconButton(
+                    icon: .actionExport,
+                    help: "导出 (⇧⌘E)"
+                ) {
+                    session.presentExportSheet()
+                }
+
+                MakiToolbarIconButton(
+                    icon: .actionOptions,
+                    help: "视图选项",
+                    isSelected: local.isViewOptionsPopoverPresented
+                ) {
+                    local.isViewOptionsPopoverPresented.toggle()
+                }
+                .popover(isPresented: $bindableLocal.isViewOptionsPopoverPresented, arrowEdge: .bottom) {
+                    viewOptionsPopoverContent
+                }
+            }
+        }
+    }
+
+    // MARK: - Clean Native Popovers (Preserves Full Duotone Toolbar Icons without NSPopUpButton Grey Tinting!)
+
+    private var documentMenuPopoverContent: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(session.parentFolderDisplayPath)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 8)
+                .padding(.bottom, 2)
+
+            Divider()
+
+            popoverActionRow("重命名…") {
+                local.isDocumentPopoverPresented = false
+                local.renameDraft = session.displayTitle
+                local.isRenameAlertPresented = true
+            }
+            popoverActionRow("移至…") {
+                local.isDocumentPopoverPresented = false
+                session.moveCurrentFile()
+            }
+            popoverActionRow("另存为…") {
+                local.isDocumentPopoverPresented = false
+                _ = session.saveAs()
+            }
+
+            Divider()
+
+            popoverActionRow("在访达中显示") {
+                local.isDocumentPopoverPresented = false
+                session.revealInFinder()
+            }
+            popoverActionRow("拷贝路径") {
+                local.isDocumentPopoverPresented = false
+                session.copyFilePath()
+            }
+
+            Divider()
+
+            popoverActionRow("导出…") {
+                local.isDocumentPopoverPresented = false
+                session.presentExportSheet()
+            }
+            popoverActionRow("打印…") {
+                local.isDocumentPopoverPresented = false
+                Task {
+                    await DocumentExporter.runPrintOperation(session: session, settings: settings)
+                }
+            }
+        }
+        .padding(8)
+        .frame(width: 190)
+    }
+
+    private func popoverActionRow(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title)
+                    .font(.system(size: 12.5))
+                Spacer()
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var viewOptionsPopoverContent: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Toggle("打字机滚动", isOn: $settings.typewriterScrolling)
+            Toggle("专注模式", isOn: $settings.focusMode)
+            Toggle("同步滚动", isOn: $settings.syncScrollEnabled)
+            Toggle("字数统计", isOn: $settings.showWordCountHUD)
+
+            Divider()
+
+            Text("主题")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 6) {
+                ForEach(PreviewTheme.allCases) { theme in
+                    let isSel = (settings.previewTheme == theme)
+                    Button {
+                        settings.previewTheme = theme
+                    } label: {
+                        Text(theme.displayName)
+                            .font(.system(size: 11.5, weight: isSel ? .semibold : .regular))
+                            .foregroundStyle(isSel ? Color.accentColor : .primary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(isSel ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.05))
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .font(.system(size: 12.5))
+        .padding(12)
+        .frame(width: 245)
+    }
+
+    // MARK: - Detail Area
+
+    private var detailContentArea: some View {
+        ZStack(alignment: .bottomTrailing) {
+            workspaceCanvas
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if settings.showWordCountHUD {
+                floatingWordCountCapsule
+                    .padding(.trailing, 16)
+                    .padding(.bottom, 12)
+            }
+
+            if let toast = session.toastMessage {
+                HStack {
+                    Spacer()
+                    HStack(spacing: 6) {
+                        Image(systemName: session.toastIsWarning ? "exclamationmark.triangle" : "checkmark.circle")
+                            .symbolRenderingMode(.monochrome)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(session.toastIsWarning ? Color.orange : Color.green)
+                        Text(toast)
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay(Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 0.8))
+                    .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
+                    Spacer()
+                }
+                .padding(.bottom, 14)
+                .allowsHitTesting(false)
+            }
+        }
+    }
+
+    // MARK: - Split / Single Content Canvas
+
+    @ViewBuilder
+    private var workspaceCanvas: some View {
+        switch session.viewMode {
+        case .editorOnly:
+            MakiEditorTextView(
+                session: session,
+                settings: settings,
+                isSingleCenteredColumn: true,
+                onOpenMarkdownInNewWindow: { url in openWindow(value: url) }
+            )
+
+        case .split:
+            HSplitView {
+                MakiEditorTextView(
+                    session: session,
+                    settings: settings,
+                    isSingleCenteredColumn: false,
+                    onOpenMarkdownInNewWindow: { url in openWindow(value: url) }
+                )
+                .frame(minWidth: 280, maxWidth: .infinity, maxHeight: .infinity)
+
+                MakiPreviewWebView(
+                    session: session,
+                    settings: settings,
+                    onOpenMarkdownInNewWindow: { url in openWindow(value: url) }
+                )
+                .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
+            }
+
+        case .previewOnly:
+            MakiPreviewWebView(
+                session: session,
+                settings: settings,
+                onOpenMarkdownInNewWindow: { url in openWindow(value: url) }
+            )
+        }
+    }
+
+    private var floatingWordCountCapsule: some View {
+        let stats = session.analysis.statistics
+        let labelText: String = {
+            switch local.hudMetricIndex % 3 {
+            case 0:
+                return "\(stats.wordCount) 字 · 约 \(stats.estimatedReadingMinutes) 分钟"
+            case 1:
+                return "第 \(session.cursorLine) 行，第 \(session.cursorColumn) 列"
+            default:
+                return "\(stats.diagramCount) 幅图表 · \(stats.characterCount) 字符"
+            }
+        }()
+
+        return Button {
+            local.hudMetricIndex += 1
+        } label: {
+            HStack(spacing: 5) {
+                if session.isAuxiliaryPreviewOpen {
+                    Circle()
+                        .fill(Color.green)
+                        .frame(width: 6, height: 6)
+                }
+                Text(labelText)
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(.secondary)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 8.5, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 5)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(
+                Capsule()
+                    .stroke(Color.primary.opacity(0.10), lineWidth: 0.7)
+            )
+            .shadow(color: .black.opacity(0.06), radius: 5, y: 2)
+        }
+        .buttonStyle(.plain)
+        .help("点击切换统计维度（⇧⌘W 可隐藏）")
+    }
+}

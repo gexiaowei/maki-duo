@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PureMark — Apple macOS HIG 标准原生界面规范原型</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+
+  .hig-root {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif);
+    color: var(--foreground, #1d1d1f);
+    --hig-accent: #007aff;
+    --hig-glass: color-mix(in srgb, var(--secondary, #f5f5f7) 84%, var(--card, #ffffff));
+    --hig-hairline: color-mix(in srgb, var(--foreground, #000000) 11%, transparent);
+    --hig-symbol: color-mix(in srgb, var(--foreground, #1d1d1f) 76%, transparent);
+  }
+
+  /* Prototype Scene Switcher */
+  .proto-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .proto-seg {
+    display: inline-flex;
+    padding: 3px;
+    gap: 3px;
+    background: var(--secondary, #f2f2f7);
+    border: 1px solid var(--hig-hairline);
+    border-radius: 9px;
+  }
+  .proto-seg button {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--muted-foreground, #6e6e73);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 5px 11px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .proto-seg button.active {
+    background: var(--card, #ffffff);
+    color: var(--foreground, #1d1d1f);
+    box-shadow: 0 1px 2.5px rgba(0,0,0,0.10);
+  }
+  .hig-caption {
+    font-size: 11.5px;
+    color: var(--muted-foreground, #6e6e73);
+  }
+
+  /* macOS System Menu Bar Simulation */
+  .macos-desktop-frame {
+    border-radius: 13px;
+    border: 1px solid var(--hig-hairline);
+    background: color-mix(in srgb, var(--secondary, #eef1f5) 65%, var(--card, #ffffff));
+    padding: 0 10px 12px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    position: relative;
+  }
+  .macos-menubar {
+    height: 28px;
+    margin: 0 -10px;
+    padding: 0 14px;
+    background: color-mix(in srgb, var(--card, #ffffff) 78%, transparent);
+    border-bottom: 1px solid var(--hig-hairline);
+    border-radius: 13px 13px 0 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    user-select: none;
+  }
+  .mb-items {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .mb-item {
+    padding: 3px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+    position: relative;
+  }
+  .mb-item:hover, .mb-item.open {
+    background: var(--hig-accent);
+    color: #ffffff;
+  }
+  .mb-appname { font-weight: 700; }
+
+  /* Dropdown Menu Popover */
+  .mac-dropdown {
+    display: none;
+    position: absolute;
+    top: 29px;
+    left: 190px;
+    width: 236px;
+    background: var(--card, #ffffff);
+    border: 1px solid var(--hig-hairline);
+    border-radius: 9px;
+    padding: 5px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+    z-index: 40;
+    font-size: 12px;
+    color: var(--foreground, #1d1d1f);
+  }
+  .mac-dropdown.visible { display: block; }
+  .dd-row {
+    padding: 5px 10px;
+    border-radius: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+  }
+  .dd-row:hover {
+    background: var(--hig-accent);
+    color: #ffffff;
+  }
+  .dd-row:hover .dd-sc { color: rgba(255,255,255,0.85); }
+  .dd-sc {
+    font-size: 11px;
+    color: var(--muted-foreground, #86868b);
+    font-family: -apple-system, sans-serif;
+  }
+  .dd-sep {
+    height: 1px;
+    background: var(--hig-hairline);
+    margin: 4px 6px;
+  }
+
+  /* ==============================================================
+     HIG PRIMARY DOCUMENT WINDOW (Full-Height Sidebar + NSToolbar)
+     ============================================================== */
+  .hig-window {
+    background: var(--card, #ffffff);
+    border: 1px solid var(--hig-hairline);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.14);
+    display: flex;
+    height: 515px;
+    position: relative;
+  }
+
+  /* Full-Height Liquid Glass Sidebar (HIG: Traffic lights live inside top of sidebar!) */
+  .hig-sidebar {
+    width: 196px;
+    flex-shrink: 0;
+    background: var(--hig-glass);
+    border-right: 1px solid var(--hig-hairline);
+    display: flex;
+    flex-direction: column;
+    user-select: none;
+  }
+  .hig-sidebar.collapsed {
+    display: none;
+  }
+  .sb-top-bar {
+    height: 44px;
+    padding: 0 12px 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .traffic-lights {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .tl {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 0.5px solid rgba(0, 0, 0, 0.15);
+  }
+  .tl.c { background: #ff5f57; }
+  .tl.m { background: #febc2e; }
+  .tl.z { background: #28c840; }
+
+  /* Borderless Monochrome SF Symbol Toolbar Button (HIG: No bezels!) */
+  .sf-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--hig-symbol);
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    transition: background 0.12s, color 0.12s;
+  }
+  .sf-btn:hover {
+    background: color-mix(in srgb, var(--foreground) 8%, transparent);
+    color: var(--foreground);
+  }
+  .sf-btn.active {
+    color: var(--hig-accent);
+    background: color-mix(in srgb, var(--hig-accent) 13%, transparent);
+  }
+  .sf-btn svg {
+    width: 15px;
+    height: 15px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.65;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .sb-section-label {
+    padding: 4px 14px 4px 16px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted-foreground, #86868b);
+  }
+  .sb-list {
+    padding: 2px 8px 10px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow-y: auto;
+    flex: 1;
+  }
+  /* HIG Sidebar max 2 hierarchy levels with succinct labels & accent tint */
+  .sb-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 8px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    color: var(--foreground, #1d1d1f);
+    cursor: pointer;
+  }
+  .sb-item:hover {
+    background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  }
+  .sb-item.selected {
+    background: color-mix(in srgb, var(--hig-accent) 15%, transparent);
+    color: var(--hig-accent);
+    font-weight: 600;
+  }
+  .sb-item.lvl-2 {
+    padding-left: 24px;
+    font-size: 12px;
+    color: var(--muted-foreground, #6e6e73);
+  }
+  .sb-item.lvl-2.selected {
+    color: var(--hig-accent);
+  }
+  .sb-chevron {
+    font-size: 10px;
+    opacity: 0.6;
+    width: 10px;
+  }
+
+  /* Right Main Content Column */
+  .hig-main-col {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--card, #ffffff);
+    position: relative;
+  }
+
+  /* HIG NSToolbar: 3 Logical Zones (Leading / Center / Trailing), Monochrome, No Heavy Bezels */
+  .hig-toolbar {
+    height: 44px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--hig-hairline);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-shrink: 0;
+    user-select: none;
+  }
+  .tb-zone-leading, .tb-zone-center, .tb-zone-trailing {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .collapsed-leading-controls {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    margin-right: 4px;
+  }
+  .collapsed-leading-controls.visible {
+    display: inline-flex;
+  }
+
+  .nav-pair {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+  }
+
+  /* HIG Leading Title + Document Menu Chevron */
+  .doc-title-trigger {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--foreground, #1d1d1f);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 4px 7px;
+    border-radius: 6px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .doc-title-trigger:hover {
+    background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  }
+  .doc-sub-status {
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--muted-foreground, #86868b);
+  }
+
+  /* HIG Document Menu Popover */
+  .doc-menu-popover {
+    display: none;
+    position: absolute;
+    top: 42px;
+    left: 54px;
+    width: 215px;
+    background: var(--card, #ffffff);
+    border: 1px solid var(--hig-hairline);
+    border-radius: 10px;
+    padding: 6px;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.18);
+    z-index: 30;
+    font-size: 12px;
+  }
+  .doc-menu-popover.visible { display: block; }
+
+  /* HIG Standard Segmented Picker in Center Zone */
+  .hig-segmented {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  }
+  .hig-segmented button {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--muted-foreground, #6e6e73);
+    width: 32px;
+    height: 24px;
+    border-radius: 5.5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .hig-segmented button.active {
+    background: var(--card, #ffffff);
+    color: var(--foreground, #1d1d1f);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.12);
+  }
+  .hig-segmented svg {
+    width: 14px;
+    height: 14px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.6;
+  }
+
+  /* Split Editor & Preview Canvas (Extends cleanly to bottom edge! No ugly IDE bottom bar!) */
+  .hig-canvas {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+    position: relative;
+  }
+  .pane-editor {
+    flex: 1;
+    min-width: 0;
+    padding: 22px 24px 48px 24px;
+    overflow-y: auto;
+    border-right: 1px solid var(--hig-hairline);
+    font-family: var(--font-mono, "SF Mono", Menlo, monospace);
+    font-size: 12.5px;
+    line-height: 1.75;
+  }
+  .pane-editor.single-centered {
+    border-right: none;
+    max-width: 580px;
+    margin: 0 auto;
+  }
+  .pane-preview {
+    flex: 1;
+    min-width: 0;
+    padding: 22px 26px 48px 26px;
+    overflow-y: auto;
+    font-size: 13.5px;
+    line-height: 1.7;
+  }
+
+  .muted-tok { color: var(--muted-foreground, #86868b); opacity: 0.65; }
+  .ed-h1 {
+    font-family: var(--font-sans, sans-serif);
+    font-size: 19px;
+    font-weight: 700;
+    margin-bottom: 10px;
+    line-height: 1.35;
+  }
+  .ed-p { margin-bottom: 12px; }
+  .ed-code {
+    background: color-mix(in srgb, var(--foreground) 5%, transparent);
+    border: 1px solid var(--hig-hairline);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 11.5px;
+    line-height: 1.55;
+    margin-bottom: 12px;
+  }
+  .link-tok { color: var(--hig-accent); text-decoration: underline; text-underline-offset: 2px; }
+
+  .pr-h1 {
+    font-size: 20px;
+    font-weight: 700;
+    margin: 0 0 10px 0;
+    letter-spacing: -0.01em;
+  }
+  .pr-callout {
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--hig-accent) 9%, transparent);
+    border-left: 3px solid var(--hig-accent);
+    font-size: 12.5px;
+    margin: 12px 0;
+  }
+  .pr-diag {
+    border: 1px solid var(--hig-hairline);
+    border-radius: 9px;
+    padding: 12px;
+    background: color-mix(in srgb, var(--foreground) 3%, transparent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 11.5px;
+    margin-top: 10px;
+  }
+  .pr-box {
+    padding: 5px 10px;
+    border-radius: 6px;
+    background: var(--card, #ffffff);
+    border: 1.5px solid var(--hig-accent);
+    font-weight: 600;
+  }
+
+  /* Apple Pages-style Floating Liquid Glass Word Count Pill (Bottom-Trailing, unobtrusive!) */
+  .floating-hud-pill {
+    position: absolute;
+    right: 14px;
+    bottom: 12px;
+    padding: 4px 11px;
+    border-radius: 999px;
+    background: var(--hig-glass);
+    border: 1px solid var(--hig-hairline);
+    box-shadow: 0 3px 10px rgba(0,0,0,0.08);
+    font-size: 11px;
+    color: var(--muted-foreground, #6e6e73);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .floating-hud-pill:hover {
+    color: var(--foreground, #1d1d1f);
+  }
+
+  /* ==============================================================
+     SCENE 2: HIG Native Settings Window (SF Symbols, Zero Emojis)
+     ============================================================== */
+  .hig-settings-stage {
+    display: none;
+    padding: 8px 0 4px 0;
+  }
+  .hig-settings-win {
+    max-width: 540px;
+    margin: 0 auto;
+    background: var(--secondary, #f5f5f7);
+    border: 1px solid var(--hig-hairline);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.16);
+  }
+  .hs-header {
+    background: var(--card, #ffffff);
+    border-bottom: 1px solid var(--hig-hairline);
+    padding: 10px 14px 8px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .hs-title-row {
+    display: flex;
+    align-items: center;
+  }
+  .hs-title {
+    margin: 0 auto;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding-right: 44px;
+  }
+  .hs-tabs {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+  }
+  .hs-tab {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--muted-foreground, #6e6e73);
+    padding: 6px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 500;
+  }
+  .hs-tab svg {
+    width: 20px;
+    height: 20px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.6;
+  }
+  .hs-tab.active {
+    background: color-mix(in srgb, var(--hig-accent) 13%, transparent);
+    color: var(--hig-accent);
+  }
+  .hs-content {
+    padding: 16px 20px 20px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .hs-card {
+    background: var(--card, #ffffff);
+    border: 1px solid var(--hig-hairline);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .hs-row {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--hig-hairline);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+  }
+  .hs-row:last-child { border-bottom: none; }
+  .hs-note {
+    font-size: 11px;
+    color: var(--muted-foreground, #86868b);
+    padding: 0 4px;
+  }
+  .hig-toggle {
+    width: 36px;
+    height: 20px;
+    border-radius: 999px;
+    background: var(--hig-accent);
+    position: relative;
+    cursor: pointer;
+  }
+  .hig-toggle.off {
+    background: color-mix(in srgb, var(--foreground) 20%, transparent);
+  }
+  .hig-toggle::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 18px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #ffffff;
+    transition: left 0.15s;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+  }
+  .hig-toggle.off::after { left: 2px; }
+</style>
+</head>
+<body>
+<div class="hig-root" onclick="closePopovers(event)">
+  <div class="proto-bar">
+    <div class="proto-seg">
+      <button class="active" onclick="showHIGStage('doc', this)">① HIG 主文档窗口（全高边栏 + 三区工具栏 + 菜单栏等价）</button>
+      <button onclick="showHIGStage('prefs', this)">② HIG 标准设置窗口（SF Symbols 单色图标栏）</button>
+    </div>
+    <span class="hig-caption">可点击顶部菜单「视图」、文档标题「⌄」或左侧边栏开关交互</span>
+  </div>
+
+  <div class="macos-desktop-frame">
+    <!-- Authentic macOS Top Menu Bar (HIG: Every toolbar action has a menu bar command!) -->
+    <div class="macos-menubar">
+      <div class="mb-items">
+        <span class="mb-item" style="font-weight:700;"></span>
+        <span class="mb-item mb-appname">PureMark</span>
+        <span class="mb-item">文件</span>
+        <span class="mb-item">编辑</span>
+        <span class="mb-item">插入</span>
+        <span class="mb-item">格式</span>
+        <span class="mb-item" id="viewMenuTrigger" onclick="toggleViewMenu(event)">视图</span>
+        <span class="mb-item">窗口</span>
+        <span class="mb-item">帮助</span>
+      </div>
+      <div style="font-size:11.5px;color:var(--muted-foreground);">周日 20:58</div>
+    </div>
+
+    <!-- Native macOS "View" Menu Dropdown demonstrating HIG Menu Equivalence & Standard Shortcuts -->
+    <div class="mac-dropdown" id="viewDropdown">
+      <div class="dd-row" onclick="toggleSidebar()">
+        <span id="menuSidebarLabel">隐藏边栏</span><span class="dd-sc">⌃⌘S</span>
+      </div>
+      <div class="dd-sep"></div>
+      <div class="dd-row" onclick="switchSplit('source')"><span>仅编辑器</span><span class="dd-sc">⌘1</span></div>
+      <div class="dd-row" onclick="switchSplit('split')"><span>✓ 双栏对照</span><span class="dd-sc">⌘2</span></div>
+      <div class="dd-row" onclick="switchSplit('read')"><span>仅预览</span><span class="dd-sc">⌘3</span></div>
+      <div class="dd-row"><span>在独立副屏窗口打开预览</span><span class="dd-sc">⇧⌘P</span></div>
+      <div class="dd-sep"></div>
+      <div class="dd-row"><span>打字机居中滚动</span><span class="dd-sc">⌃⌘T</span></div>
+      <div class="dd-row"><span>段落专注模式</span><span class="dd-sc">⌃⌘D</span></div>
+      <div class="dd-row" onclick="toggleHudPill()"><span>切换字数统计浮层</span><span class="dd-sc">⇧⌘W</span></div>
+      <div class="dd-sep"></div>
+      <div class="dd-row"><span>自定义工具栏…</span><span class="dd-sc"></span></div>
+      <div class="dd-row"><span>进入全屏</span><span class="dd-sc">⌃⌘F</span></div>
+    </div>
+
+    <!-- STAGE 1: HIG Primary Window -->
+    <div class="hig-window" id="higDocStage">
+      <!-- 1. Full-Height Liquid Glass Sidebar (Traffic Lights anchored inside sidebar top!) -->
+      <aside class="hig-sidebar" id="higSidebar">
+        <div class="sb-top-bar">
+          <div class="traffic-lights">
+            <span class="tl c"></span><span class="tl m"></span><span class="tl z"></span>
+          </div>
+          <!-- SF Symbol: sidebar.leading -->
+          <button class="sf-btn" onclick="toggleSidebar()" title="隐藏边栏 (⌃⌘S)">
+            <svg viewBox="0 0 18 18">
+              <rect x="2" y="3" width="14" height="12" rx="2.5"/>
+              <line x1="6.5" y1="3" x2="6.5" y2="15"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="sb-section-label">大纲</div>
+        <div class="sb-list">
+          <div class="sb-item selected" onclick="pickOutline(this)">
+            <span class="sb-chevron">⌄</span><span>1. 系统架构总览</span>
+          </div>
+          <div class="sb-item lvl-2" onclick="pickOutline(this)">
+            <span>双核渲染管线</span>
+          </div>
+          <div class="sb-item lvl-2" onclick="pickOutline(this)">
+            <span>跨屏状态同步</span>
+          </div>
+          <div class="sb-item" onclick="pickOutline(this)">
+            <span class="sb-chevron">⌄</span><span>2. 接口幂等设计</span>
+          </div>
+          <div class="sb-item lvl-2" onclick="pickOutline(this)">
+            <span>防重令牌状态机</span>
+          </div>
+          <div class="sb-item" onclick="pickOutline(this)">
+            <span class="sb-chevron">›</span><span>3. 灰度发布与回滚</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- 2. Main Document Area -->
+      <div class="hig-main-col">
+        <!-- HIG NSToolbar: Leading / Center / Trailing (Maximum 3 clean monochrome groups) -->
+        <header class="hig-toolbar">
+          <!-- LEADING EDGE: Navigation + Concise Document Title (<15 chars) + Document Menu (⌄) -->
+          <div class="tb-zone-leading">
+            <div class="collapsed-leading-controls" id="collapsedControls">
+              <div class="traffic-lights">
+                <span class="tl c"></span><span class="tl m"></span><span class="tl z"></span>
+              </div>
+              <button class="sf-btn" onclick="toggleSidebar()" title="显示边栏 (⌃⌘S)">
+                <svg viewBox="0 0 18 18">
+                  <rect x="2" y="3" width="14" height="12" rx="2.5"/>
+                  <line x1="6.5" y1="3" x2="6.5" y2="15"/>
+                </svg>
+              </button>
+            </div>
+
+            <div class="nav-pair" title="返回上一篇关联文档">
+              <button class="sf-btn">
+                <svg viewBox="0 0 18 18"><polyline points="11 4.5 6.5 9 11 13.5"/></svg>
+              </button>
+              <button class="sf-btn" style="opacity:0.35;">
+                <svg viewBox="0 0 18 18"><polyline points="7 4.5 11.5 9 7 13.5"/></svg>
+              </button>
+            </div>
+
+            <!-- Concise Document Title + Standard Document Menu Popover -->
+            <button class="doc-title-trigger" onclick="toggleDocMenu(event)">
+              <span>architecture.md</span>
+              <span class="doc-sub-status">— 已编辑</span>
+              <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6">
+                <polyline points="3 4.5 6 7.5 9 4.5"/>
+              </svg>
+            </button>
+          </div>
+
+          <!-- CENTER AREA: View Mode Segmented Control (SF Symbols, crisp tooltips) -->
+          <div class="tb-zone-center">
+            <div class="hig-segmented" title="切换编辑器 / 双栏 / 预览 (⌘1 / ⌘2 / ⌘3)">
+              <!-- Editor Only -->
+              <button id="segEd" onclick="switchSplit('source')" title="仅编辑器 (⌘1)">
+                <svg viewBox="0 0 18 18">
+                  <line x1="3.5" y1="5" x2="14.5" y2="5"/>
+                  <line x1="3.5" y1="9" x2="11.5" y2="9"/>
+                  <line x1="3.5" y1="13" x2="13.5" y2="13"/>
+                </svg>
+              </button>
+              <!-- Split View -->
+              <button id="segSp" class="active" onclick="switchSplit('split')" title="双栏对照 (⌘2)">
+                <svg viewBox="0 0 18 18">
+                  <rect x="2" y="3" width="14" height="12" rx="2"/>
+                  <line x1="9" y1="3" x2="9" y2="15"/>
+                </svg>
+              </button>
+              <!-- Preview Only -->
+              <button id="segPr" onclick="switchSplit('read')" title="仅预览 (⌘3)">
+                <svg viewBox="0 0 18 18">
+                  <path d="M2 9s2.8-4.5 7-4.5S16 9 16 9s-2.8 4.5-7 4.5S2 9 2 9z"/>
+                  <circle cx="9" cy="9" r="2"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- TRAILING EDGE: Insert (+), Auxiliary Display Window, More (...) -->
+          <div class="tb-zone-trailing">
+            <!-- Quick Insert Diagram/Block (⇧⌘I) -->
+            <button class="sf-btn" title="插入图表或评审块 (⇧⌘I)">
+              <svg viewBox="0 0 18 18">
+                <line x1="9" y1="4" x2="9" y2="14"/>
+                <line x1="4" y1="9" x2="14" y2="9"/>
+              </svg>
+            </button>
+            <!-- Open Auxiliary Preview Window on External Display / Sidecar (⇧⌘P) -->
+            <button class="sf-btn" title="在独立副屏辅助窗口打开预览 (⇧⌘P)">
+              <svg viewBox="0 0 18 18">
+                <rect x="2" y="5" width="10" height="9" rx="1.8"/>
+                <path d="M6 5V3.8A1.8 1.8 0 0 1 7.8 2h6.4A1.8 1.8 0 0 1 16 3.8v6.4a1.8 1.8 0 0 1-1.8 1.8H12"/>
+              </svg>
+            </button>
+            <!-- More & View Options Menu (HIG overflow / customization) -->
+            <button class="sf-btn" title="更多操作与视图选项">
+              <svg viewBox="0 0 18 18">
+                <circle cx="9" cy="9" r="6.8"/>
+                <circle cx="6.3" cy="9" r="0.8" fill="currentColor"/>
+                <circle cx="9" cy="9" r="0.8" fill="currentColor"/>
+                <circle cx="11.7" cy="9" r="0.8" fill="currentColor"/>
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- HIG Document Popover Menu (Rename, Move To, Duplicate, Export, Show in Finder) -->
+        <div class="doc-menu-popover" id="docPopover">
+          <div class="dd-row"><span>重命名…</span></div>
+          <div class="dd-row"><span>移至…</span></div>
+          <div class="dd-row"><span>创建副本</span><span class="dd-sc">⇧⌘S</span></div>
+          <div class="dd-sep"></div>
+          <div class="dd-row"><span>在访达中显示 (~/Notes)</span></div>
+          <div class="dd-row"><span>拷贝文件路径</span></div>
+          <div class="dd-sep"></div>
+          <div class="dd-row"><span>导出为 PDF / HTML…</span></div>
+        </div>
+
+        <!-- Clean Full-Bleed Split Canvas -->
+        <div class="hig-canvas">
+          <div class="pane-editor" id="higEditor">
+            <div class="ed-h1"><span class="muted-tok"># </span>1. 系统架构总览</div>
+            <div class="ed-p">
+              遵循 Apple <span class="muted-tok">**</span><strong>macOS HIG</strong><span class="muted-tok">**</span> 规范，采用全高毛玻璃边栏与无边框单色工具栏，参见 <span class="muted-tok">[</span><span class="link-tok">幂等状态机</span><span class="muted-tok">](./idempotency.md)</span>。
+            </div>
+            <div class="ed-code">
+              <span class="muted-tok">```dot</span><br>
+              digraph Core {<br>
+              &nbsp;&nbsp;rankdir=LR;<br>
+              &nbsp;&nbsp;PrimaryWindow -&gt; AuxiliaryPreview;<br>
+              }<br>
+              <span class="muted-tok">```</span>
+            </div>
+            <div class="ed-p">
+              <span class="muted-tok">&gt; [!IMPORTANT]</span><br>
+              <span class="muted-tok">&gt; </span>每个工具栏按钮在顶部菜单栏均有等价命令。
+            </div>
+          </div>
+
+          <div class="pane-preview" id="higPreview">
+            <h1 class="pr-h1">1. 系统架构总览</h1>
+            <p style="margin:0 0 10px 0;">
+              遵循 Apple <strong>macOS HIG</strong> 规范，采用全高毛玻璃边栏与无边框单色工具栏，参见 <span class="link-tok">幂等状态机</span>。
+            </p>
+            <div class="pr-diag">
+              <span class="pr-box">主窗口 Primary</span>
+              <span style="color:var(--muted-foreground);">── 同步 ──▶</span>
+              <span class="pr-box">副屏辅助窗口 Auxiliary</span>
+            </div>
+            <div class="pr-callout">
+              <strong>IMPORTANT</strong> · 每个工具栏按钮在顶部系统菜单栏均有等价命令与标准快捷键（如 <code>⌃⌘S</code> 切换边栏）。
+            </div>
+          </div>
+
+          <!-- Apple Pages-style Unobtrusive Floating Word Count Capsule -->
+          <div class="floating-hud-pill" id="hudPill" onclick="cycleHudMetric()" title="点击切换统计维度（⇧⌘W 可隐藏）">
+            <span id="hudText">1,284 字 · 约 4 分钟</span>
+            <span style="opacity:0.55;">⌄</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STAGE 2: HIG-Compliant Settings Window (Monochrome/Tinted SF Symbols, Clean Form) -->
+    <div class="hig-settings-stage" id="higPrefsStage">
+      <div class="hig-settings-win">
+        <div class="hs-header">
+          <div class="hs-title-row">
+            <div class="traffic-lights">
+              <span class="tl c"></span><span class="tl m"></span><span class="tl z" style="opacity:0.3;"></span>
+            </div>
+            <span class="hs-title">通用与外观</span>
+          </div>
+          <div class="hs-tabs">
+            <button class="hs-tab active">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              <span>通用与外观</span>
+            </button>
+            <button class="hs-tab">
+              <svg viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>
+              <span>编辑器</span>
+            </button>
+            <button class="hs-tab">
+              <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+              <span>资源与链接</span>
+            </button>
+            <button class="hs-tab">
+              <svg viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+              <span>架构图表</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="hs-content">
+          <div class="hs-card">
+            <div class="hs-row">
+              <span>外观</span>
+              <span style="color:var(--muted-foreground);font-size:12.5px;">自动（跟随系统强调色与深浅色）</span>
+            </div>
+            <div class="hs-row">
+              <span>阅读排版主题</span>
+              <span style="color:var(--hig-accent);font-weight:500;font-size:12.5px;">Typora Clean ⌄</span>
+            </div>
+            <div class="hs-row">
+              <span>边栏图标颜色</span>
+              <span style="color:var(--muted-foreground);font-size:12.5px;">遵循 macOS 系统强调色</span>
+            </div>
+          </div>
+
+          <div class="hs-card">
+            <div class="hs-row">
+              <span>粘贴图片保存目录</span>
+              <span style="font-family:var(--font-mono, monospace);font-size:12px;">./assets/ ⌄</span>
+            </div>
+            <div class="hs-row">
+              <span>开启本地 PlantUML 隐私保护锁</span>
+              <div class="hig-toggle" onclick="this.classList.toggle('off')"></div>
+            </div>
+            <div class="hs-row">
+              <span>显示底部悬浮字数胶囊</span>
+              <div class="hig-toggle" onclick="this.classList.toggle('off')"></div>
+            </div>
+          </div>
+          <div class="hs-note">
+            遵循 Apple Settings HIG：采用单色矢量 SF Symbols 标签页与标准 Grouped 列表行，不堆砌杂乱复选框。
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  function showHIGStage(stage, btn) {
+    document.querySelectorAll('.proto-seg button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('higDocStage').style.display = (stage === 'doc') ? 'flex' : 'none';
+    document.getElementById('higPrefsStage').style.display = (stage === 'prefs') ? 'block' : 'none';
+  }
+
+  let sbOpen = true;
+  function toggleSidebar() {
+    sbOpen = !sbOpen;
+    document.getElementById('higSidebar').classList.toggle('collapsed', !sbOpen);
+    document.getElementById('collapsedControls').classList.toggle('visible', !sbOpen);
+    document.getElementById('menuSidebarLabel').textContent = sbOpen ? '隐藏边栏' : '显示边栏';
+  }
+
+  function switchSplit(mode) {
+    const ed = document.getElementById('higEditor');
+    const pr = document.getElementById('higPreview');
+    ['segEd', 'segSp', 'segPr'].forEach(id => document.getElementById(id).classList.remove('active'));
+    if (mode === 'source') {
+      document.getElementById('segEd').classList.add('active');
+      ed.style.display = 'block';
+      ed.classList.add('single-centered');
+      pr.style.display = 'none';
+    } else if (mode === 'split') {
+      document.getElementById('segSp').classList.add('active');
+      ed.style.display = 'block';
+      ed.classList.remove('single-centered');
+      pr.style.display = 'block';
+    } else {
+      document.getElementById('segPr').classList.add('active');
+      ed.style.display = 'none';
+      pr.style.display = 'block';
+    }
+  }
+
+  function pickOutline(el) {
+    document.querySelectorAll('.sb-item').forEach(i => i.classList.remove('selected'));
+    el.classList.add('selected');
+  }
+
+  function toggleViewMenu(e) {
+    e.stopPropagation();
+    document.getElementById('docPopover').classList.remove('visible');
+    const dd = document.getElementById('viewDropdown');
+    const tr = document.getElementById('viewMenuTrigger');
+    dd.classList.toggle('visible');
+    tr.classList.toggle('open');
+  }
+
+  function toggleDocMenu(e) {
+    e.stopPropagation();
+    document.getElementById('viewDropdown').classList.remove('visible');
+    document.getElementById('viewMenuTrigger').classList.remove('open');
+    document.getElementById('docPopover').classList.toggle('visible');
+  }
+
+  function closePopovers() {
+    document.getElementById('viewDropdown').classList.remove('visible');
+    document.getElementById('viewMenuTrigger').classList.remove('open');
+    document.getElementById('docPopover').classList.remove('visible');
+  }
+
+  let hudIdx = 0;
+  const hudMetrics = ['1,284 字 · 约 4 分钟', '第 4 行，第 18 列', '3 幅架构图 · 2,910 字符'];
+  function cycleHudMetric() {
+    hudIdx = (hudIdx + 1) % hudMetrics.length;
+    document.getElementById('hudText').textContent = hudMetrics[hudIdx];
+  }
+
+  function toggleHudPill() {
+    const p = document.getElementById('hudPill');
+    p.style.display = (p.style.display === 'none') ? 'inline-flex' : 'none';
+  }
+</script>
+</body>
+</html>

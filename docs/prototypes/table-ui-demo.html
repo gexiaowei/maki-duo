@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  .root {
+    width: 100%;
+    font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif);
+    color: var(--foreground, #1d1d1f);
+  }
+  .maki-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--border, #d8dee4);
+    border-radius: 9px;
+    background: var(--card, #ffffff);
+  }
+  .maki-table-wrap table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 13px;
+    line-height: 1.55;
+    margin: 0;
+  }
+  .maki-table-wrap th,
+  .maki-table-wrap td {
+    padding: 9px 13px;
+    border-bottom: 1px solid color-mix(in srgb, var(--border, #d8dee4) 78%, transparent);
+    border-right: 1px solid color-mix(in srgb, var(--border, #d8dee4) 50%, transparent);
+    text-align: left;
+    vertical-align: middle;
+  }
+  .maki-table-wrap th:last-child,
+  .maki-table-wrap td:last-child { border-right: none; }
+  .maki-table-wrap tbody tr:last-child td { border-bottom: none; }
+  .maki-table-wrap thead th {
+    background: var(--secondary, #f6f8fa);
+    color: var(--foreground, #1d1d1f);
+    font-weight: 650;
+    border-bottom: 1px solid var(--border, #d8dee4);
+    white-space: nowrap;
+  }
+  .maki-table-wrap tbody tr:nth-child(even) td {
+    background: color-mix(in srgb, var(--secondary, #f6f8fa) 42%, transparent);
+  }
+  .maki-table-wrap tbody tr:hover td {
+    background: color-mix(in srgb, #38bdf8 9%, transparent);
+  }
+  code {
+    font-family: var(--font-mono, "SF Mono", Menlo, monospace);
+    font-size: 11.5px;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: var(--code-background, var(--secondary, #f3f4f6));
+    border: 1px solid color-mix(in srgb, var(--border, #d8dee4) 75%, transparent);
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<div class="root">
+  <div class="maki-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>参数名</th>
+          <th>类型</th>
+          <th style="text-align:center;">必填</th>
+          <th style="text-align:center;">对齐 / 默认值</th>
+          <th>业务语义与边界约束</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>taskId</code></td>
+          <td><code>string</code></td>
+          <td style="text-align:center;">是</td>
+          <td style="text-align:center;">—</td>
+          <td>CRM 推送任务唯一标识，绑定问卷批次</td>
+        </tr>
+        <tr>
+          <td><code>activityId</code></td>
+          <td><code>string</code></td>
+          <td style="text-align:center;">是</td>
+          <td style="text-align:center;">—</td>
+          <td>问卷星小程序目标问卷 ID</td>
+        </tr>
+        <tr>
+          <td><code>sojumpparm</code></td>
+          <td><code>string</code></td>
+          <td style="text-align:center;">是</td>
+          <td style="text-align:center;"><code>userId_taskId</code></td>
+          <td>透传自定义追踪参数，回调幂等校验主键</td>
+        </tr>
+        <tr>
+          <td><code>amount_cents</code></td>
+          <td><code>int64</code></td>
+          <td style="text-align:center;">否</td>
+          <td style="text-align:center;"><code>0</code></td>
+          <td>答题奖励积分 / 金额（统一以「分」存储）</td>
+        </tr>
+        <tr>
+          <td><code>retry_limit</code></td>
+          <td><code>int32</code></td>
+          <td style="text-align:center;">否</td>
+          <td style="text-align:center;"><code>3</code></td>
+          <td>状态刷新指数退避最大重试次数</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+</body>
+</html>

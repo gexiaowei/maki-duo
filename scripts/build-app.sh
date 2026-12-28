@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
+
+APP_DISPLAY_NAME="Maki Duo"
+EXECUTABLE_NAME="MakiDuo"
+BUNDLE_ID="com.makiduo.editor"
+APP_BUNDLE="$ROOT_DIR/dist/${APP_DISPLAY_NAME}.app"
+
+echo "==> 1. Running MakiDuoCore automated unit tests..."
+swift run MakiDuoTestRunner
+
+echo "==> 2. Building Release binary ($EXECUTABLE_NAME)..."
+swift build -c release --product "$EXECUTABLE_NAME"
+
+BIN_DIR="$(swift build -c release --show-bin-path)"
+BIN_PATH="$BIN_DIR/$EXECUTABLE_NAME"
+
+echo "==> 3. Assembling macOS .app bundle at: $APP_BUNDLE"
+rm -rf "$APP_BUNDLE"
+mkdir -p "$APP_BUNDLE/Contents/MacOS"
+mkdir -p "$APP_BUNDLE/Contents/Resources"
+
+cp "$BIN_PATH" "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE_NAME"
+chmod +x "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE_NAME"
+
+cp "$ROOT_DIR/Sources/MakiDuo/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+cp -R "$ROOT_DIR/Sources/MakiDuo/Resources/PreviewAssets" "$APP_BUNDLE/Contents/Resources/PreviewAssets"
+cp -R "$ROOT_DIR/Sources/MakiDuo/Resources/CustomIcons" "$APP_BUNDLE/Contents/Resources/CustomIcons"
+
+# Also copy SwiftPM resource bundle if generated so Bundle.module works seamlessly too
+if [ -d "$BIN_DIR/MakiDuo_MakiDuo.bundle" ]; then
+  cp -R "$BIN_DIR/MakiDuo_MakiDuo.bundle" "$APP_BUNDLE/Contents/Resources/"
+fi
+
+cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>zh_CN</string>
+    <key>CFBundleDisplayName</key>
+    <string>${APP_DISPLAY_NAME}</string>
+    <key>CFBundleExecutable</key>
+    <string>${EXECUTABLE_NAME}</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundleIdentifier</key>
+    <string>${BUNDLE_ID}</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>${APP_DISPLAY_NAME}</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSSupportsAutomaticGraphicsSwitching</key>
+    <true/>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+                <string>md</string>
+                <string>markdown</string>
+                <string>mdown</string>
+            </array>
+            <key>CFBundleTypeIconFile</key>
+            <string>AppIcon</string>
+            <key>CFBundleTypeName</key>
+            <string>Markdown Document</string>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>net.daringfireball.markdown</string>
+                <string>public.plain-text</string>
+            </array>
+        </dict>
+    </array>
+</dict>
+</plist>
+EOF
+
+echo "==> 4. Ad-hoc signing ${APP_DISPLAY_NAME}.app..."
+codesign --force --deep --sign - "$APP_BUNDLE"
+
+echo "✅ Done! Built native macOS app: $APP_BUNDLE"
+du -sh "$APP_BUNDLE"

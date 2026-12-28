@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PureMark 高对比度清晰版纵向流程图渲染</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+
+  .demo-root {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif);
+    color: var(--foreground, #1f2328);
+
+    /* High-contrast diagram tokens guaranteed readable in BOTH Light & Dark themes */
+    --diag-fg: var(--foreground, #1f2328);
+    --diag-fg-sub: color-mix(in srgb, var(--foreground, #1f2328) 86%, transparent);
+    --diag-node-bg: var(--card, #ffffff);
+    --diag-node-border: color-mix(in srgb, var(--foreground, #1f2328) 38%, var(--border, #94a3b8));
+    --diag-accent-cyan: #38bdf8;
+    --diag-accent-amber: #fbbf24;
+    --diag-accent-green: #34d399;
+    --diag-edge-line: color-mix(in srgb, var(--foreground, #1f2328) 62%, transparent);
+    --diag-pill-bg: color-mix(in srgb, var(--card, #ffffff) 92%, var(--foreground, #1f2328));
+    --diag-pill-border: color-mix(in srgb, var(--foreground, #1f2328) 45%, transparent);
+  }
+
+  .mac-win {
+    background: var(--card, #ffffff);
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+  }
+
+  .titlebar {
+    height: 40px;
+    padding: 0 12px;
+    background: var(--secondary, #f3f4f6);
+    border-bottom: 1px solid var(--border, #d0d7de);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    user-select: none;
+  }
+  .tb-left, .tb-right {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .lights { display: inline-flex; gap: 6px; margin-right: 4px; }
+  .dot { width: 11px; height: 11px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.15); }
+  .dot.r { background: #ff5f57; }
+  .dot.y { background: #febc2e; }
+  .dot.g { background: #28c840; }
+
+  .win-title {
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .seg {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 7px;
+    background: var(--muted, #eaeef2);
+    border: 1px solid var(--border, #d0d7de);
+  }
+  .seg button {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--muted-foreground, #656d76);
+    font-size: 11.5px;
+    font-family: var(--font-sans, sans-serif);
+    padding: 3px 10px;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+  .seg button.active {
+    background: var(--card, #ffffff);
+    color: var(--foreground, #1f2328);
+    font-weight: 600;
+  }
+
+  /* Workspace */
+  .split-area {
+    display: flex;
+    background: var(--card, #ffffff);
+  }
+
+  /* Left Source Editor */
+  .source-col {
+    width: 39%;
+    flex-shrink: 0;
+    border-right: 1px solid var(--border, #d0d7de);
+    padding: 16px 14px;
+    font-family: var(--font-mono, "SF Mono", Menlo, monospace);
+    font-size: 12px;
+    line-height: 1.68;
+    background: var(--card, #ffffff);
+  }
+  .source-col.hidden { display: none; }
+
+  .src-heading {
+    font-family: var(--font-sans, sans-serif);
+    font-size: 15px;
+    font-weight: 700;
+    margin-bottom: 10px;
+  }
+  .code-fence-box {
+    background: var(--code-background, var(--secondary));
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 8px;
+    padding: 10px;
+  }
+  .ln {
+    display: inline-block;
+    width: 18px;
+    color: var(--muted-foreground, #8c959f);
+    user-select: none;
+    margin-right: 6px;
+    text-align: right;
+  }
+  .kw { color: #38bdf8; font-weight: 600; }
+  .op { color: #fbbf24; font-weight: 600; }
+  .str { color: var(--foreground, #1f2328); }
+  .tag { color: var(--muted-foreground, #8c959f); }
+  .src-line {
+    white-space: pre-wrap;
+    word-break: break-word;
+    padding: 2px 4px;
+    border-radius: 4px;
+  }
+  .src-line.hl {
+    background: color-mix(in srgb, var(--foreground) 14%, transparent);
+  }
+
+  /* Right Preview Column */
+  .preview-col {
+    flex: 1;
+    min-width: 0;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .pm-diagram-card {
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--card, #ffffff) 96%, var(--foreground, #000000));
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .pm-card-bar {
+    height: 36px;
+    padding: 0 12px;
+    background: var(--secondary, #f3f4f6);
+    border-bottom: 1px solid var(--border, #d0d7de);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    gap: 6px;
+  }
+  .pm-badge {
+    font-family: var(--font-mono, monospace);
+    font-weight: 600;
+    color: var(--foreground, #1f2328);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .green-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #28c840;
+  }
+  .pm-tools {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .t-btn {
+    appearance: none;
+    border: 1px solid var(--border, #d0d7de);
+    background: var(--card, #ffffff);
+    color: var(--foreground, #1f2328);
+    font-family: var(--font-sans, sans-serif);
+    font-size: 11px;
+    font-weight: 500;
+    padding: 3px 8px;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+  .t-btn.active {
+    border-color: #38bdf8;
+    background: color-mix(in srgb, #38bdf8 18%, var(--card));
+    font-weight: 600;
+  }
+
+  .pm-stage {
+    overflow-x: auto;
+    display: flex;
+    justify-content: center;
+    padding: 16px 10px;
+  }
+  .svg-holder {
+    transform-origin: top center;
+    transition: transform 0.15s ease;
+  }
+  .pm-diagram-svg {
+    width: 100%;
+    max-width: 470px;
+    height: auto;
+    display: block;
+  }
+
+  .flow-node {
+    cursor: pointer;
+  }
+  .flow-node:hover rect, .flow-node:hover polygon {
+    filter: brightness(1.08);
+    stroke-width: 2.4;
+  }
+
+  .statusbar {
+    height: 28px;
+    padding: 0 12px;
+    background: var(--secondary, #f3f4f6);
+    border-top: 1px solid var(--border, #d0d7de);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--muted-foreground, #656d76);
+  }
+</style>
+</head>
+<body>
+<div class="demo-root">
+  <div class="mac-win">
+    <div class="titlebar">
+      <div class="tb-left">
+        <div class="lights">
+          <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+        </div>
+        <span class="win-title">crm-survey-flow.md（高对比度 1:1 锐利排版）</span>
+      </div>
+
+      <div class="tb-right">
+        <div class="seg">
+          <button id="btnRead" class="active" onclick="setLayout('read')">纯净预览 100%</button>
+          <button id="btnSplit" onclick="setLayout('split')">左右双栏 ⌘2</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="split-area">
+      <!-- Left Source Editor (toggled on in Split Mode) -->
+      <div class="source-col hidden" id="sourceCol">
+        <div class="src-heading"><span class="tag">## </span>问卷触达与半屏答题链路</div>
+        <div class="code-fence-box">
+          <div class="src-line"><span class="ln">1</span><span class="tag">```</span><span class="kw">mermaid</span></div>
+          <div class="src-line"><span class="ln">2</span><span class="kw">flowchart TD</span></div>
+          <div class="src-line" id="line-A"><span class="ln">3</span>  A[<span class="str">"1. CRM 后台发起问卷推送任务&lt;br/&gt;（生成 taskId 并绑定问卷 ID）"</span>] <span class="op">--&gt;</span> B{<span class="str">"2. 消息触达通道"</span>}</div>
+          <div class="src-line" id="line-B2"><span class="ln">4</span>  B <span class="op">--&gt;|</span><span class="str">"已授权订阅"</span><span class="op">|</span> B2[<span class="str">"小程序订阅消息&lt;br/&gt;点击直达小程序引导页"</span>]</div>
+          <div class="src-line"><span class="ln">5</span>  B2 <span class="op">--&gt;</span> C1</div>
+          <div class="src-line" id="line-C1"><span class="ln">6</span>  C1[<span class="str">"自动识别当前登录会员 userId&lt;br/&gt;校验是否已完成填写 / 展示奖励说明"</span>]</div>
+          <div class="src-line" id="line-D"><span class="ln">7</span>  C1 <span class="op">--&gt;|</span><span class="str">"用户点击「立即参与」按钮"</span><span class="op">|</span> D[<span class="str">"4. 半屏拉起问卷星小程序&lt;br/&gt;透传 activityId + sojumpparm(userId_taskId)"</span>]</div>
+          <div class="src-line" id="line-E"><span class="ln">8</span>  D <span class="op">--&gt;</span> E[<span class="str">"5. 用户在半屏浮层内完成答题并提交"</span>]</div>
+          <div class="src-line" id="line-F"><span class="ln">9</span>  E <span class="op">--&gt;|</span><span class="str">"客户端关闭/返回"</span><span class="op">|</span> F[<span class="str">"6. 回到自有小程序引导页&lt;br/&gt;onShow 自动刷新填写状态"</span>]</div>
+          <div class="src-line"><span class="ln">10</span><span class="tag">```</span></div>
+        </div>
+      </div>
+
+      <!-- Right: Full 100% Crisp High-Contrast Flowchart -->
+      <div class="preview-col">
+        <div class="pm-diagram-card">
+          <div class="pm-card-bar">
+            <span class="pm-badge">
+              <span class="green-dot"></span> MERMAID · FLOWCHART TD（WCAG 高对比度深浅色自适应）
+            </span>
+            <div class="pm-tools">
+              <button class="t-btn active" id="z100" onclick="applyZoom(1.0, 'z100')">100% 原生清晰</button>
+              <button class="t-btn" id="z115" onclick="applyZoom(1.12, 'z115')">112% 放大</button>
+              <button class="t-btn" onclick="copyFeedback(this)">📋 复制 PNG</button>
+            </div>
+          </div>
+
+          <div class="pm-stage">
+            <div class="svg-holder" id="svgHolder">
+              <svg class="pm-diagram-svg" viewBox="0 0 470 760" fill="none">
+                <defs>
+                  <marker id="arrow-hi" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="var(--diag-edge-line)"/>
+                  </marker>
+                </defs>
+
+                <!-- 1. Node A -->
+                <g class="flow-node" onmouseenter="hlLine('line-A')" onmouseleave="clearHl()">
+                  <rect x="45" y="14" width="380" height="64" rx="10" fill="var(--diag-node-bg)" stroke="var(--diag-accent-cyan)" stroke-width="1.8"/>
+                  <text x="235" y="40" text-anchor="middle" fill="var(--diag-fg)" font-size="14.5" font-weight="700">1. CRM 后台发起问卷推送任务</text>
+                  <text x="235" y="63" text-anchor="middle" fill="var(--diag-fg-sub)" font-size="13">（生成 taskId 并绑定问卷 ID）</text>
+                </g>
+
+                <!-- Arrow A -> B -->
+                <line x1="235" y1="78" x2="235" y2="108" stroke="var(--diag-edge-line)" stroke-width="1.8" marker-end="url(#arrow-hi)"/>
+
+                <!-- 2. Node B (Diamond Decision) -->
+                <g class="flow-node" onmouseenter="hlLine('line-A')" onmouseleave="clearHl()">
+                  <polygon points="235,112 365,154 235,196 105,154" fill="var(--diag-node-bg)" stroke="var(--diag-accent-amber)" stroke-width="2"/>
+                  <text x="235" y="159" text-anchor="middle" fill="var(--diag-fg)" font-size="14.5" font-weight="700">2. 消息触达通道</text>
+                </g>
+
+                <!-- Arrow B -> B2 + High-Contrast Edge Label "已授权订阅" -->
+                <line x1="235" y1="196" x2="235" y2="256" stroke="var(--diag-edge-line)" stroke-width="1.8" marker-end="url(#arrow-hi)"/>
+                <rect x="179" y="211" width="112" height="26" rx="13" fill="var(--diag-pill-bg)" stroke="var(--diag-pill-border)" stroke-width="1.4"/>
+                <text x="235" y="228" text-anchor="middle" fill="var(--diag-fg)" font-size="12.5" font-weight="600">已授权订阅</text>
+
+                <!-- 3. Node B2 -->
+                <g class="flow-node" onmouseenter="hlLine('line-B2')" onmouseleave="clearHl()">
+                  <rect x="85" y="260" width="300" height="62" rx="10" fill="var(--diag-node-bg)" stroke="var(--diag-node-border)" stroke-width="1.8"/>
+                  <text x="235" y="286" text-anchor="middle" fill="var(--diag-fg)" font-size="14.5" font-weight="700">小程序订阅消息</text>
+                  <text x="235" y="308" text-anchor="middle" fill="var(--diag-fg-sub)" font-size="13">点击直达小程序引导页</text>
+                </g>
+
+                <!-- Arrow B2 -> C1 -->
+                <line x1="235" y1="322" x2="235" y2="352" stroke="var(--diag-edge-line)" stroke-width="1.8" marker-end="url(#arrow-hi)"/>
+
+                <!-- 4. Node C1 -->
+                <g class="flow-node" onmouseenter="hlLine('line-C1')" onmouseleave="clearHl()">
+                  <rect x="42" y="356" width="386" height="64" rx="10" fill="var(--diag-node-bg)" stroke="var(--diag-node-border)" stroke-width="1.8"/>
+                  <text x="235" y="382" text-anchor="middle" fill="var(--diag-fg)" font-size="14.5" font-weight="700">自动识别当前登录会员 userId</text>
+                  <text x="235" y="405" text-anchor="middle" fill="var(--diag-fg-sub)" font-size="13">校验是否已完成填写 / 展示奖励说明</text>
+                </g>
+
+                <!-- Arrow C1 -> D + High-Contrast Edge Label "用户点击「立即参与」按钮" -->
+                <line x1="235" y1="420" x2="235" y2="480" stroke="var(--diag-edge-line)" stroke-width="1.8" marker-end="url(#arrow-hi)"/>
+                <rect x="129" y="435" width="212" height="26" rx="13" fill="var(--diag-pill-bg)" stroke="var(--diag-pill-border)" stroke-width="1.4"/>
+                <text x="235" y="452" text-anchor="middle" fill="var(--diag-fg)" font-size="12.5" font-weight="600">用户点击「立即参与」按钮</text>
+
+                <!-- 5. Node D -->
+                <g class="flow-node" onmouseenter="hlLine('line-D')" onmouseleave="clearHl()">
+                  <rect x="18" y="484" width="434" height="66" rx="10" fill="var(--diag-node-bg)" stroke="var(--diag-accent-cyan)" stroke-width="1.8"/>
+                  <text x="235" y="510" text-anchor="middle" fill="var(--diag-fg)" font-size="14.5" font-weight="700">4. 半屏拉起问卷星小程序</text>
+                  <text x="235" y="534" text-anchor="middle" fill="var(--diag-fg-sub)" font-size="12.5" font-family="SF Mono, Menlo, monospace">透传 activityId + sojumpparm(userId_taskId)</text>
+                </g>
+
+                <!-- Arrow D -> E -->
+                <line x1="235" y1="550" x2="235" y2="580" stroke="var(--diag-edge-line)" stroke-width="1.8" marker-end="url(#arrow-hi)"/>
+
+                <!-- 6. Node E -->
+                <g class="flow-node" onmouseenter="hlLine('line-E')" onmouseleave="clearHl()">
+                  <rect x="55" y="584" width="360" height="48" rx="10" fill="var(--diag-node-bg)" stroke="var(--diag-node-border)" stroke-width="1.8"/>
+                  <text x="235" y="613" text-anchor="middle" fill="var(--diag-fg)" font-size="14.5" font-weight="700">5. 用户在半屏浮层内完成答题并提交</text>
+                </g>
+
+                <!-- Arrow E -> F + High-Contrast Edge Label "客户端关闭/返回" -->
+                <line x1="235" y1="632" x2="235" y2="690" stroke="var(--diag-edge-line)" stroke-width="1.8" marker-end="url(#arrow-hi)"/>
+                <rect x="163" y="646" width="144" height="26" rx="13" fill="var(--diag-pill-bg)" stroke="var(--diag-pill-border)" stroke-width="1.4"/>
+                <text x="235" y="663" text-anchor="middle" fill="var(--diag-fg)" font-size="12.5" font-weight="600">客户端关闭/返回</text>
+
+                <!-- 7. Node F -->
+                <g class="flow-node" onmouseenter="hlLine('line-F')" onmouseleave="clearHl()">
+                  <rect x="65" y="694" width="340" height="60" rx="10" fill="var(--diag-node-bg)" stroke="var(--diag-accent-green)" stroke-width="1.8"/>
+                  <text x="235" y="720" text-anchor="middle" fill="var(--diag-fg)" font-size="14.5" font-weight="700">6. 回到自有小程序引导页</text>
+                  <text x="235" y="742" text-anchor="middle" fill="var(--diag-fg-sub)" font-size="13">onShow 自动刷新填写状态</text>
+                </g>
+              </svg>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="statusbar">
+      <span>已修正深色模式连线标签对比度（> 12:1）并默认保持 100% 原始字号不缩水</span>
+      <span>7 节点全部完整展开 · 无裁切</span>
+    </div>
+  </div>
+</div>
+
+<script>
+  function applyZoom(scale, btnId) {
+    const holder = document.getElementById('svgHolder');
+    holder.style.transform = 'scale(' + scale + ')';
+    holder.style.marginBottom = Math.round((scale - 1) * 760) + 'px';
+    ['z100', 'z115'].forEach(id => {
+      document.getElementById(id).classList.toggle('active', id === btnId);
+    });
+  }
+
+  function setLayout(mode) {
+    const src = document.getElementById('sourceCol');
+    document.getElementById('btnRead').classList.toggle('active', mode === 'read');
+    document.getElementById('btnSplit').classList.toggle('active', mode === 'split');
+    if (mode === 'split') {
+      src.classList.remove('hidden');
+    } else {
+      src.classList.add('hidden');
+    }
+  }
+
+  function hlLine(id) {
+    clearHl();
+    const el = document.getElementById(id);
+    if (el) el.classList.add('hl');
+  }
+
+  function clearHl() {
+    document.querySelectorAll('.src-line.hl').forEach(e => e.classList.remove('hl'));
+  }
+
+  function copyFeedback(btn) {
+    const old = btn.textContent;
+    btn.textContent = '✓ 已复制高清图';
+    setTimeout(() => { btn.textContent = old; }, 1400);
+  }
+</script>
+</body>
+</html>

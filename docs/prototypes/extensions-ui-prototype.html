@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PureMark 程序设计扩展 UI 交互原型</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+  }
+  .ext-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 100%;
+    font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif);
+    color: var(--foreground, #1f2328);
+  }
+
+  /* Top Tabs */
+  .ext-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px;
+    background: var(--secondary, #f3f4f6);
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: var(--radius, 8px);
+  }
+  .ext-tab {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--muted-foreground, #656d76);
+    font-family: var(--font-sans, -apple-system, sans-serif);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 6px 10px;
+    border-radius: calc(var(--radius, 8px) - 3px);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.15s ease;
+  }
+  .ext-tab:hover { color: var(--foreground, #1f2328); }
+  .ext-tab.active {
+    background: var(--card, #ffffff);
+    color: var(--foreground, #1f2328);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  }
+  .kbd {
+    font-family: var(--font-mono, "SF Mono", Menlo, monospace);
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--muted, #eaeef2);
+    color: var(--muted-foreground, #656d76);
+    border: 1px solid var(--border, #d0d7de);
+  }
+
+  /* Panel container */
+  .stage-card {
+    background: var(--card, #ffffff);
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 12px;
+    padding: 16px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.10);
+  }
+
+  /* =========================================================
+     TAB 1: Diagram Card + Hover Toolbar + Non-Destructive Error
+     ========================================================= */
+  .tab-pane { display: none; flex-direction: column; gap: 14px; }
+  .tab-pane.active { display: flex; }
+
+  .demo-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    background: var(--secondary, #f6f8fa);
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 8px;
+    font-size: 12px;
+  }
+  .engine-pills {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .eng-pill {
+    appearance: none;
+    border: 1px solid var(--border, #d0d7de);
+    background: var(--card, #ffffff);
+    color: var(--muted-foreground, #656d76);
+    font-size: 11.5px;
+    font-family: var(--font-mono, monospace);
+    padding: 3px 9px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .eng-pill.active {
+    border-color: var(--primary, #0969da);
+    color: var(--primary, #0969da);
+    background: var(--accent-surface, rgba(9, 105, 218, 0.1));
+    font-weight: 600;
+  }
+
+  .sim-err-btn {
+    appearance: none;
+    border: 1px solid var(--border, #d0d7de);
+    background: var(--card, #ffffff);
+    color: var(--foreground, #1f2328);
+    font-size: 11.5px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .sim-err-btn.err-on {
+    border-color: var(--warning, #d29922);
+    background: var(--warning-surface, rgba(210, 153, 34, 0.14));
+    color: var(--foreground, #1f2328);
+  }
+
+  /* Diagram Block Card */
+  .diagram-container {
+    position: relative;
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 10px;
+    background: var(--secondary, #f8fafc);
+    overflow: hidden;
+    transition: border-color 0.15s;
+  }
+  .diagram-container:hover {
+    border-color: var(--primary, #0969da);
+  }
+  .diagram-topbar {
+    height: 36px;
+    padding: 0 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--card, #ffffff);
+    border-bottom: 1px solid var(--border, #d0d7de);
+    font-size: 11.5px;
+  }
+  .engine-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-mono, monospace);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted-foreground, #656d76);
+  }
+  .offline-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--success, #2da44e);
+  }
+  .offline-dot.warn {
+    background: var(--warning, #d29922);
+  }
+
+  .diag-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .act-btn {
+    appearance: none;
+    border: 1px solid var(--border, #d0d7de);
+    background: var(--secondary, #f3f4f6);
+    color: var(--foreground, #1f2328);
+    font-family: var(--font-sans, sans-serif);
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 5px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .act-btn:hover {
+    background: var(--muted, #eaeef2);
+    border-color: var(--primary, #0969da);
+  }
+
+  .diagram-canvas {
+    height: 255px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    transition: opacity 0.2s;
+  }
+  .diagram-canvas.stale {
+    opacity: 0.52;
+  }
+
+  /* Non-destructive syntax error toast inside diagram */
+  .syntax-toast {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 12px;
+    background: var(--warning-surface, rgba(210, 153, 34, 0.14));
+    border-top: 1px solid var(--warning, #d29922);
+    font-size: 11.5px;
+  }
+  .syntax-toast.visible {
+    display: flex;
+  }
+  .err-msg {
+    font-family: var(--font-mono, monospace);
+    color: var(--foreground, #1f2328);
+  }
+
+  /* =========================================================
+     TAB 2: Fullscreen Pan & Zoom Lightbox for Large Architecture
+     ========================================================= */
+  .lightbox-mock {
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--secondary, #f3f4f6);
+    position: relative;
+  }
+  .lb-header {
+    height: 38px;
+    padding: 0 12px;
+    background: var(--card, #ffffff);
+    border-bottom: 1px solid var(--border, #d0d7de);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+  }
+  .lb-viewport {
+    height: 340px;
+    overflow: hidden;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-image: radial-gradient(var(--border, #cbd5e1) 1px, transparent 1px);
+    background-size: 16px 16px;
+    cursor: grab;
+  }
+  .lb-svg-wrap {
+    transition: transform 0.16s ease;
+    transform-origin: center center;
+  }
+  .lb-hud {
+    position: absolute;
+    bottom: 12px;
+    right: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 6px;
+    background: var(--card, #ffffff);
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+    font-size: 11.5px;
+  }
+  .lb-minimap-badge {
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    padding: 4px 9px;
+    border-radius: 6px;
+    background: var(--card, #ffffff);
+    border: 1px solid var(--border, #d0d7de);
+    font-size: 11px;
+    color: var(--muted-foreground, #656d76);
+  }
+
+  /* =========================================================
+     TAB 3: Slash / Quick Insert Command Palette (⌘⇧I)
+     ========================================================= */
+  .editor-backdrop {
+    background: var(--secondary, #f6f8fa);
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 10px;
+    padding: 16px;
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+  }
+  @media (max-width: 620px) {
+    .editor-backdrop { flex-direction: column; }
+  }
+  .palette-menu {
+    width: 270px;
+    flex-shrink: 0;
+    background: var(--card, #ffffff);
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.14);
+  }
+  .palette-input {
+    width: 100%;
+    border: none;
+    border-bottom: 1px solid var(--border, #d0d7de);
+    padding: 9px 12px;
+    font-size: 12.5px;
+    background: var(--card, #ffffff);
+    color: var(--foreground, #1f2328);
+    font-family: var(--font-sans, sans-serif);
+    outline: none;
+  }
+  .palette-group-label {
+    padding: 6px 12px 3px 12px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--muted-foreground, #656d76);
+  }
+  .palette-item {
+    padding: 7px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .palette-item:hover, .palette-item.selected {
+    background: var(--accent-surface, rgba(9, 105, 218, 0.12));
+    color: var(--primary, #0969da);
+  }
+  .snippet-preview {
+    flex: 1;
+    width: 100%;
+    background: var(--card, #ffffff);
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 10px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .snippet-code {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 7px;
+    background: var(--code-background, #f6f8fa);
+    border: 1px solid var(--border, #d0d7de);
+    font-family: var(--font-mono, monospace);
+    font-size: 11.5px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    color: var(--foreground, #1f2328);
+  }
+
+  /* =========================================================
+     TAB 4: Engineering Callouts & Diff Code Block UI
+     ========================================================= */
+  .callouts-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  @media (max-width: 600px) {
+    .callouts-grid { grid-template-columns: 1fr; }
+  }
+  .eng-callout {
+    padding: 9px 12px;
+    border-radius: 7px;
+    border-left: 3.5px solid var(--primary, #0969da);
+    background: var(--secondary, #f6f8fa);
+    font-size: 12px;
+    line-height: 1.55;
+  }
+  .eng-callout .c-head {
+    font-weight: 700;
+    font-size: 11.5px;
+    margin-bottom: 3px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .c-important { border-left-color: #8250df; }
+  .c-important .c-head { color: #8250df; }
+  .c-warning { border-left-color: var(--warning, #d29922); }
+  .c-warning .c-head { color: var(--warning, #d29922); }
+  .c-caution { border-left-color: var(--destructive, #cf222e); }
+  .c-caution .c-head { color: var(--destructive, #cf222e); }
+  .c-tip { border-left-color: var(--success, #1a7f37); }
+  .c-tip .c-head { color: var(--success, #1a7f37); }
+
+  .diff-card {
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 9px;
+    overflow: hidden;
+    background: var(--code-background, #f6f8fa);
+    font-family: var(--font-mono, monospace);
+    font-size: 11.5px;
+  }
+  .diff-header {
+    height: 32px;
+    padding: 0 12px;
+    background: var(--card, #ffffff);
+    border-bottom: 1px solid var(--border, #d0d7de);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--font-sans, sans-serif);
+    font-size: 11.5px;
+  }
+  .diff-line {
+    padding: 2px 12px;
+    display: flex;
+    gap: 10px;
+    line-height: 1.6;
+  }
+  .diff-ln {
+    color: var(--muted-foreground, #656d76);
+    width: 22px;
+    user-select: none;
+    text-align: right;
+  }
+  .diff-del {
+    background: rgba(207, 34, 46, 0.14);
+    color: var(--destructive, #cf222e);
+  }
+  .diff-add {
+    background: rgba(45, 164, 78, 0.15);
+    color: var(--success, #1a7f37);
+  }
+
+  /* =========================================================
+     TAB 5: Extensions & PlantUML Privacy Settings UI
+     ========================================================= */
+  .settings-group-title {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--muted-foreground, #656d76);
+    margin-bottom: 6px;
+  }
+  .settings-card {
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 10px;
+    background: var(--secondary, #f8fafc);
+    overflow: hidden;
+  }
+  .s-row {
+    padding: 10px 14px;
+    background: var(--card, #ffffff);
+    border-bottom: 1px solid var(--border, #d0d7de);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12.5px;
+  }
+  .s-row:last-child { border-bottom: none; }
+  .s-sub {
+    font-size: 11px;
+    color: var(--muted-foreground, #656d76);
+    margin-top: 2px;
+  }
+  .badge-ready {
+    font-size: 10.5px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(45, 164, 78, 0.14);
+    color: var(--success, #1a7f37);
+    font-weight: 600;
+  }
+  .switch {
+    position: relative;
+    width: 34px;
+    height: 19px;
+    background: var(--muted, #d0d7de);
+    border-radius: 999px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .switch.on { background: var(--primary, #0969da); }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 2.5px;
+    left: 2.5px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.15s;
+  }
+  .switch.on::after { transform: translateX(15px); }
+
+  .seg-ctrl {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 7px;
+    background: var(--secondary, #f3f4f6);
+    border: 1px solid var(--border, #d0d7de);
+  }
+  .seg-ctrl button {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--muted-foreground, #656d76);
+    font-size: 11px;
+    padding: 4px 9px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-family: var(--font-sans, sans-serif);
+  }
+  .seg-ctrl button.active {
+    background: var(--card, #ffffff);
+    color: var(--foreground, #1f2328);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+  .privacy-banner {
+    padding: 8px 12px;
+    border-radius: 7px;
+    font-size: 11.5px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(45, 164, 78, 0.10);
+    color: var(--success, #1a7f37);
+    border: 1px solid rgba(45, 164, 78, 0.25);
+  }
+  .privacy-banner.warn {
+    background: rgba(210, 153, 34, 0.14);
+    color: var(--warning, #b58105);
+    border-color: rgba(210, 153, 34, 0.35);
+  }
+</style>
+</head>
+<body>
+<div class="ext-shell">
+  <!-- 5 Interactive Extension UI Tabs -->
+  <div class="ext-nav">
+    <button class="ext-tab active" onclick="openExtTab('card', this)">
+      ① 图表卡片 &amp; 容错防抖
+    </button>
+    <button class="ext-tab" onclick="openExtTab('zoom', this)">
+      ② 大架构图缩放检视
+    </button>
+    <button class="ext-tab" onclick="openExtTab('slash', this)">
+      ③ 架构模板速插 <span class="kbd">⌘⇧I</span>
+    </button>
+    <button class="ext-tab" onclick="openExtTab('callout', this)">
+      ④ 评审块 &amp; Diff 代码
+    </button>
+    <button class="ext-tab" onclick="openExtTab('privacy', this)">
+      ⑤ 扩展与隐私设置 <span class="kbd">⌘,</span>
+    </button>
+  </div>
+
+  <div class="stage-card">
+    <!-- TAB 1: Diagram Card + Hover Bar + Non-Destructive Error -->
+    <div id="tab-card" class="tab-pane active">
+      <div class="demo-controls">
+        <div class="engine-pills">
+          <button class="eng-pill active" onclick="switchDiagramEngine('dot', this)">Graphviz DOT</button>
+          <button class="eng-pill" onclick="switchDiagramEngine('mermaid', this)">Mermaid 时序</button>
+          <button class="eng-pill" onclick="switchDiagramEngine('markmap', this)">Markmap 脑图</button>
+          <button class="eng-pill" onclick="switchDiagramEngine('nomnoml', this)">Nomnoml 类图</button>
+        </div>
+        <button class="sim-err-btn" id="errSimBtn" onclick="toggleSyntaxError()">
+          ⚡ 模拟打字未闭合语法报错
+        </button>
+      </div>
+
+      <div class="diagram-container">
+        <div class="diagram-topbar">
+          <div class="engine-tag">
+            <span class="offline-dot" id="diagStatusDot"></span>
+            <span id="diagEngineTitle">GRAPHVIZ · DOT（离线 WASM · 12 节点）</span>
+          </div>
+          <div class="diag-actions">
+            <button class="act-btn" onclick="openExtTab('zoom', document.querySelectorAll('.ext-tab')[1])">⛶ 全屏缩放</button>
+            <button class="act-btn" onclick="flashCopy(this, '✓ 已复制 2x PNG')">📋 复制 PNG</button>
+            <button class="act-btn" onclick="flashCopy(this, '✓ 已复制 SVG')">SVG</button>
+            <button class="act-btn" title="左侧编辑器定位到该代码块起始行">定位源码 ↵</button>
+          </div>
+        </div>
+
+        <!-- SVG Render Area -->
+        <div class="diagram-canvas" id="diagCanvas">
+          <!-- Default: Graphviz Microservice DAG -->
+          <svg id="svg-dot" width="560" height="210" viewBox="0 0 560 210" fill="none">
+            <rect x="15" y="80" width="95" height="44" rx="8" fill="var(--card, #fff)" stroke="var(--primary, #0969da)" stroke-width="1.6"/>
+            <text x="62" y="106" text-anchor="middle" fill="var(--foreground, #1f2328)" font-size="12" font-weight="600">API Gateway</text>
+
+            <rect x="165" y="25" width="110" height="42" rx="8" fill="var(--card, #fff)" stroke="var(--border, #94a3b8)" stroke-width="1.5"/>
+            <text x="220" y="50" text-anchor="middle" fill="var(--foreground, #1f2328)" font-size="12">Auth Service</text>
+
+            <rect x="165" y="81" width="110" height="42" rx="8" fill="var(--card, #fff)" stroke="var(--primary, #0969da)" stroke-width="1.6"/>
+            <text x="220" y="106" text-anchor="middle" fill="var(--foreground, #1f2328)" font-size="12" font-weight="600">Order Engine</text>
+
+            <rect x="165" y="138" width="110" height="42" rx="8" fill="var(--card, #fff)" stroke="var(--border, #94a3b8)" stroke-width="1.5"/>
+            <text x="220" y="163" text-anchor="middle" fill="var(--foreground, #1f2328)" font-size="12">Billing Worker</text>
+
+            <rect x="335" y="52" width="105" height="42" rx="20" fill="var(--card, #fff)" stroke="var(--success, #2da44e)" stroke-width="1.5"/>
+            <text x="387" y="77" text-anchor="middle" fill="var(--foreground, #1f2328)" font-size="11.5">Redis Cluster</text>
+
+            <rect x="335" y="118" width="105" height="42" rx="8" fill="var(--card, #fff)" stroke="var(--warning, #d29922)" stroke-width="1.5"/>
+            <text x="387" y="143" text-anchor="middle" fill="var(--foreground, #1f2328)" font-size="11.5">Kafka Topic</text>
+
+            <rect x="475" y="85" width="72" height="42" rx="6" fill="var(--card, #fff)" stroke="var(--border, #94a3b8)" stroke-width="1.5"/>
+            <text x="511" y="110" text-anchor="middle" fill="var(--foreground, #1f2328)" font-size="11.5">Postgres</text>
+
+            <path d="M110 95 L163 48 M110 102 L163 102 M110 110 L163 158" stroke="var(--muted-foreground, #64748b)" stroke-width="1.4"/>
+            <path d="M275 46 L333 68 M275 98 L333 76 M275 108 L333 135 M275 156 L333 142" stroke="var(--muted-foreground, #64748b)" stroke-width="1.4"/>
+            <path d="M440 75 L473 98 M440 136 L473 112" stroke="var(--muted-foreground, #64748b)" stroke-width="1.4" stroke-dasharray="4 3"/>
+          </svg>
+
+          <!-- Mermaid Sequence -->
+          <svg id="svg-mermaid" style="display:none;" width="540" height="210" viewBox="0 0 540 210" fill="none">
+            <rect x="35" y="12" width="84" height="30" rx="6" fill="var(--card, #fff)" stroke="var(--primary, #0969da)" stroke-width="1.5"/>
+            <text x="77" y="31" text-anchor="middle" fill="var(--foreground, #1f2328)" font-size="11.5" font-weight="600">Client</text>
+            <line x1="77" y1="42" x2="77" y2="195" stroke="var(--border, #94a3b8)" stroke-dasharray="4 3"/>
+
+            <rect x="225" y="12" width="90" height="30" rx="6" fill="var(--card, #fff)" stroke="var(--primary, #0969da)" stroke-width="1.5"/>
+            <text x="270" y="31" text-anchor="middle" fill="var(--foreground, #1f2328)" font-size="11.5" font-weight="600">OrderAPI</text>
+            <line x1="270" y1="42" x2="270" y2="195" stroke="var(--border, #94a3b8)" stroke-dasharray="4 3"/>
+
+            <rect x="415" y="12" width="90" height="30" rx="6" fill="var(--card, #fff)" stroke="var(--success, #2da44e)" stroke-width="1.5"/>
+            <text x="460" y="31" text-anchor="middle" fill="var(--foreground, #1f2328)" font-size="11.5" font-weight="600">StockDB</text>
+            <line x1="460" y1="42" x2="460" y2="195" stroke="var(--border, #94a3b8)" stroke-dasharray="4 3"/>
+
+            <line x1="77" y1="74" x2="266" y2="74" stroke="var(--foreground, #1f2328)" stroke-width="1.4"/>
+            <text x="172" y="67" text-anchor="middle" fill="var(--foreground, #1f2328)" font-size="11">POST /v1/orders (Idempotency-Key)</text>
+
+            <line x1="270" y1="114" x2="456" y2="114" stroke="var(--primary, #0969da)" stroke-width="1.4"/>
+            <text x="365" y="107" text-anchor="middle" fill="var(--primary, #0969da)" font-size="11">UPDATE stock SET qty = qty - 1</text>
+
+            <line x1="460" y1="152" x2="80" y2="152" stroke="var(--success, #2da44e)" stroke-width="1.4" stroke-dasharray="5 3"/>
+            <text x="270" y="145" text-anchor="middle" fill="var(--success, #1a7f37)" font-size="11">200 OK { order_id, trace_id }</text>
+          </svg>
+
+          <!-- Markmap Mindmap -->
+          <svg id="svg-markmap" style="display:none;" width="540" height="205" viewBox="0 0 540 205" fill="none">
+            <rect x="20" y="84" width="115" height="36" rx="18" fill="var(--primary, #0969da)"/>
+            <text x="77" y="106" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="600">PureMark 核心</text>
+
+            <path d="M135 102 C180 102, 180 42, 225 42" stroke="var(--primary, #0969da)" stroke-width="2"/>
+            <path d="M135 102 C180 102, 180 102, 225 102" stroke="var(--success, #2da44e)" stroke-width="2"/>
+            <path d="M135 102 C180 102, 180 162, 225 162" stroke="var(--warning, #d29922)" stroke-width="2"/>
+
+            <text x="232" y="37" fill="var(--foreground, #1f2328)" font-size="12" font-weight="600">原生编辑核 (NSTextView)</text>
+            <line x1="225" y1="42" x2="385" y2="42" stroke="var(--primary, #0969da)" stroke-width="1.6"/>
+            <text x="405" y="30" fill="var(--muted-foreground, #64748b)" font-size="11">• AST 语法染色</text>
+            <text x="405" y="50" fill="var(--muted-foreground, #64748b)" font-size="11">• ⌘V 截图草稿迁移</text>
+
+            <text x="232" y="97" fill="var(--foreground, #1f2328)" font-size="12" font-weight="600">双屏协同 (Session)</text>
+            <line x1="225" y1="102" x2="385" y2="102" stroke="var(--success, #2da44e)" stroke-width="1.6"/>
+            <text x="405" y="106" fill="var(--muted-foreground, #64748b)" font-size="11">• ⌘2 分栏 / ⌘⇧P 副屏</text>
+
+            <text x="232" y="157" fill="var(--foreground, #1f2328)" font-size="12" font-weight="600">离线工程图表栈</text>
+            <line x1="225" y1="162" x2="385" y2="162" stroke="var(--warning, #d29922)" stroke-width="1.6"/>
+            <text x="405" y="166" fill="var(--muted-foreground, #64748b)" font-size="11">• Mermaid / DOT / C4</text>
+          </svg>
+
+          <!-- Nomnoml UML Class -->
+          <svg id="svg-nomnoml" style="display:none;" width="520" height="205" viewBox="0 0 520 205" fill="none">
+            <rect x="30" y="35" width="185" height="125" rx="6" fill="var(--card, #fff)" stroke="var(--foreground, #334155)" stroke-width="1.5"/>
+            <line x1="30" y1="67" x2="215" y2="67" stroke="var(--border, #94a3b8)"/>
+            <line x1="30" y1="112" x2="215" y2="112" stroke="var(--border, #94a3b8)"/>
+            <text x="122" y="56" text-anchor="middle" fill="var(--foreground, #1f2328)" font-size="12" font-weight="700">DocumentSession</text>
+            <text x="42" y="86" fill="var(--muted-foreground, #64748b)" font-size="11" font-family="monospace">+ fileURL: URL?</text>
+            <text x="42" y="103" fill="var(--muted-foreground, #64748b)" font-size="11" font-family="monospace">+ navStack: [URL]</text>
+            <text x="42" y="132" fill="var(--foreground, #1f2328)" font-size="11" font-family="monospace">+ syncScroll(line: Double)</text>
+            <text x="42" y="149" fill="var(--foreground, #1f2328)" font-size="11" font-family="monospace">+ detachPreviewWindow()</text>
+
+            <line x1="215" y1="96" x2="305" y2="96" stroke="var(--foreground, #334155)" stroke-width="1.5"/>
+            <polygon points="305,96 296,91 296,101" fill="var(--foreground, #334155)"/>
+
+            <rect x="305" y="52" width="185" height="92" rx="6" fill="var(--card, #fff)" stroke="var(--primary, #0969da)" stroke-width="1.5"/>
+            <line x1="305" y1="82" x2="490" y2="82" stroke="var(--border, #94a3b8)"/>
+            <text x="397" y="72" text-anchor="middle" fill="var(--primary, #0969da)" font-size="12" font-weight="700">«protocol» DiagramEngine</text>
+            <text x="317" y="105" fill="var(--foreground, #1f2328)" font-size="11" font-family="monospace">+ renderSVG(code: String)</text>
+            <text x="317" y="125" fill="var(--foreground, #1f2328)" font-size="11" font-family="monospace">+ retainLastValidFrame()</text>
+          </svg>
+        </div>
+
+        <!-- Non-destructive Error Banner (Last-Good SVG stays visible!) -->
+        <div class="syntax-toast" id="syntaxToast">
+          <span class="err-msg">⚠ 第 18 行语法未闭合：Expecting '-&gt;' or '}' before EOF（已为您保留上一帧有效图表，页面零跳动）</span>
+          <button class="act-btn">跳转第 18 行修复 ↵</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: Fullscreen Pan & Zoom Inspector -->
+    <div id="tab-zoom" class="tab-pane">
+      <div class="lightbox-mock">
+        <div class="lb-header">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <strong>🔍 架构图全屏检视器</strong>
+            <span class="kbd">滚轮缩放 / 拖拽平移</span>
+            <span style="color:var(--muted-foreground, #656d76);font-size:11.5px;">支付核心链路 DAG (Graphviz DOT)</span>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="act-btn" onclick="flashCopy(this, '✓ 已复制高清图')">📋 复制 2x PNG</button>
+            <button class="act-btn" onclick="openExtTab('card', document.querySelectorAll('.ext-tab')[0])">✕ 退出全屏 (ESC)</button>
+          </div>
+        </div>
+
+        <div class="lb-viewport">
+          <div class="lb-svg-wrap" id="zoomTarget" style="transform: scale(1.2);">
+            <svg width="480" height="190" viewBox="0 0 560 210" fill="none">
+              <rect x="15" y="80" width="95" height="44" rx="8" fill="var(--card, #fff)" stroke="var(--primary, #0969da)" stroke-width="1.8"/>
+              <text x="62" y="106" text-anchor="middle" fill="var(--foreground, #1f2328)" font-size="12" font-weight="600">API Gateway</text>
+              <rect x="165" y="25" width="110" height="42" rx="8" fill="var(--card, #fff)" stroke="var(--border, #94a3b8)" stroke-width="1.5"/>
+              <text x="220" y="50" text-anchor="middle" fill="var(--foreground, #1f2328)" font-size="12">Auth Service</text>
+              <rect x="165" y="81" width="110" height="42" rx="8" fill="var(--card, #fff)" stroke="var(--primary, #0969da)" stroke-width="1.8"/>
+              <text x="220" y="106" text-anchor="middle" fill="var(--foreground, #1f2328)" font-size="12" font-weight="600">Order Engine</text>
+              <rect x="165" y="138" width="110" height="42" rx="8" fill="var(--card, #fff)" stroke="var(--border, #94a3b8)" stroke-width="1.5"/>
+              <text x="220" y="163" text-anchor="middle" fill="var(--foreground, #1f2328)" font-size="12">Billing Worker</text>
+              <rect x="335" y="52" width="105" height="42" rx="20" fill="var(--card, #fff)" stroke="var(--success, #2da44e)" stroke-width="1.6"/>
+              <text x="387" y="77" text-anchor="middle" fill="var(--foreground, #1f2328)" font-size="11.5">Redis Cluster</text>
+              <rect x="335" y="118" width="105" height="42" rx="8" fill="var(--card, #fff)" stroke="var(--warning, #d29922)" stroke-width="1.6"/>
+              <text x="387" y="143" text-anchor="middle" fill="var(--foreground, #1f2328)" font-size="11.5">Kafka Topic</text>
+              <rect x="475" y="85" width="72" height="42" rx="6" fill="var(--card, #fff)" stroke="var(--border, #94a3b8)" stroke-width="1.5"/>
+              <text x="511" y="110" text-anchor="middle" fill="var(--foreground, #1f2328)" font-size="11.5">Postgres</text>
+              <path d="M110 95 L163 48 M110 102 L163 102 M110 110 L163 158" stroke="var(--muted-foreground, #64748b)" stroke-width="1.5"/>
+              <path d="M275 46 L333 68 M275 98 L333 76 M275 108 L333 135 M275 156 L333 142" stroke="var(--muted-foreground, #64748b)" stroke-width="1.5"/>
+              <path d="M440 75 L473 98 M440 136 L473 112" stroke="var(--muted-foreground, #64748b)" stroke-width="1.5" stroke-dasharray="4 3"/>
+            </svg>
+          </div>
+
+          <div class="lb-minimap-badge">
+            双击任意架构图即可进入无级检视，彻底告别 Typora 大图缩成蚂蚁字
+          </div>
+
+          <div class="lb-hud">
+            <button class="act-btn" onclick="stepZoom(-0.2)">－</button>
+            <span id="zoomPct" style="font-family:var(--font-mono, monospace);width:44px;text-align:center;">120%</span>
+            <button class="act-btn" onclick="stepZoom(0.2)">＋</button>
+            <button class="act-btn" onclick="setZoom(1.0)">1:1</button>
+            <button class="act-btn" onclick="setZoom(1.45)">放大看细节</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: Quick Insert Template Palette (⌘⇧I or /) -->
+    <div id="tab-slash" class="tab-pane">
+      <div class="editor-backdrop">
+        <div class="palette-menu">
+          <input class="palette-input" type="text" value="/diagram" readonly>
+          <div class="palette-group-label">程序设计图表骨架（点击预览模板）</div>
+          <div class="palette-item selected" onclick="pickTemplate('seq', this)">
+            <span>⇄ API 接口调用时序图</span><span class="kbd">Mermaid</span>
+          </div>
+          <div class="palette-item" onclick="pickTemplate('dot', this)">
+            <span>❖ 模块依赖有向拓扑 DAG</span><span class="kbd">DOT</span>
+          </div>
+          <div class="palette-item" onclick="pickTemplate('c4', this)">
+            <span>🏛 C4 容器系统架构图</span><span class="kbd">PlantUML</span>
+          </div>
+          <div class="palette-item" onclick="pickTemplate('uml', this)">
+            <span>▤ 领域模型 / 类图草图</span><span class="kbd">Nomnoml</span>
+          </div>
+          <div class="palette-item" onclick="pickTemplate('mind', this)">
+            <span>⌥ 方案拆解思维导图</span><span class="kbd">Markmap</span>
+          </div>
+          <div class="palette-group-label">技术评审块</div>
+          <div class="palette-item" onclick="pickTemplate('warn', this)">
+            <span>⚠ 兼容性与并发风险告警</span><span class="kbd">Callout</span>
+          </div>
+        </div>
+
+        <div class="snippet-preview">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:12.5px;" id="tplTitle">模板预览：API 接口调用时序图</strong>
+            <span class="badge-ready">回车即插入光标处</span>
+          </div>
+          <pre class="snippet-code" id="tplCode">```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as OrderService
+    participant DB as Postgres
+    C-&gt;&gt;S: POST /v1/orders (Idempotency-Key)
+    S-&gt;&gt;DB: BEGIN &amp;扣减库存
+    DB--&gt;&gt;S: Commit OK
+    S--&gt;&gt;C: 200 OK (order_id)
+```</pre>
+          <span style="font-size:11.5px;color:var(--muted-foreground, #656d76);">
+            无需背诵各家方言语法，按 <span class="kbd">⌘⇧I</span> 或在空行输入 <span class="kbd">/</span> 即可秒插标准工程骨架。
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 4: Callouts & Diff Code Block -->
+    <div id="tab-callout" class="tab-pane">
+      <div class="callouts-grid">
+        <div class="eng-callout c-important">
+          <div class="c-head">🟣 IMPORTANT · 核心幂等契约</div>
+          下游重试必须携带相同 <code>X-Request-Id</code>，服务端基于唯一索引保证最多扣款一次。
+        </div>
+        <div class="eng-callout c-warning">
+          <div class="c-head">🟠 WARNING · 并发锁竞争风险</div>
+          热点 SKU 禁止直接行锁轮询，需先走 Redis Lua 预扣减并异步落库。
+        </div>
+        <div class="eng-callout c-caution">
+          <div class="c-head">🔴 CAUTION · 灰度回滚破坏性</div>
+          字段 <code>legacy_token</code> 将在 v2.4 下线，回滚前需先切流旧消费者。
+        </div>
+        <div class="eng-callout c-tip">
+          <div class="c-head">🟢 TIP · 压测基准建议</div>
+          分片键改用 <code>tenant_id</code> 后，P99 延迟从 48ms 降至 9ms。
+        </div>
+      </div>
+
+      <div class="diff-card">
+        <div class="diff-header">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <strong>DIFF · order_service.proto（接口契约变更对比）</strong>
+          </div>
+          <button class="act-btn" onclick="flashCopy(this, '✓ 已复制代码')">📋 复制变更片段</button>
+        </div>
+        <div style="padding:6px 0;">
+          <div class="diff-line"><span class="diff-ln">14</span><span>message CreateOrderRequest {</span></div>
+          <div class="diff-line"><span class="diff-ln">15</span><span>  string account_id = 1;</span></div>
+          <div class="diff-line diff-del"><span class="diff-ln">-</span><span>- int32 amount_yuan = 2; // 浮点精度风险，已废弃</span></div>
+          <div class="diff-line diff-add"><span class="diff-ln">+</span><span>+ int64 amount_cents = 2; // 统一使用分（int64）存储</span></div>
+          <div class="diff-line diff-add"><span class="diff-ln">+</span><span>+ string idempotency_key = 3;</span></div>
+          <div class="diff-line"><span class="diff-ln">18</span><span>}</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 5: Extensions & PlantUML Privacy Settings -->
+    <div id="tab-privacy" class="tab-pane">
+      <div>
+        <div class="settings-group-title">离线内置图表引擎（打包于 App Bundle，零外部请求）</div>
+        <div class="settings-card">
+          <div class="s-row">
+            <div>
+              <strong>Mermaid &amp; Graphviz (DOT)</strong>
+              <div class="s-sub">覆盖时序图、ER 图、状态机与复杂模块依赖 DAG 自动布局</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <span class="badge-ready">离线就绪</span>
+              <div class="switch on" onclick="this.classList.toggle('on')"></div>
+            </div>
+          </div>
+          <div class="s-row">
+            <div>
+              <strong>Markmap 脑图 &amp; Nomnoml 轻量类图</strong>
+              <div class="s-sub">支持 Markdown 列表转交互式导图及快速 UML 草图</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <span class="badge-ready">离线就绪</span>
+              <div class="switch on" onclick="this.classList.toggle('on')"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="settings-group-title">PlantUML / C4 架构图与代码隐私保护策略</div>
+        <div class="settings-card">
+          <div class="s-row">
+            <span>PlantUML 渲染方式</span>
+            <div class="seg-ctrl">
+              <button class="active" onclick="setPumlMode('cli', this)">本机 CLI (纯离线)</button>
+              <button onclick="setPumlMode('selfhost', this)">公司内网 Server</button>
+              <button onclick="setPumlMode('public', this)">公网官方源</button>
+            </div>
+          </div>
+          <div class="s-row" id="pumlDetailRow">
+            <div>
+              <div id="pumlDetailTitle">本机可执行文件路径：<code>/opt/homebrew/bin/plantuml</code></div>
+              <div class="s-sub" id="pumlDetailSub">优先在本地沙盒进程生成 SVG，源码绝不离开本机</div>
+            </div>
+            <span class="badge-ready" id="pumlStatusBadge">已自动检出</span>
+          </div>
+          <div class="s-row">
+            <div class="privacy-banner" id="pumlPrivacyBanner" style="width:100%;">
+              🔒 <strong>隐私安全锁开启中</strong>：所有图表均在本地离线渲染，内部系统架构与接口源码不会发往任何外部服务器。
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  function openExtTab(id, btn) {
+    document.querySelectorAll('.ext-tab').forEach(t => t.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    ['card', 'zoom', 'slash', 'callout', 'privacy'].forEach(k => {
+      const el = document.getElementById('tab-' + k);
+      if (k === id) el.classList.add('active');
+      else el.classList.remove('active');
+    });
+  }
+
+  function switchDiagramEngine(eng, btn) {
+    document.querySelectorAll('.eng-pill').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    ['dot', 'mermaid', 'markmap', 'nomnoml'].forEach(k => {
+      document.getElementById('svg-' + k).style.display = (k === eng) ? 'block' : 'none';
+    });
+    const titles = {
+      dot: 'GRAPHVIZ · DOT（离线 WASM · 12 节点）',
+      mermaid: 'MERMAID · SEQUENCE（离线内置 · 接口幂等时序）',
+      markmap: 'MARKMAP · MINDMAP（离线内置 · 可折叠模块树）',
+      nomnoml: 'NOMNOML · UML CLASS（离线内置 · 领域模型草图）'
+    };
+    document.getElementById('diagEngineTitle').textContent = titles[eng];
+  }
+
+  let errActive = false;
+  function toggleSyntaxError() {
+    errActive = !errActive;
+    const toast = document.getElementById('syntaxToast');
+    const canvas = document.getElementById('diagCanvas');
+    const dot = document.getElementById('diagStatusDot');
+    const btn = document.getElementById('errSimBtn');
+    if (errActive) {
+      toast.classList.add('visible');
+      canvas.classList.add('stale');
+      dot.classList.add('warn');
+      btn.classList.add('err-on');
+      btn.textContent = '✓ 恢复语法闭合';
+    } else {
+      toast.classList.remove('visible');
+      canvas.classList.remove('stale');
+      dot.classList.remove('warn');
+      btn.classList.remove('err-on');
+      btn.textContent = '⚡ 模拟打字未闭合语法报错';
+    }
+  }
+
+  function flashCopy(btn, msg) {
+    const old = btn.textContent;
+    btn.textContent = msg;
+    setTimeout(() => { btn.textContent = old; }, 1400);
+  }
+
+  let curZoom = 1.2;
+  function stepZoom(delta) {
+    setZoom(Math.min(2.0, Math.max(0.6, +(curZoom + delta).toFixed(2))));
+  }
+  function setZoom(z) {
+    curZoom = z;
+    document.getElementById('zoomTarget').style.transform = 'scale(' + z + ')';
+    document.getElementById('zoomPct').textContent = Math.round(z * 100) + '%';
+  }
+
+  const TPLS = {
+    seq: {
+      title: '模板预览：API 接口调用时序图',
+      code: '```mermaid\nsequenceDiagram\n    autonumber\n    participant C as Client\n    participant S as OrderService\n    participant DB as Postgres\n    C->>S: POST /v1/orders (Idempotency-Key)\n    S->>DB: BEGIN & 扣减库存\n    DB-->>S: Commit OK\n    S-->>C: 200 OK (order_id)\n```'
+    },
+    dot: {
+      title: '模板预览：模块依赖有向拓扑 DAG (Graphviz)',
+      code: '```dot\ndigraph Architecture {\n    rankdir=LR;\n    node [shape=box, style="rounded"];\n    Gateway -> { AuthService OrderEngine };\n    OrderEngine -> RedisCluster;\n    OrderEngine -> KafkaTopic -> BillingWorker;\n}\n```'
+    },
+    c4: {
+      title: '模板预览：C4 容器级系统架构图 (PlantUML)',
+      code: '```plantuml\n@startuml\n!include <C4/C4_Container>\nPerson(dev, "研发工程师")\nContainer(api, "Order API", "Go / gRPC", "核心交易编排")\nContainerDb(db, "Primary DB", "PostgreSQL", "订单与流水")\nRel(dev, api, "HTTPS / JSON")\nRel(api, db, "TCP / SQL")\n@enduml\n```'
+    },
+    uml: {
+      title: '模板预览：领域模型 / 类图草图 (Nomnoml)',
+      code: '```nomnoml\n[DocumentSession|+fileURL: URL?;+isDirty: Bool|+syncScroll();+save()]\n[<abstract>DiagramEngine|+renderSVG()]\n[DocumentSession] -> [DiagramEngine]\n```'
+    },
+    mind: {
+      title: '模板预览：方案拆解思维导图 (Markmap)',
+      code: '```markmap\n# 订单系统重构方案\n## 1. 接口幂等层\n- 唯一请求令牌\n- 防重表状态机\n## 2. 存储分片\n- 按 tenant_id 路由\n- 冷热归档任务\n```'
+    },
+    warn: {
+      title: '模板预览：兼容性与并发风险告警 (GitHub Callout)',
+      code: '> [!WARNING]\n> **并发与兼容性风险**：热点账户扣减必须经过 Redis 预扣减队列，禁止在事务内同步调用外部 RPC。'
+    }
+  };
+
+  function pickTemplate(key, el) {
+    document.querySelectorAll('.palette-item').forEach(i => i.classList.remove('selected'));
+    el.classList.add('selected');
+    document.getElementById('tplTitle').textContent = TPLS[key].title;
+    document.getElementById('tplCode').textContent = TPLS[key].code;
+  }
+
+  function setPumlMode(mode, btn) {
+    btn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const title = document.getElementById('pumlDetailTitle');
+    const sub = document.getElementById('pumlDetailSub');
+    const badge = document.getElementById('pumlStatusBadge');
+    const banner = document.getElementById('pumlPrivacyBanner');
+
+    if (mode === 'cli') {
+      title.innerHTML = '本机可执行文件路径：<code>/opt/homebrew/bin/plantuml</code>';
+      sub.textContent = '优先在本地进程离线生成 SVG，源码绝不离开本机';
+      badge.textContent = '已自动检出';
+      banner.className = 'privacy-banner';
+      banner.innerHTML = '🔒 <strong>隐私安全锁开启中</strong>：所有图表均在本地离线渲染，内部系统架构与接口源码不会发往任何外部服务器。';
+    } else if (mode === 'selfhost') {
+      title.innerHTML = '企业内网渲染服务：<code>https://plantuml.internal.corp/svg/</code>';
+      sub.textContent = '仅向受信任的企业私有部署地址发送压缩编码请求';
+      badge.textContent = '内网加密';
+      banner.className = 'privacy-banner';
+      banner.innerHTML = '🛡 <strong>内网受控模式</strong>：图表源码仅发往您配置的企业自建内网节点，不经过公网。';
+    } else {
+      title.innerHTML = '官方公网服务：<code>https://www.plantuml.com/plantuml/svg/</code>';
+      sub.textContent = '无需本机安装 Java，但图表文本会编码发送至外部公网服务器';
+      badge.textContent = '外网请求';
+      banner.className = 'privacy-banner warn';
+      banner.innerHTML = '⚠ <strong>外网传输提醒</strong>：当前使用公网服务器渲染 PlantUML，请勿在文档中编写涉密核心架构或内网 IP。';
+    }
+  }
+</script>
+</body>
+</html>
