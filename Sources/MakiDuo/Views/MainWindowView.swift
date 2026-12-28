@@ -341,7 +341,11 @@ public struct MainWindowView: View {
     }
 
     private var viewOptionsPopoverContent: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let allThemes = settings.allThemeCatalogItems
+        let builtinThemes = allThemes.filter { $0.source == .builtin }
+        let customThemes = allThemes.filter { $0.source != .builtin }
+
+        return VStack(alignment: .leading, spacing: 10) {
             Toggle("打字机滚动", isOn: $settings.typewriterScrolling)
             Toggle("专注模式", isOn: $settings.focusMode)
             Toggle("同步滚动", isOn: $settings.syncScrollEnabled)
@@ -349,33 +353,62 @@ public struct MainWindowView: View {
 
             Divider()
 
-            Text("主题")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
+            HStack {
+                Text("主题")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                SettingsLink {
+                    Text("自定义…")
+                        .font(.system(size: 11))
+                }
+                .buttonStyle(.link)
+            }
 
             HStack(spacing: 6) {
-                ForEach(PreviewTheme.allCases) { theme in
-                    let isSel = (settings.previewTheme == theme)
-                    Button {
-                        settings.previewTheme = theme
-                    } label: {
-                        Text(theme.displayName)
-                            .font(.system(size: 11.5, weight: isSel ? .semibold : .regular))
-                            .foregroundStyle(isSel ? Color.accentColor : .primary)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(isSel ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.05))
-                            )
+                ForEach(builtinThemes) { item in
+                    themeChipButton(item)
+                }
+            }
+
+            if !customThemes.isEmpty {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                    ForEach(customThemes) { item in
+                        themeChipButton(item, fullWidth: true)
                     }
-                    .buttonStyle(.plain)
                 }
             }
         }
         .font(.system(size: 12.5))
         .padding(12)
-        .frame(width: 245)
+        .frame(width: 256)
+    }
+
+    private func themeChipButton(_ item: ThemeCatalogItem, fullWidth: Bool = false) -> some View {
+        let isSel = (settings.selectedThemeID == item.id)
+        return Button {
+            settings.selectedThemeID = item.id
+        } label: {
+            HStack(spacing: 4) {
+                if item.source != .builtin {
+                    Circle()
+                        .fill(Color.fromHex(item.lightPalette.accent, fallback: .accentColor))
+                        .frame(width: 6, height: 6)
+                }
+                Text(item.name)
+                    .font(.system(size: 11.5, weight: isSel ? .semibold : .regular))
+                    .foregroundStyle(isSel ? Color.accentColor : .primary)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .frame(maxWidth: fullWidth ? .infinity : nil, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(isSel ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.05))
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Detail Area

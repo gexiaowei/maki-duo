@@ -78,6 +78,7 @@ public struct ExportOptions: Sendable {
     public var format: ExportFormat
     public var pdfPagination: PDFPaginationStyle
     public var colorAppearance: ExportColorAppearance
+    public var themeSelectionID: String?
     public var includeTableOfContents: Bool
     public var openAfterExport: Bool
 
@@ -85,12 +86,14 @@ public struct ExportOptions: Sendable {
         format: ExportFormat = .pdf,
         pdfPagination: PDFPaginationStyle = .continuousSinglePage,
         colorAppearance: ExportColorAppearance = .forceLightPaper,
+        themeSelectionID: String? = nil,
         includeTableOfContents: Bool = false,
         openAfterExport: Bool = true
     ) {
         self.format = format
         self.pdfPagination = pdfPagination
         self.colorAppearance = colorAppearance
+        self.themeSelectionID = themeSelectionID
         self.includeTableOfContents = includeTableOfContents
         self.openAfterExport = openAfterExport
     }
@@ -334,6 +337,7 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
         let bodyHTML: String
         let themeAttr: String
         let isDark: Bool
+        let backgroundHex: String
         let inlineStyleText: String
     }
 
@@ -356,16 +360,20 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
         self.activeSettings = settings
 
         let isWindowDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let chosenSelectionID = options.themeSelectionID ?? settings.selectedThemeID
+        let baseResolved = settings.resolveTheme(selectionID: chosenSelectionID)
         let exportDark: Bool
-        let exportTheme: PreviewTheme
+        let resolvedTheme: ResolvedThemeStyle
         switch options.colorAppearance {
         case .forceLightPaper:
             exportDark = false
-            exportTheme = (settings.previewTheme == .nordDark) ? .typoraClean : settings.previewTheme
+            resolvedTheme = baseResolved.forceDark
+                ? settings.resolveTheme(selectionID: PreviewTheme.typoraClean.rawValue)
+                : baseResolved
             webView.appearance = NSAppearance(named: .aqua)
         case .matchCurrentWindow:
-            exportDark = (settings.previewTheme == .nordDark) ? true : isWindowDark
-            exportTheme = settings.previewTheme
+            resolvedTheme = baseResolved
+            exportDark = resolvedTheme.effectiveDark(windowIsDark: isWindowDark)
         }
 
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
@@ -401,23 +409,30 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
             finalMarkdown = session.markdownText
         }
 
+        var exportConfig: [String: Any] = [
+            "theme": resolvedTheme.dataThemeAttr,
+            "forceDark": exportDark ? resolvedTheme.forceDark : false,
+            "isDark": exportDark,
+            "customCSS": resolvedTheme.injectedCSS,
+            "fontSize": settings.editorFontSize,
+            "lineHeight": settings.lineHeightMultiple,
+            "maxWidth": settings.maxContentWidth,
+            "baseDir": session.effectiveBaseDirectoryURL.path,
+            "enableKaTeX": settings.enableKaTeX,
+            "enableMermaid": settings.enableMermaid,
+            "enableGraphviz": settings.enableGraphviz,
+            "enableMarkmap": settings.enableMarkmap,
+            "enableNomnoml": settings.enableNomnoml,
+            "plantUMLMode": settings.plantUMLMode.displayName,
+            "plantUMLServer": settings.plantUMLCustomServerURL
+        ]
+        if let accent = resolvedTheme.accentHex(isDark: exportDark) {
+            exportConfig["diagramAccent"] = accent
+            exportConfig["diagramCanvas"] = resolvedTheme.backgroundHex(isDark: exportDark)
+        }
         let payload: [String: Any] = [
             "markdown": finalMarkdown,
-            "config": [
-                "theme": exportTheme.rawValue,
-                "isDark": exportDark,
-                "fontSize": settings.editorFontSize,
-                "lineHeight": settings.lineHeightMultiple,
-                "maxWidth": settings.maxContentWidth,
-                "baseDir": session.effectiveBaseDirectoryURL.path,
-                "enableKaTeX": settings.enableKaTeX,
-                "enableMermaid": settings.enableMermaid,
-                "enableGraphviz": settings.enableGraphviz,
-                "enableMarkmap": settings.enableMarkmap,
-                "enableNomnoml": settings.enableNomnoml,
-                "plantUMLMode": settings.plantUMLMode.displayName,
-                "plantUMLServer": settings.plantUMLCustomServerURL
-            ]
+            "config": exportConfig
         ]
 
         let jsonData = try JSONSerialization.data(withJSONObject: payload)
@@ -441,7 +456,7 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
         let measuredWidth = CGFloat((dict["width"] as? Double) ?? Double(exportWidth))
         let measuredHeight = max(240, CGFloat((dict["height"] as? Double) ?? 900))
         let bodyHTML = (dict["bodyHTML"] as? String) ?? ""
-        let themeAttr = (dict["themeAttr"] as? String) ?? exportTheme.rawValue
+        let themeAttr = (dict["themeAttr"] as? String) ?? resolvedTheme.dataThemeAttr
         let darkAttr = (dict["darkAttr"] as? String) ?? "false"
         let inlineStyle = (dict["inlineStyleText"] as? String) ?? ""
 
@@ -455,6 +470,7 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
             bodyHTML: bodyHTML,
             themeAttr: themeAttr,
             isDark: darkAttr == "true",
+            backgroundHex: resolvedTheme.backgroundHex(isDark: darkAttr == "true"),
             inlineStyleText: inlineStyle
         )
         return (webView, meta)
@@ -497,9 +513,14 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
                 return continuousData
             }
 
-            let bgColor = meta.isDark
-                ? CGColor(red: 0.094, green: 0.102, blue: 0.125, alpha: 1.0)
-                : CGColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
+            let bgColor: CGColor
+            if let rgb = ThemeColorPalette.rgbComponents(from: meta.backgroundHex) {
+                bgColor = CGColor(red: rgb.r, green: rgb.g, blue: rgb.b, alpha: 1.0)
+            } else {
+                bgColor = meta.isDark
+                    ? CGColor(red: 0.094, green: 0.102, blue: 0.125, alpha: 1.0)
+                    : CGColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
+            }
 
             for pageIndex in 0..<totalPages {
                 pdfCtx.beginPDFPage(nil)

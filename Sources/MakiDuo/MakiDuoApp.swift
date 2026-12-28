@@ -313,6 +313,42 @@ struct MakiMenuCommands: Commands {
 
             Toggle("字数统计", isOn: $settings.showWordCountHUD)
                 .keyboardShortcut("w", modifiers: [.command, .shift])
+
+            Divider()
+
+            Menu("主题") {
+                ForEach(PreviewTheme.allCases) { builtin in
+                    Toggle(builtin.displayName, isOn: Binding(
+                        get: { settings.selectedThemeID == builtin.rawValue },
+                        set: { if $0 { settings.selectedThemeID = builtin.rawValue } }
+                    ))
+                }
+
+                if !settings.customThemes.isEmpty || !settings.cssThemes.isEmpty {
+                    Divider()
+                    ForEach(settings.customThemes) { custom in
+                        Toggle(custom.name, isOn: Binding(
+                            get: { settings.selectedThemeID == custom.selectionID },
+                            set: { if $0 { settings.selectedThemeID = custom.selectionID } }
+                        ))
+                    }
+                    ForEach(settings.cssThemes) { css in
+                        Toggle("\(css.name) (CSS)", isOn: Binding(
+                            get: { settings.selectedThemeID == css.id },
+                            set: { if $0 { settings.selectedThemeID = css.id } }
+                        ))
+                    }
+                }
+
+                Divider()
+
+                Button("打开主题目录…") {
+                    settings.openThemesFolder()
+                }
+                Button("重新加载主题") {
+                    settings.reloadThemesFromDisk(bumpRevision: true, forceBump: true)
+                }
+            }
         }
     }
 }
