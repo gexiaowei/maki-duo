@@ -8,15 +8,29 @@ APP_DISPLAY_NAME="Maki Duo"
 EXECUTABLE_NAME="MakiDuo"
 BUNDLE_ID="com.makiduo.editor"
 APP_BUNDLE="$ROOT_DIR/dist/${APP_DISPLAY_NAME}.app"
+VERSION="${VERSION:-1.0.0}"
+BUILD_NUMBER="${BUILD_NUMBER:-1}"
+if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+  echo "Expected VERSION=x.y.z and a positive integer BUILD_NUMBER" >&2
+  exit 1
+fi
 
 echo "==> 1. Running MakiDuoCore automated unit tests..."
 swift run MakiDuoTestRunner
 
 echo "==> 2. Building Release binary ($EXECUTABLE_NAME)..."
-swift build -c release --product "$EXECUTABLE_NAME"
+build=(swift build -c release)
+if [[ "${UNIVERSAL:-0}" == 1 ]]; then
+  build+=(--arch arm64 --arch x86_64)
+fi
+"${build[@]}" --product "$EXECUTABLE_NAME"
 
-BIN_DIR="$(swift build -c release --show-bin-path)"
+BIN_DIR="$("${build[@]}" --show-bin-path)"
 BIN_PATH="$BIN_DIR/$EXECUTABLE_NAME"
+if [[ "${UNIVERSAL:-0}" == 1 ]]; then
+  archs="$(lipo -archs "$BIN_PATH")"
+  [[ " $archs " == *" arm64 "* && " $archs " == *" x86_64 "* ]] || { echo "Expected universal app, got $archs" >&2; exit 1; }
+fi
 
 echo "==> 3. Assembling macOS .app bundle at: $APP_BUNDLE"
 rm -rf "$APP_BUNDLE"
@@ -57,9 +71,9 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>${VERSION}</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>${BUILD_NUMBER}</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>NSHighResolutionCapable</key>
@@ -95,7 +109,8 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
 EOF
 
 echo "==> 4. Ad-hoc signing ${APP_DISPLAY_NAME}.app..."
-codesign --force --deep --sign - "$APP_BUNDLE"
+codesign --force --sign - "$APP_BUNDLE"
+codesign --verify --strict --deep "$APP_BUNDLE"
 
 echo "✅ Done! Built native macOS app: $APP_BUNDLE"
 du -sh "$APP_BUNDLE"
