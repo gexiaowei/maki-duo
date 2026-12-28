@@ -34,7 +34,17 @@ enum MakiResourceLocator {
 
 // MARK: - Custom `maki://` WKURLSchemeHandler (Serves Offline Bundle Assets & Cross-Directory Local Images)
 
+@MainActor
 final class MakiURLSchemeHandler: NSObject, WKURLSchemeHandler {
+    private let imageQueue = OperationQueue()
+    private var imageLoads: [ObjectIdentifier: Operation] = [:]
+
+    override init() {
+        super.init()
+        imageQueue.maxConcurrentOperationCount = 4
+        imageQueue.qualityOfService = .userInitiated
+    }
+
     func webView(_ webView: WKWebView, start urlSchemeTask: any WKURLSchemeTask) {
         guard let url = urlSchemeTask.request.url else {
             urlSchemeTask.didFailWithError(URLError(.badURL))
@@ -51,7 +61,9 @@ final class MakiURLSchemeHandler: NSObject, WKURLSchemeHandler {
         }
     }
 
-    func webView(_ webView: WKWebView, stop urlSchemeTask: any WKURLSchemeTask) {}
+    func webView(_ webView: WKWebView, stop urlSchemeTask: any WKURLSchemeTask) {
+        imageLoads.removeValue(forKey: ObjectIdentifier(urlSchemeTask))?.cancel()
+    }
 
     private func serveBundledAsset(url: URL, task: any WKURLSchemeTask) {
         guard let assetsDir = MakiResourceLocator.previewAssetsDirectory() else {
@@ -82,21 +94,32 @@ final class MakiURLSchemeHandler: NSObject, WKURLSchemeHandler {
             return
         }
 
-        let fileURL: URL
-        if decodedPath.hasPrefix("/") {
-            fileURL = URL(fileURLWithPath: decodedPath).standardizedFileURL
-        } else if decodedPath.hasPrefix("~/") {
-            fileURL = URL(fileURLWithPath: (decodedPath as NSString).expandingTildeInPath).standardizedFileURL
-        } else {
-            let baseDir = rawBase.isEmpty ? FileManager.default.currentDirectoryPath : rawBase
-            fileURL = URL(fileURLWithPath: baseDir).appendingPathComponent(decodedPath).standardizedFileURL
+        // Resolving a path or opening an image may wait for a macOS permission prompt.
+        // Keep both off the UI thread and deliver only to a still-active WebKit task.
+        let id = ObjectIdentifier(task)
+        let complete: @MainActor @Sendable (URL, Data?) -> Void = { [weak self] fileURL, data in
+            guard let self, self.imageLoads.removeValue(forKey: id) != nil else { return }
+            guard let data else {
+                task.didFailWithError(URLError(.fileDoesNotExist))
+                return
+            }
+            self.respond(task: task, url: url, data: data, mimeType: self.mimeType(for: fileURL.pathExtension))
         }
+        let operation = BlockOperation {
+            let fileURL = Self.localImageURL(path: decodedPath, base: rawBase)
+            let data = try? Data(contentsOf: fileURL)
+            DispatchQueue.main.async { complete(fileURL, data) }
+        }
+        imageLoads[id] = operation
+        imageQueue.addOperation(operation)
+    }
 
-        guard let data = try? Data(contentsOf: fileURL) else {
-            task.didFailWithError(URLError(.fileDoesNotExist))
-            return
+    nonisolated private static func localImageURL(path: String, base: String) -> URL {
+        if path.hasPrefix("/") || path.hasPrefix("~/") {
+            return URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL
         }
-        respond(task: task, url: url, data: data, mimeType: mimeType(for: fileURL.pathExtension))
+        let baseDir = base.isEmpty ? FileManager.default.currentDirectoryPath : base
+        return URL(fileURLWithPath: baseDir, isDirectory: true).appendingPathComponent(path).standardizedFileURL
     }
 
     private func respond(task: any WKURLSchemeTask, url: URL, data: Data, mimeType: String) {
@@ -145,7 +168,6 @@ public struct MakiPreviewWebView: NSViewRepresentable {
     private var scrollLine: Double { session.topVisibleLine }
     private var jumpToken: Int { session.jumpRequestToken }
     private var theme: PreviewTheme { settings.previewTheme }
-    private var appearanceMode: AppearanceMode { settings.appearanceMode }
     private var fontSize: Double { settings.editorFontSize }
     private var lineHeight: Double { settings.lineHeightMultiple }
     private var maxWidth: Double { settings.maxContentWidth }
@@ -157,6 +179,15 @@ public struct MakiPreviewWebView: NSViewRepresentable {
     private var enableNomnoml: Bool { settings.enableNomnoml }
     private var plantUMLMode: PlantUMLRenderMode { settings.plantUMLMode }
     private var plantUMLServer: String { settings.plantUMLCustomServerURL }
+
+    private func isDark(in context: Context) -> Bool {
+        if theme == .nordDark { return true }
+        switch settings.appearanceMode {
+        case .system: return context.environment.colorScheme == .dark
+        case .dark: return true
+        case .light: return false
+        }
+    }
 
     public init(
         session: DocumentSession,
@@ -176,6 +207,13 @@ public struct MakiPreviewWebView: NSViewRepresentable {
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(MakiURLSchemeHandler(), forURLScheme: "maki")
         let contentController = WKUserContentController()
+        // Apply the initial palette before WebKit can paint the shell or load diagram scripts.
+        let dark = isDark(in: context)
+        context.coordinator.isDark = dark
+        contentController.addUserScript(WKUserScript(source: """
+            document.documentElement.dataset.dark = '\(dark)';
+            document.documentElement.dataset.theme = '\(theme.rawValue)';
+            """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         contentController.add(LeakSafeScriptHandler(delegate: context.coordinator), name: "makiBridge")
         config.userContentController = contentController
 
@@ -196,12 +234,12 @@ public struct MakiPreviewWebView: NSViewRepresentable {
         coord.settings = settings
         coord.onOpenMarkdownInNewWindow = onOpenMarkdownInNewWindow
 
-        let isDark = webView.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let renderSignature = "\(markdown.hashValue)|\(baseDirPath)|\(theme.rawValue)|\(appearanceMode.rawValue)|\(isDark)|\(fontSize)|\(lineHeight)|\(maxWidth)|\(enableKaTeX)|\(enableMermaid)|\(enableGraphviz)|\(enableMarkmap)|\(enableNomnoml)|\(plantUMLMode.rawValue)|\(plantUMLServer)"
+        coord.isDark = isDark(in: context)
+        let renderSignature = "\(markdown.hashValue)|\(baseDirPath)|\(theme.rawValue)|\(coord.isDark)|\(fontSize)|\(lineHeight)|\(maxWidth)|\(enableKaTeX)|\(enableMermaid)|\(enableGraphviz)|\(enableMarkmap)|\(enableNomnoml)|\(plantUMLMode.rawValue)|\(plantUMLServer)"
 
         if renderSignature != coord.lastRenderSignature {
             coord.lastRenderSignature = renderSignature
-            coord.scheduleRender(isDark: isDark)
+            coord.scheduleRender()
         }
 
         if syncScroll && abs(scrollLine - coord.lastSyncedLine) > 0.05 {
@@ -238,6 +276,7 @@ public struct MakiPreviewWebView: NSViewRepresentable {
         weak var webView: WKWebView?
 
         var isWebReady = false
+        var isDark = false
         var lastRenderSignature = ""
         var lastSyncedLine: Double = 1.0
         var lastHandledJumpToken: Int = 0
@@ -256,8 +295,7 @@ public struct MakiPreviewWebView: NSViewRepresentable {
             switch type {
             case "ready":
                 isWebReady = true
-                let isDark = webView?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                pushRenderImmediately(isDark: isDark)
+                pushRenderImmediately()
                 if settings.syncScrollEnabled {
                     syncScroll(to: session.topVisibleLine)
                 }
@@ -309,17 +347,17 @@ public struct MakiPreviewWebView: NSViewRepresentable {
             }
         }
 
-        func scheduleRender(isDark: Bool) {
+        func scheduleRender() {
             guard isWebReady else { return }
             renderDebounceTask?.cancel()
             renderDebounceTask = Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 50_000_000) // 50ms smooth typing debounce
                 guard !Task.isCancelled else { return }
-                self?.pushRenderImmediately(isDark: isDark)
+                self?.pushRenderImmediately()
             }
         }
 
-        func pushRenderImmediately(isDark: Bool) {
+        func pushRenderImmediately() {
             guard isWebReady, let webView else { return }
             let payload: [String: Any] = [
                 "markdown": session.markdownText,
@@ -363,88 +401,110 @@ public struct MakiPreviewWebView: NSViewRepresentable {
             let serverBase = settings.plantUMLCustomServerURL
 
             Task { [weak self] in
-                let result: (svg: String?, err: String?) = await Task.detached(priority: .userInitiated) {
-                    switch mode {
-                    case .localCLIOnly:
-                        guard let cliPath else {
-                            return (nil, "隐私安全锁开启中（仅本机离线）：未检测到 plantuml 命令，可执行 brew install plantuml 安装")
-                        }
-                        return Self.runLocalPlantUMLCLI(executablePath: cliPath, source: code)
-
-                    case .customIntranetServer:
-                        return await Self.fetchRemotePlantUML(serverBase: serverBase, source: code)
-
-                    case .publicServer:
-                        return await Self.fetchRemotePlantUML(serverBase: "https://kroki.io/plantuml/svg", source: code)
-                    }
-                }.value
-
+                let result = await PlantUMLRenderer.render(
+                    code: code,
+                    mode: mode,
+                    cliPath: cliPath,
+                    serverBase: serverBase
+                )
                 guard let self, let webView = self.webView else { return }
-                let args: [String: Any] = [
-                    "slotId": slotId,
-                    "svg": result.svg as Any,
-                    "err": result.err as Any
-                ]
-                if let data = try? JSONSerialization.data(withJSONObject: args),
-                   let json = String(data: data, encoding: .utf8) {
-                    let js = "(function(d){ window.receivePlantUMLResult(d.slotId, d.svg || null, d.err || null); })(\(json));"
-                    _ = try? await webView.evaluateJavaScript(js)
-                }
+                await PlantUMLRenderer.deliverResult(to: webView, slotId: slotId, svg: result.svg, error: result.err)
             }
         }
+    }
+}
 
-        nonisolated private static func runLocalPlantUMLCLI(executablePath: String, source: String) -> (String?, String?) {
-            let proc = Process()
-            proc.executableURL = URL(fileURLWithPath: executablePath)
-            proc.arguments = ["-tsvg", "-pipe", "-charset", "UTF-8"]
-            let inPipe = Pipe()
-            let outPipe = Pipe()
-            let errPipe = Pipe()
-            proc.standardInput = inPipe
-            proc.standardOutput = outPipe
-            proc.standardError = errPipe
+// MARK: - Shared PlantUML Renderer (Used by both Live Preview and Offscreen DocumentExporter)
 
-            do {
-                try proc.run()
-                if let data = source.data(using: .utf8) {
-                    inPipe.fileHandleForWriting.write(data)
+enum PlantUMLRenderer {
+    static func render(
+        code: String,
+        mode: PlantUMLRenderMode,
+        cliPath: String?,
+        serverBase: String
+    ) async -> (svg: String?, err: String?) {
+        await Task.detached(priority: .userInitiated) {
+            switch mode {
+            case .localCLIOnly:
+                guard let cliPath else {
+                    return (nil, "隐私安全锁开启中（仅本机离线）：未检测到 plantuml 命令，可执行 brew install plantuml 安装")
                 }
-                try? inPipe.fileHandleForWriting.close()
-                let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
-                let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
-                proc.waitUntilExit()
+                return runLocalPlantUMLCLI(executablePath: cliPath, source: code)
 
-                if proc.terminationStatus == 0, let svg = String(data: outData, encoding: .utf8), svg.contains("<svg") {
-                    return (svg, nil)
-                } else {
-                    let errStr = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
-                    return (nil, errStr?.isEmpty == false ? errStr : "PlantUML 语法解析未闭合")
-                }
-            } catch {
-                return (nil, error.localizedDescription)
+            case .customIntranetServer:
+                return await fetchRemotePlantUML(serverBase: serverBase, source: code)
+
+            case .publicServer:
+                return await fetchRemotePlantUML(serverBase: "https://kroki.io/plantuml/svg", source: code)
             }
+        }.value
+    }
+
+    @MainActor
+    static func deliverResult(to webView: WKWebView, slotId: String, svg: String?, error: String?) async {
+        let args: [String: Any] = [
+            "slotId": slotId,
+            "svg": svg as Any,
+            "err": error as Any
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: args),
+           let json = String(data: data, encoding: .utf8) {
+            let js = "(function(d){ window.receivePlantUMLResult(d.slotId, d.svg || null, d.err || null); })(\(json));"
+            _ = try? await webView.evaluateJavaScript(js)
         }
+    }
 
-        nonisolated private static func fetchRemotePlantUML(serverBase: String, source: String) async -> (String?, String?) {
-            let cleanURLStr = serverBase.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let url = URL(string: cleanURLStr) else {
-                return (nil, "无效的 PlantUML Server 地址")
+    nonisolated private static func runLocalPlantUMLCLI(executablePath: String, source: String) -> (String?, String?) {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: executablePath)
+        proc.arguments = ["-tsvg", "-pipe", "-charset", "UTF-8"]
+        let inPipe = Pipe()
+        let outPipe = Pipe()
+        let errPipe = Pipe()
+        proc.standardInput = inPipe
+        proc.standardOutput = outPipe
+        proc.standardError = errPipe
+
+        do {
+            try proc.run()
+            if let data = source.data(using: .utf8) {
+                inPipe.fileHandleForWriting.write(data)
             }
-            var req = URLRequest(url: url)
-            req.httpMethod = "POST"
-            req.setValue("text/plain; charset=utf-8", forHTTPHeaderField: "Content-Type")
-            req.httpBody = source.data(using: .utf8)
-            req.timeoutInterval = 8
-            do {
-                let (data, resp) = try await URLSession.shared.data(for: req)
-                if let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                   let svg = String(data: data, encoding: .utf8), svg.contains("<svg") {
-                    return (svg, nil)
-                }
-                return (nil, "PlantUML 服务返回非 200 状态或语法未闭合")
-            } catch {
-                return (nil, "PlantUML 服务请求失败：\(error.localizedDescription)")
+            try? inPipe.fileHandleForWriting.close()
+            let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
+            let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+            proc.waitUntilExit()
+
+            if proc.terminationStatus == 0, let svg = String(data: outData, encoding: .utf8), svg.contains("<svg") {
+                return (svg, nil)
+            } else {
+                let errStr = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                return (nil, errStr?.isEmpty == false ? errStr : "PlantUML 语法解析未闭合")
             }
+        } catch {
+            return (nil, error.localizedDescription)
+        }
+    }
+
+    nonisolated private static func fetchRemotePlantUML(serverBase: String, source: String) async -> (String?, String?) {
+        let cleanURLStr = serverBase.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: cleanURLStr) else {
+            return (nil, "无效的 PlantUML Server 地址")
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("text/plain; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        req.httpBody = source.data(using: .utf8)
+        req.timeoutInterval = 8
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            if let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+               let svg = String(data: data, encoding: .utf8), svg.contains("<svg") {
+                return (svg, nil)
+            }
+            return (nil, "PlantUML 服务返回非 200 状态或语法未闭合")
+        } catch {
+            return (nil, "PlantUML 服务请求失败：\(error.localizedDescription)")
         }
     }
 }

@@ -110,7 +110,7 @@ public struct MakiEditorTextView: NSViewRepresentable {
         coord.updateContainerInsets(isSingleColumn: isSingleCenteredColumn)
 
         // Re-apply styling if typography, focus mode, or analysis changed
-        let styleSignature = "\(fontSize)-\(lineHeight)-\(useMono)-\(focusMode)-\(analysisSnapshot.tokens.count)-\(analysisSnapshot.outline.count)-\(textView.effectiveAppearance.name.rawValue)"
+        let styleSignature = "\(fontSize)-\(lineHeight)-\(useMono)-\(focusMode)-\(analysisSnapshot.tokens.count)-\(analysisSnapshot.outline.count)"
         if styleSignature != coord.lastStyleSignature && !textView.hasMarkedText() {
             coord.lastStyleSignature = styleSignature
             coord.applySyntaxHighlighting(force: false)
@@ -500,6 +500,12 @@ public struct MakiEditorTextView: NSViewRepresentable {
 @MainActor
 public final class MakiNativeTextView: NSTextView {
     weak var coordinator: MakiEditorTextView.Coordinator?
+
+    public override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        // AppKit can switch the editor's appearance without a SwiftUI update.
+        coordinator?.applySyntaxHighlighting(force: true)
+    }
 
     private static let supportedImageExtensions: Set<String> = [
         "png", "jpg", "jpeg", "gif", "webp", "svg", "heic", "tiff", "bmp"

@@ -99,24 +99,95 @@ public struct ExportOptions: Sendable {
 // MARK: - Dedicated Offscreen WebKit Export Engine (`DocumentExporter`)
 
 @MainActor
-public final class DocumentExporter: NSObject, WKScriptMessageHandler {
-    private var activeWebView: WKWebView?
-    private var readyContinuation: CheckedContinuation<Void, Never>?
+public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+    private static var activePrintCoordinators: [ObjectIdentifier: PrintCoordinator] = [:]
 
-    public func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        if let body = message.body as? [String: Any],
-           (body["type"] as? String) == "ready" {
-            readyContinuation?.resume()
-            readyContinuation = nil
+    private var activeWebView: WKWebView?
+    private weak var activeSettings: AppSettingsStore?
+    private var readyContinuation: CheckedContinuation<Void, Error>?
+    private var readyTimeoutTask: Task<Void, Never>?
+
+    private final class PrintCoordinator: NSObject {
+        let exporter: DocumentExporter
+        let onFinish: () -> Void
+
+        init(exporter: DocumentExporter, onFinish: @escaping () -> Void) {
+            self.exporter = exporter
+            self.onFinish = onFinish
+        }
+
+        @objc func printOperationDidRun(
+            _ printOperation: NSPrintOperation,
+            success: Bool,
+            contextInfo: UnsafeMutableRawPointer?
+        ) {
+            Task { @MainActor in
+                self.exporter.teardown()
+                self.onFinish()
+            }
         }
     }
 
-    /// Prompts standard macOS Save Panel and exports the document in the chosen format
-    public static func promptAndExport(
+    public func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any],
+              let type = body["type"] as? String else { return }
+
+        switch type {
+        case "ready":
+            completeReady(with: .success(()))
+
+        case "renderPlantUML":
+            guard let slotId = body["slotId"] as? String,
+                  let code = body["code"] as? String,
+                  let settings = activeSettings else { return }
+            let mode = settings.plantUMLMode
+            let cliPath = settings.detectedPlantUMLCLIPath
+            let serverBase = settings.plantUMLCustomServerURL
+            Task { [weak self] in
+                let result = await PlantUMLRenderer.render(
+                    code: code,
+                    mode: mode,
+                    cliPath: cliPath,
+                    serverBase: serverBase
+                )
+                guard let self, let webView = self.activeWebView else { return }
+                await PlantUMLRenderer.deliverResult(to: webView, slotId: slotId, svg: result.svg, error: result.err)
+            }
+
+        default:
+            break
+        }
+    }
+
+    public func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
+        completeReady(with: .failure(error))
+    }
+
+    public func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
+        completeReady(with: .failure(error))
+    }
+
+    public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        completeReady(with: .failure(NSError(
+            domain: "MakiDuoExport",
+            code: 4,
+            userInfo: [NSLocalizedDescriptionKey: "导出渲染进程意外终止，请重试"]
+        )))
+    }
+
+    private func completeReady(with result: Result<Void, Error>) {
+        readyTimeoutTask?.cancel()
+        readyTimeoutTask = nil
+        guard let cont = readyContinuation else { return }
+        readyContinuation = nil
+        cont.resume(with: result)
+    }
+
+    /// Opens standard macOS Save Panel and returns the chosen destination URL (or nil if cancelled)
+    public static func chooseDestinationURL(
         session: DocumentSession,
-        settings: AppSettingsStore,
         options: ExportOptions
-    ) async -> Bool {
+    ) -> URL? {
         let baseName = ((session.displayTitle as NSString).deletingPathExtension)
         let cleanBase = baseName.isEmpty ? "architecture" : baseName
 
@@ -126,27 +197,55 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler {
         panel.allowedContentTypes = [options.format.utType]
         panel.prompt = "导出 \(options.format.title)"
 
-        guard panel.runModal() == .OK, let destURL = panel.url else {
-            return false
+        guard panel.runModal() == .OK else {
+            return nil
         }
+        return panel.url
+    }
 
+    /// Exports directly to a previously chosen destination URL with toast & optional open
+    public static func exportToDestination(
+        session: DocumentSession,
+        settings: AppSettingsStore,
+        options: ExportOptions,
+        destinationURL: URL
+    ) async -> Error? {
         let exporter = DocumentExporter()
         do {
             try await exporter.export(
                 session: session,
                 settings: settings,
                 options: options,
-                destinationURL: destURL
+                destinationURL: destinationURL
             )
-            session.showToast("✓ 已导出 \(destURL.lastPathComponent)")
+            session.showToast("✓ 已导出 \(destinationURL.lastPathComponent)")
             if options.openAfterExport {
-                NSWorkspace.shared.open(destURL)
+                NSWorkspace.shared.open(destinationURL)
             }
-            return true
+            return nil
         } catch {
             session.showToast("⚠ 导出失败：\(error.localizedDescription)")
+            return error
+        }
+    }
+
+    /// Prompts standard macOS Save Panel and exports the document in the chosen format
+    public static func promptAndExport(
+        session: DocumentSession,
+        settings: AppSettingsStore,
+        options: ExportOptions
+    ) async -> Bool {
+        guard let destURL = chooseDestinationURL(session: session, options: options) else {
             return false
         }
+        session.showToast("正在导出 \(options.format.title)…")
+        let error = await exportToDestination(
+            session: session,
+            settings: settings,
+            options: options,
+            destinationURL: destURL
+        )
+        return error == nil
     }
 
     /// Opens native macOS Print Dialog (`⌘P`) with clean print layout
@@ -171,12 +270,26 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler {
             let op = webView.printOperation(with: printInfo)
             op.showsPrintPanel = true
             op.showsProgressPanel = true
-            if let window = NSApp.keyWindow {
-                op.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+            if let window = NSApp.mainWindow ?? NSApp.keyWindow {
+                var coordKey: ObjectIdentifier?
+                let coordinator = PrintCoordinator(exporter: exporter) {
+                    if let key = coordKey {
+                        activePrintCoordinators.removeValue(forKey: key)
+                    }
+                }
+                let key = ObjectIdentifier(coordinator)
+                coordKey = key
+                activePrintCoordinators[key] = coordinator
+                op.runModal(
+                    for: window,
+                    delegate: coordinator,
+                    didRun: #selector(PrintCoordinator.printOperationDidRun(_:success:contextInfo:)),
+                    contextInfo: nil
+                )
             } else {
                 op.run()
+                exporter.teardown()
             }
-            exporter.teardown()
         } catch {
             session.showToast("⚠ 打印准备失败：\(error.localizedDescription)")
             exporter.teardown()
@@ -237,8 +350,10 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler {
         ucc.add(self, name: "makiBridge")
         config.userContentController = ucc
 
-        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: exportWidth, height: 1100), configuration: config)
+        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: exportWidth, height: 100), configuration: config)
+        webView.navigationDelegate = self
         self.activeWebView = webView
+        self.activeSettings = settings
 
         let isWindowDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let exportDark: Bool
@@ -253,12 +368,25 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler {
             exportTheme = settings.previewTheme
         }
 
-        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
             self.readyContinuation = cont
+            self.readyTimeoutTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                guard !Task.isCancelled else { return }
+                self?.completeReady(with: .failure(NSError(
+                    domain: "MakiDuoExport",
+                    code: 5,
+                    userInfo: [NSLocalizedDescriptionKey: "导出引擎初始化超时，请检查应用资源完整性"]
+                )))
+            }
             if let url = URL(string: "maki://bundle/preview.html") {
                 webView.load(URLRequest(url: url))
             } else {
-                cont.resume()
+                self.completeReady(with: .failure(NSError(
+                    domain: "MakiDuoExport",
+                    code: 6,
+                    userInfo: [NSLocalizedDescriptionKey: "无效的预览模板地址"]
+                )))
             }
         }
 
@@ -317,11 +445,12 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler {
         let darkAttr = (dict["darkAttr"] as? String) ?? "false"
         let inlineStyle = (dict["inlineStyleText"] as? String) ?? ""
 
-        webView.setFrameSize(NSSize(width: exportWidth, height: measuredHeight))
-        try? await Task.sleep(nanoseconds: 80_000_000)
+        let finalWidth = max(exportWidth, measuredWidth)
+        webView.setFrameSize(NSSize(width: finalWidth, height: measuredHeight))
+        try? await Task.sleep(nanoseconds: 100_000_000)
 
         let meta = SnapshotMeta(
-            width: max(exportWidth, measuredWidth),
+            width: finalWidth,
             height: measuredHeight,
             bodyHTML: bodyHTML,
             themeAttr: themeAttr,
@@ -436,7 +565,8 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler {
             let nsBody = bodyWithInlinedImages as NSString
             let matches = regex.matches(in: bodyWithInlinedImages, range: NSRange(location: 0, length: nsBody.length)).reversed()
             for match in matches {
-                let queryStr = nsBody.substring(with: match.range(at: 1))
+                let rawQueryStr = nsBody.substring(with: match.range(at: 1))
+                let queryStr = rawQueryStr.replacingOccurrences(of: "&amp;", with: "&")
                 if let comps = URLComponents(string: "maki://local/?\(queryStr)"),
                    let rawPath = comps.queryItems?.first(where: { $0.name == "path" })?.value {
                     let decoded = rawPath.removingPercentEncoding ?? rawPath
@@ -540,6 +670,8 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler {
         }
 
         // Capture in 2400pt vertical tiles so ultra-long 15,000px documents never hit GPU texture size caps
+        let backingScale = max(1.0, NSScreen.main?.backingScaleFactor ?? 2.0)
+        let targetSnapshotWidth = Double(totalW) * (Double(scale) / backingScale)
         let tilePtHeight = 2400
         var offsetY = 0
         var tiles: [(yPt: Int, hPt: Int, image: NSImage)] = []
@@ -548,7 +680,7 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler {
             let sliceH = min(tilePtHeight, totalH - offsetY)
             let snapConfig = WKSnapshotConfiguration()
             snapConfig.rect = CGRect(x: 0, y: CGFloat(offsetY), width: CGFloat(totalW), height: CGFloat(sliceH))
-            snapConfig.snapshotWidth = NSNumber(value: totalW) // WKWebView multiplies by backing scale (2x Retina)
+            snapConfig.snapshotWidth = NSNumber(value: targetSnapshotWidth)
             let img = try await webView.takeSnapshot(configuration: snapConfig)
             tiles.append((offsetY, sliceH, img))
             offsetY += sliceH
@@ -575,6 +707,11 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler {
     }
 
     private func teardown() {
+        readyTimeoutTask?.cancel()
+        readyTimeoutTask = nil
+        readyContinuation = nil
+        activeSettings = nil
+        activeWebView?.navigationDelegate = nil
         activeWebView?.configuration.userContentController.removeScriptMessageHandler(forName: "makiBridge")
         activeWebView = nil
     }

@@ -310,7 +310,10 @@ public struct MainWindowView: View {
 
             popoverActionRow("导出…") {
                 local.isDocumentPopoverPresented = false
-                session.presentExportSheet()
+                Task { @MainActor in
+                    await Task.yield()
+                    session.presentExportSheet()
+                }
             }
             popoverActionRow("打印…") {
                 local.isDocumentPopoverPresented = false

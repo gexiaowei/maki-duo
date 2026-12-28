@@ -12,6 +12,7 @@ final class ExportSheetLocalState {
     var includeTableOfContents: Bool = false
     var openAfterExport: Bool = true
     var isExporting: Bool = false
+    var errorMessage: String?
 
     init(initialFormat: ExportFormat) {
         self.format = initialFormat
@@ -105,6 +106,25 @@ public struct ExportSheetView: View {
             .scrollDisabled(true)
             .frame(height: local.format == .pdf ? 236 : 162)
 
+            if let errorMessage = local.errorMessage {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(Color.orange)
+                        .font(.system(size: 12))
+                    Text(errorMessage)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                    Spacer()
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.orange.opacity(0.10))
+                )
+            }
+
             // Bottom Action Bar
             HStack(spacing: 12) {
                 if local.isExporting {
@@ -149,6 +169,7 @@ public struct ExportSheetView: View {
         let isSelected = (local.format == fmt)
         return Button {
             local.format = fmt
+            local.errorMessage = nil
             session.preferredExportFormat = fmt
         } label: {
             VStack(alignment: .leading, spacing: 7) {
@@ -201,16 +222,27 @@ public struct ExportSheetView: View {
     }
 
     private func triggerExport() {
-        local.isExporting = true
+        local.errorMessage = nil
         let chosenOptions = local.options
+        guard let destURL = DocumentExporter.chooseDestinationURL(
+            session: session,
+            options: chosenOptions
+        ) else {
+            return
+        }
+
+        local.isExporting = true
         Task { @MainActor in
-            let succeeded = await DocumentExporter.promptAndExport(
+            let error = await DocumentExporter.exportToDestination(
                 session: session,
                 settings: settings,
-                options: chosenOptions
+                options: chosenOptions,
+                destinationURL: destURL
             )
             local.isExporting = false
-            if succeeded {
+            if let error {
+                local.errorMessage = "导出失败：\(error.localizedDescription)"
+            } else {
                 session.isExportSheetPresented = false
             }
         }
