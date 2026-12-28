@@ -71,6 +71,9 @@ public struct MainWindowView: View {
         }
         .navigationTitle(session.displayTitle)
         .focusedSceneValue(\.activeDocumentSession, session)
+        .sheet(item: $bindableSession.aiContext) { context in
+            AIWritingView(session: session, context: context)
+        }
         .sheet(isPresented: $bindableSession.isQuickInsertPresented) {
             QuickInsertSheetView(session: session)
         }
@@ -230,6 +233,18 @@ public struct MainWindowView: View {
         @Bindable var bindableLocal = local
         return HStack(spacing: 8) {
             MakiToolbarCapsule {
+                Menu {
+                    ForEach(AIAction.allCases) { action in
+                        Button(action.rawValue + "…") { session.presentAI(action) }
+                    }
+                } label: {
+                    Image(systemName: "sparkles").foregroundStyle(Color.accentColor).frame(width: 32, height: 28)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("AI 助手 · 智能编辑 (⌘J)")
+
                 MakiToolbarIconButton(
                     icon: .actionInsert,
                     help: "插入模板 (⇧⌘I)"

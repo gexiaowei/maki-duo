@@ -219,6 +219,16 @@ struct MakiMenuCommands: Commands {
             .disabled(session == nil)
         }
 
+        CommandMenu("AI") {
+            Button("智能编辑…") { session?.presentAI(.edit) }
+                .keyboardShortcut("j", modifiers: .command)
+                .disabled(session == nil)
+            Button("生成图表…") { session?.presentAI(.diagram) }
+                .disabled(session == nil)
+            Button("修复图表…") { session?.presentAI(.repair) }
+                .disabled(session == nil)
+        }
+
         // Format Menu
         CommandMenu("格式") {
             Button("粗体") {

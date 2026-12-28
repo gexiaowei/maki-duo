@@ -723,6 +723,8 @@
           <div class="maki-diagram-stage" id="stage-${slotId}" ondblclick="openDiagramLightbox('${slotId}', '${diagramMap[lang].label}')"></div>
           <div class="maki-syntax-banner" id="err-${slotId}">
             <span style="display:inline-flex;align-items:center;gap:6px;">${MAKI_ICONS.warning}<span id="errmsg-${slotId}"></span></span>
+            ${['mermaid','dot','graphviz','nomnoml'].includes(lang) ?
+              `<button class="maki-mini-btn" style="flex:none;margin-left:auto" data-ai-repair="${startLine}" title="将本图源码和报错发送给配置的模型">AI 修复</button>` : ''}
             <button class="maki-mini-btn" onclick="jumpToSource(${startLine})">${MAKI_ICONS.locate}<span>定位</span></button>
           </div>
         </div>`;
@@ -1317,7 +1319,8 @@
         }
       } catch (err) {
         // Non-Destructive Last-Good SVG Retention!
-        const cleanErr = String(err && err.message ? err.message : err).split('\n')[0].slice(0, 120);
+        errMsg.dataset.detail = String(err?.message || err).slice(0, 600);
+        const cleanErr = errMsg.dataset.detail.split('\n')[0].slice(0, 120);
         if (lastValidSVGCache.has(cacheKey)) {
           stage.innerHTML = lastValidSVGCache.get(cacheKey);
           stage.classList.add('stale');

@@ -74,6 +74,7 @@ public struct MakiEditorTextView: NSViewRepresentable {
 
         textView.delegate = context.coordinator
         textView.coordinator = context.coordinator
+        session.aiEditor = textView
 
         scrollView.documentView = textView
         scrollView.contentView.postsBoundsChangedNotifications = true
@@ -134,6 +135,7 @@ public struct MakiEditorTextView: NSViewRepresentable {
         if cmdToken != coord.lastHandledCommandToken {
             coord.lastHandledCommandToken = cmdToken
             if let action = session.pendingEditorAction {
+                session.pendingEditorAction = nil
                 coord.performEditorAction(action)
             }
         }

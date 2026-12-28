@@ -20,6 +20,33 @@ public final class DocumentSession: Identifiable {
 
     public var isSidebarVisible: Bool = true
     public var isAuxiliaryPreviewOpen: Bool = false
+    var aiContext: AIContext?
+    @ObservationIgnored weak var aiEditor: MakiNativeTextView?
+
+    func presentAI(_ action: AIAction, line: Int? = nil, diagnostic: String = "", renderedCode: String? = nil) {
+        guard aiContext == nil else { return }
+        do {
+            let selection: NSRange
+            if let editor = aiEditor, viewMode != .previewOnly {
+                guard !editor.hasMarkedText(), editor.selectedRanges.count == 1,
+                      editor.string.utf8.elementsEqual(markdownText.utf8) else {
+                    throw AIError("请结束输入并选择一段连续的文本。")
+                }
+                selection = editor.selectedRange()
+            } else {
+                guard line != nil else { throw AIError("请切换到源码或双栏视图后使用 AI。") }
+                selection = NSRange(location: 0, length: 0)
+            }
+            let context = try AIContext(action: action, document: markdownText, selection: selection,
+                                        repairLine: line, diagnostic: diagnostic)
+            if let renderedCode, !context.matchesRenderedCode(renderedCode) {
+                throw AIError("图表已变动，请等待预览刷新。")
+            }
+            if viewMode == .previewOnly { viewMode = .split }
+            aiContext = context
+        } catch { showToast(error.localizedDescription, isWarning: true) }
+    }
+
     public var isQuickInsertPresented: Bool = false
     public var isExportSheetPresented: Bool = false
     public var preferredExportFormat: ExportFormat = .pdf

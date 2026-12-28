@@ -215,6 +215,22 @@ public struct MakiPreviewWebView: NSViewRepresentable {
             document.documentElement.dataset.theme = '\(theme.rawValue)';
             """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         contentController.add(LeakSafeScriptHandler(delegate: context.coordinator), name: "makiBridge")
+        // Only a real click in the isolated content world can initiate a model request.
+        contentController.add(LeakSafeScriptHandler(delegate: context.coordinator),
+                              contentWorld: .defaultClient, name: "makiRepair")
+        contentController.addUserScript(WKUserScript(source: """
+            document.addEventListener('click', event => {
+                if (!event.isTrusted) return;
+                const button = event.target.closest('button[data-ai-repair]');
+                const card = button?.closest('.maki-diagram-card');
+                const detail = button?.closest('.maki-syntax-banner.visible')?.querySelector('[data-detail]');
+                if (!card || !detail) return;
+                window.webkit.messageHandlers.makiRepair.postMessage({
+                    line: Number(button.dataset.aiRepair), error: detail.dataset.detail,
+                    code: decodeURIComponent(card.dataset.code)
+                });
+            }, true);
+            """, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
         config.userContentController = contentController
 
         let webView = WKWebView(frame: .zero, configuration: config)
@@ -289,8 +305,15 @@ public struct MakiPreviewWebView: NSViewRepresentable {
         }
 
         public func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard let body = message.body as? [String: Any],
-                  let type = body["type"] as? String else { return }
+            guard let body = message.body as? [String: Any] else { return }
+            if message.name == "makiRepair" {
+                guard message.frameInfo.isMainFrame, message.webView?.url?.absoluteString == "maki://bundle/preview.html",
+                      let line = body["line"] as? Int, let error = body["error"] as? String,
+                      let code = body["code"] as? String else { return }
+                session.presentAI(.repair, line: line, diagnostic: error, renderedCode: code)
+                return
+            }
+            guard let type = body["type"] as? String else { return }
 
             switch type {
             case "ready":

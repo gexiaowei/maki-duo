@@ -29,6 +29,8 @@ public struct SettingsView: View {
                 .tabItem {
                     MakiIconLabel("渲染引擎", icon: .tabEngines, size: 18)
                 }
+            AISettingsView()
+                .tabItem { Label("AI 助手", systemImage: "sparkles") }
         }
         .frame(width: 520, height: 430)
     }

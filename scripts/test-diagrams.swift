@@ -159,7 +159,11 @@ check(document.querySelector('#doc-container img').loading === 'lazy', 'Live pre
 await prepareMakiExport(local);
 check(document.querySelector('#doc-container img').loading !== 'lazy', 'Export should load all local images');
 check(document.querySelector('#doc-container h1').textContent === 'Local image test', 'Missing image hid text');
-return 'Passed diagram checks for both themes';
+await renderMakiDocument({markdown: '# Sample\n\n~~~mermaid\nflowchart TD\n A[ --> B\n~~~', config: {enableMermaid: true}});
+const repair = document.querySelector('.maki-syntax-banner.visible button');
+check(repair?.textContent === 'AI 修复', 'Missing repair button');
+check(repair.dataset.aiRepair === '3' && repair.closest('.maki-syntax-banner').querySelector('[data-detail]')?.dataset.detail.length > 0, 'Repair should include location and diagnostic');
+return 'Passed diagram checks for both themes and AI repair button';
 """#
 
 func finish(_ status: Int32) -> Never {
@@ -169,11 +173,22 @@ func finish(_ status: Int32) -> Never {
 
 final class PreviewTests: NSObject, WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        webView.callAsyncJavaScript(checks, arguments: [:], in: nil, in: .page) { result in
+        let isAI = webView.url?.lastPathComponent == "ai-diagram.html"
+        let candidateChecks = """
+        for (const [language, code] of [['mermaid', 'flowchart TD; A-->B'], ['dot', 'digraph D {a->b}'], ['nomnoml', '[A]->[B]']]) {
+          const error = await renderCandidate(language, code);
+          if (error || !document.querySelector('#result svg')) throw Error(language + ': ' + error);
+        }
+        if (!await renderCandidate('mermaid', 'flowchart TD; A[ --> B')) throw Error('Accepted broken Mermaid');
+        if (!await renderCandidate('dot', 'digraph {')) throw Error('Accepted broken DOT');
+        return 'Passed AI candidate preview and validation';
+        """
+        webView.callAsyncJavaScript(isAI ? candidateChecks : checks, arguments: [:], in: nil, in: .page) { result in
             switch result {
             case .success(let message):
                 print(message)
-                finish(0)
+                if isAI { finish(0) }
+                webView.loadFileURL(testRoot.appendingPathComponent("ai-diagram.html"), allowingReadAccessTo: testRoot)
             case .failure(let error):
                 print((error as NSError).userInfo)
                 finish(1)
