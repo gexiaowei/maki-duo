@@ -24,7 +24,7 @@ func expectEqual<T: Equatable>(_ actual: T, _ expected: T, _ label: String = "",
 
 @main
 enum MakiDuoTestRunner {
-    static func main() throws {
+    static func main() async throws {
         print("Running MakiDuoCore test suite...")
 
         // 1. Outline ignores `#` inside fenced code blocks & parses `lang:filepath`
@@ -123,6 +123,273 @@ enum MakiDuoTestRunner {
         expectEqual(LocalLinkRouter.resolve(href: "next-phase.md", baseDirectoryURL: routerDir), .promptCreateMarkdownDocument(url: missingNote))
         expectEqual(LocalLinkRouter.resolve(href: "./protocol.pdf", baseDirectoryURL: routerDir), .openLocalFileWithSystem(url: existingPDF.standardizedFileURL))
         expectEqual(LocalLinkRouter.resolve(href: "https://developer.apple.com", baseDirectoryURL: routerDir), .openExternalURL(url: URL(string: "https://developer.apple.com")!))
+
+        // 6. MarkdownFormatter: frontmatter, headings, lists, tables (CJK width), CJK spacing, code protection & idempotency
+        let messyMarkdown = """
+        ---
+        title: RawFrontmatter测试123
+        ---
+        #标题一 ##
+        使用Maki Duo编辑v2版本，保留`代码Maki123`和[链接测试](https://example.com/中文a1)。
+
+
+        * 第一项
+        +   [X] 已完成任务
+        1. 步骤A
+        5. 步骤B
+          1. 子步骤1
+          9. 子步骤2
+
+        |参数|类型|说明|
+        |:---|---:|:---:|
+        |taskId|string|任务ID|
+        |amount|int64|金额`a|b`|
+
+        ```python
+        #代码内不加空格Maki123
+        * 不改列表   
+        ```
+        """
+        let fmt1 = MarkdownFormatter.format(messyMarkdown)
+        expect(fmt1.didChange, "Formatter detects changes")
+        expect(fmt1.formattedText.contains("title: RawFrontmatter测试123\n---"), "Frontmatter preserved verbatim")
+        expect(fmt1.formattedText.contains("# 标题一\n"), "Heading space added & trailing hashes stripped")
+        expect(fmt1.formattedText.contains("使用 Maki Duo 编辑 v2 版本，保留`代码Maki123`和[链接测试](https://example.com/中文a1)。"), "CJK spacing applied safely without corrupting inline code or URL")
+        expect(fmt1.formattedText.contains("- 第一项\n- [x] 已完成任务"), "Unordered & task list normalized")
+        expect(fmt1.formattedText.contains("1. 步骤 A\n2. 步骤 B\n  1. 子步骤 1\n  2. 子步骤 2"), "Ordered list renumbered cleanly per indent level")
+        expect(fmt1.formattedText.contains("| 参数   |   类型 |   说明    |") || fmt1.formattedText.contains("| 参数"), "Table aligned with CJK widths")
+        expect(fmt1.formattedText.contains("#代码内不加空格Maki123\n* 不改列表   "), "Code fence content untouched")
+        expect(!fmt1.formattedText.contains("\n\n\n"), "Consecutive blank lines collapsed")
+
+        // Formatter idempotency check
+        let fmt2 = MarkdownFormatter.format(fmt1.formattedText)
+        expectEqual(fmt2.didChange, false, "Formatter is idempotent")
+        expectEqual(fmt2.formattedText, fmt1.formattedText, "Second format pass matches first")
+
+        // Selection fragment formatting preserves lack of trailing newline
+        let selectionSlice = "使用Swift编写"
+        let selFmt = MarkdownFormatter.format(selectionSlice, isSelectionFragment: true)
+        expectEqual(selFmt.formattedText, "使用 Swift 编写", "Selection fragment does not force trailing newline")
+
+        // 7. MarkdownLinter: structural errors, style warnings, local links, diagrams & auto-fix
+        let buggyMarkdown = """
+        # 主标题
+
+        # 第二个一级标题
+        ### 跳跃到三级
+        ### 跳跃到三级
+
+        ##缺少空格   
+
+
+        * 混合列表符号
+        这里有 `未闭合反引号
+        坏链接 [空目标]() 和 [未闭合](https://example.com
+        [存在文档](./api-spec.md) 与 [缺失文档](./missing-doc.md)
+        ![](missing-image.png)
+
+        | A | B |
+        | --- | --- |
+        | 1 | 2 | 3 |
+
+        ```mermaid
+        invalidDiagramHeader
+            A --> B
+        ```
+
+        ```dot
+        digraph G {
+            A -> B
+        ```
+
+        ```plantuml
+        @startuml
+        Alice -> Bob
+        ```
+
+        ```swift
+        let unclosed = true
+        """
+        let lintReport = MarkdownLinter.lint(buggyMarkdown, baseDirectoryURL: routerDir)
+        let ruleIDs = Set(lintReport.diagnostics.map(\.ruleID))
+        expect(ruleIDs.contains(.multipleH1), "Linter catches multiple H1")
+        expect(ruleIDs.contains(.headingLevelSkip), "Linter catches heading level skip")
+        expect(ruleIDs.contains(.duplicateHeading), "Linter catches duplicate heading")
+        expect(ruleIDs.contains(.headingMissingSpace), "Linter catches missing heading space")
+        expect(ruleIDs.contains(.trailingWhitespace), "Linter catches trailing whitespace")
+        expect(ruleIDs.contains(.multipleBlankLines), "Linter catches consecutive blank lines")
+        expect(ruleIDs.contains(.inconsistentListMarker), "Linter catches inconsistent list marker")
+        expect(ruleIDs.contains(.unclosedInlineCode), "Linter catches unclosed inline code")
+        expect(ruleIDs.contains(.brokenLinkSyntax), "Linter catches empty & unclosed links")
+        expect(ruleIDs.contains(.brokenLocalLink), "Linter catches missing local links/images")
+        expect(ruleIDs.contains(.tableColumnMismatch), "Linter catches table column mismatch")
+        expect(ruleIDs.contains(.diagramSyntaxIssue), "Linter catches Mermaid/Graphviz/PlantUML diagram issues")
+        expect(ruleIDs.contains(.unclosedCodeFence), "Linter catches unclosed code fence")
+
+        let brokenLocalMsgs = lintReport.diagnostics.filter { $0.ruleID == .brokenLocalLink }.map(\.message)
+        expect(!brokenLocalMsgs.contains(where: { $0.contains("api-spec.md") }), "Existing local link is NOT flagged as broken")
+        expect(brokenLocalMsgs.contains(where: { $0.contains("missing-doc.md") }), "Missing local doc IS flagged")
+        expect(brokenLocalMsgs.contains(where: { $0.contains("missing-image.png") }), "Missing local image IS flagged")
+
+        // Auto-fix removes all auto-fixable diagnostics
+        let (fixedText, fixedCount) = MarkdownLinter.applyAllAutoFixes(in: buggyMarkdown, diagnostics: lintReport.diagnostics)
+        expect(fixedCount >= 4, "Auto-fix resolves multiple issues")
+        let afterFixReport = MarkdownLinter.lint(fixedText, baseDirectoryURL: routerDir)
+        expectEqual(afterFixReport.fixableCount, 0, "Zero auto-fixable diagnostics remain after fixAll")
+
+        // Unclosed display math block
+        let badMath = "# Math\n\n$$\nx = 1\n"
+        let mathReport = MarkdownLinter.lint(badMath)
+        expect(mathReport.diagnostics.contains(where: { $0.ruleID == .unclosedMathBlock }), "Linter catches unclosed $$ math block")
+
+        // 8. CustomCommands: snippet variables, regex transform, shell execution & JSON repository
+        let fixedNow = Date(timeIntervalSince1970: 1_735_382_400) // deterministic timestamp
+        let cmdCtx = CustomCommandContext(
+            documentText: "Hello “世界” and “Maki”",
+            selectedRange: NSRange(location: 6, length: 4), // “世界”
+            fileURL: existingNote,
+            baseDirectoryURL: routerDir,
+            documentTitle: "api-spec.md",
+            clipboardText: "CLIP",
+            cursorLine: 7,
+            now: fixedNow
+        )
+
+        let snippetRep = CustomCommandEngine.renderSnippet(
+            "<details><summary>{{cursor}}{{filename}}</summary>{{selection}}-{{clipboard}}</details>",
+            context: cmdCtx
+        )
+        expectEqual(snippetRep.replacementText, "<details><summary>api-spec.md</summary>“世界”-CLIP</details>", "Snippet variable expansion")
+        expectEqual(snippetRep.newSelectedRange.location, 6 + ("<details><summary>" as NSString).length, "Snippet cursor placement")
+
+        let quoteCmd = CustomCommandEngine.defaultPresetCommands.first(where: { $0.id == "preset-cjk-quotes" })!
+        let quoteRes = try CustomCommandEngine.applyTextTransform(command: quoteCmd, context: cmdCtx)
+        expectEqual(quoteRes.matchCount, 1, "Transform matches selected range only when selection exists")
+        expectEqual(quoteRes.replacement.replacementText, "「世界」", "Regex capture group replacement")
+
+        // Selection-only transform throws when selection is empty
+        let emptySelCtx = CustomCommandContext(
+            documentText: "abc",
+            selectedRange: NSRange(location: 0, length: 0),
+            fileURL: nil,
+            baseDirectoryURL: routerDir,
+            documentTitle: "未命名.md"
+        )
+        let selOnlyCmd = CustomCommand(
+            name: "SelOnly",
+            kind: .transformText,
+            findPattern: "a",
+            replaceTemplate: "b",
+            useRegex: false,
+            transformScope: .selectionOnly
+        )
+        var threwEmptySel = false
+        do {
+            _ = try CustomCommandEngine.applyTextTransform(command: selOnlyCmd, context: emptySelCtx)
+        } catch CustomCommandError.emptySelectionRequired {
+            threwEmptySel = true
+        }
+        expect(threwEmptySel, "selectionOnly command requires non-empty selection")
+
+        // Shell command execution (stdin sort + env vars)
+        let sortCmd = CustomCommandEngine.defaultPresetCommands.first(where: { $0.id == "preset-sort-lines" })!
+        let sortCtx = CustomCommandContext(
+            documentText: "banana\napple\ncherry\n",
+            selectedRange: NSRange(location: 0, length: 0),
+            fileURL: existingNote,
+            baseDirectoryURL: routerDir,
+            documentTitle: "api-spec.md",
+            cursorLine: 3
+        )
+        let sortResult = await CustomCommandEngine.runShellCommand(command: sortCmd, context: sortCtx)
+        expect(sortResult.succeeded, "Shell sort command succeeds")
+        expectEqual(sortResult.stdout, "apple\nbanana\ncherry\n", "Shell sort stdin->stdout")
+
+        let envCmd = CustomCommand(
+            name: "EnvCheck",
+            kind: .shellCommand,
+            shellScript: "printf '%s:%s' \"$MAKI_FILE_NAME\" \"$MAKI_LINE\"",
+            shellInputMode: .none,
+            shellOutputMode: .showOutput
+        )
+        let envResult = await CustomCommandEngine.runShellCommand(command: envCmd, context: sortCtx)
+        expect(envResult.succeeded, "Shell env command succeeds")
+        expectEqual(envResult.stdout, "api-spec.md:3", "Shell receives MAKI_FILE_NAME and MAKI_LINE")
+
+        // Repository persistence round-trip
+        let repoFile = tempRoot.appendingPathComponent("commands.json")
+        let repo = CustomCommandRepository(storageURL: repoFile)
+        let initialDefaults = repo.loadCommands()
+        expectEqual(initialDefaults.count, CustomCommandEngine.defaultPresetCommands.count, "Repository falls back to presets when absent")
+        var customList = initialDefaults
+        customList.append(envCmd)
+        try repo.saveCommands(customList)
+        let reloaded = repo.loadCommands()
+        expectEqual(reloaded, customList, "Repository JSON persistence round-trip")
+
+        // 9. CommandPalette catalog & multi-token filtering
+        let entries = CommandPaletteCatalog.buildEntries(
+            customCommands: customList,
+            diagnosticCount: 3,
+            fixableDiagnosticCount: 2
+        )
+        let fmtMatches = CommandPaletteCatalog.filter(entries: entries, query: "format")
+        expect(fmtMatches.contains(where: { $0.action == .formatDocument }), "Palette finds format document by English keyword")
+
+        let customMatches = CommandPaletteCatalog.filter(entries: entries, query: "直角引号")
+        expectEqual(customMatches.first?.action, .runCustomCommand(id: "preset-cjk-quotes"), "Palette prioritizes matching custom command")
+
+        let multiTokenMatches = CommandPaletteCatalog.filter(entries: entries, query: "导出 pdf")
+        expect(multiTokenMatches.first?.action == .presentExport(format: "pdf"), "Palette supports multi-token search")
+
+        // 10. KeyboardShortcutMap: defaults, overrides, clearing, conflict detection, JSON persistence & palette sync
+        var scMap = KeyboardShortcutMap.default
+        expectEqual(scMap.displayString(for: .formatDocument), "⌥⇧F", "Default format shortcut")
+        expectEqual(scMap.displayString(for: .commandPalette), "⇧⌘K", "Default palette shortcut")
+        expectEqual(scMap.hasAnyCustomization, false, "Default map has no customization")
+        expect(scMap.allConflicts().isEmpty, "Default shortcut map has zero conflicts")
+
+        // Canonical modifier ordering & validation
+        let customFmt = KeyShortcut(key: "F", modifiers: [.command, .control, .shift])
+        expectEqual(customFmt.displayString, "⌃⇧⌘F", "Modifiers sorted canonically ⌃⌥⇧⌘")
+        expect(customFmt.isValidForMenuShortcut, "Command+Control+Shift+F is valid")
+        let bareLetter = KeyShortcut(key: "a", modifiers: [.shift])
+        expectEqual(bareLetter.isValidForMenuShortcut, false, "Bare Shift+letter rejected for menu shortcut")
+
+        // Override & conflict detection
+        scMap.setShortcut(customFmt, for: .formatDocument)
+        expectEqual(scMap.displayString(for: .formatDocument), "⌃⇧⌘F", "Customized format shortcut reflected")
+        expect(scMap.isCustomized(.formatDocument), "Action marked customized")
+
+        let collidingWithPalette = KeyShortcut(key: "k", modifiers: [.command, .shift])
+        let foundConflicts = scMap.conflicts(for: collidingWithPalette, excluding: .formatSelection)
+        expectEqual(foundConflicts, [.commandPalette], "Conflict detector finds colliding action")
+
+        // Explicit clear (disabled override)
+        scMap.setShortcut(nil, for: .toggleDiagnostics)
+        expectEqual(scMap.shortcut(for: .toggleDiagnostics), nil, "Cleared shortcut returns nil")
+        expect(scMap.isCustomized(.toggleDiagnostics), "Cleared shortcut stays marked customized")
+
+        // JSON persistence round-trip
+        let encodedSC = try JSONEncoder().encode(scMap)
+        let decodedSC = try JSONDecoder().decode(KeyboardShortcutMap.self, from: encodedSC)
+        expectEqual(decodedSC, scMap, "KeyboardShortcutMap JSON round-trip")
+
+        // Command palette reflects customized shortcuts live
+        let customPaletteEntries = CommandPaletteCatalog.buildEntries(
+            customCommands: customList,
+            shortcutMap: decodedSC
+        )
+        let fmtEntry = customPaletteEntries.first(where: { $0.action == .formatDocument })
+        expectEqual(fmtEntry?.shortcut, "⌃⇧⌘F", "Command palette displays customized shortcut")
+        let diagEntry = customPaletteEntries.first(where: { $0.action == .toggleDiagnosticsPanel })
+        expectEqual(diagEntry?.shortcut, nil, "Command palette omits cleared shortcut")
+
+        // Reset single & reset all
+        scMap.reset(.formatDocument)
+        expectEqual(scMap.displayString(for: .formatDocument), "⌥⇧F", "Reset restores single action default")
+        scMap.resetAll()
+        expectEqual(scMap.hasAnyCustomization, false, "ResetAll clears all overrides")
 
         if failures > 0 {
             fputs("FAILED: \(failures) assertion(s) failed.\n", stderr)

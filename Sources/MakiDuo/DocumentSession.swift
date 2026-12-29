@@ -18,14 +18,45 @@ public final class DocumentSession: Identifiable {
     private var previousPreviewMode: EditorViewMode = .split
     private var modeBeforeAuxiliaryDetach: EditorViewMode?
 
+    public enum SidebarTab: String, CaseIterable, Identifiable {
+        case outline
+        case diagnostics
+
+        public var id: String { rawValue }
+
+        public var displayName: String {
+            switch self {
+            case .outline: return "大纲"
+            case .diagnostics: return "检查"
+            }
+        }
+    }
+
+    public struct CommandOutputPresentation: Identifiable, Equatable {
+        public let id = UUID()
+        public let commandName: String
+        public let exitCode: Int32
+        public let stdout: String
+        public let stderr: String
+        public let timedOut: Bool
+    }
+
     public var isSidebarVisible: Bool = true
+    public var sidebarTab: SidebarTab = .outline
     public var isAuxiliaryPreviewOpen: Bool = false
     public var isQuickInsertPresented: Bool = false
     public var isExportSheetPresented: Bool = false
+    public var isCommandPalettePresented: Bool = false
+    public var isCustomCommandsManagerPresented: Bool = false
+    public var customCommandEditorDraft: CustomCommand?
+    public var commandOutputPresentation: CommandOutputPresentation?
+    public var isRunningShellCommand: Bool = false
     public var preferredExportFormat: ExportFormat = .pdf
 
     public var analysis: MarkdownAnalysis
+    public var lintReport: MarkdownLintReport = .empty
     public var topVisibleLine: Double = 1.0
+    public var selectedRange: NSRange = NSRange(location: 0, length: 0)
     public var cursorLocation: Int = 0
     public var cursorLine: Int = 1
     public var cursorColumn: Int = 1
@@ -62,18 +93,30 @@ public final class DocumentSession: Identifiable {
         case wrapLink
         case setHeading(Int)
         case insertSnippet(String)
+        case replaceRange(TextReplacement)
     }
 
     public init(initialURL: URL? = nil) {
+        let lintOptions = AppSettingsStore.shared.lintOptions
         if let initialURL, let loaded = try? String(contentsOf: initialURL, encoding: .utf8) {
             self.fileURL = initialURL
             self.markdownText = loaded
             self.analysis = MarkdownAnalyzer.analyze(loaded)
+            self.lintReport = MarkdownLinter.lint(
+                loaded,
+                baseDirectoryURL: initialURL.deletingLastPathComponent(),
+                options: lintOptions
+            )
         } else {
             let sample = Self.welcomeSampleMarkdown
             self.fileURL = nil
             self.markdownText = sample
             self.analysis = MarkdownAnalyzer.analyze(sample)
+            self.lintReport = MarkdownLinter.lint(
+                sample,
+                baseDirectoryURL: nil,
+                options: lintOptions
+            )
         }
         self.activeOutlineID = analysis.outline.first?.id
     }
@@ -105,6 +148,11 @@ public final class DocumentSession: Identifiable {
         scheduleAnalysis(for: newText)
     }
 
+    public func updateSelection(_ range: NSRange) {
+        selectedRange = range
+        updateCursor(utf16Location: range.location)
+    }
+
     public func updateCursor(utf16Location: Int) {
         cursorLocation = utf16Location
         let lc = MarkdownAnalyzer.lineAndColumn(in: markdownText, utf16Location: utf16Location)
@@ -114,19 +162,372 @@ public final class DocumentSession: Identifiable {
     }
 
     private func scheduleAnalysis(for textSnapshot: String) {
+        let baseDir = fileURL?.deletingLastPathComponent()
+        let lintOptions = AppSettingsStore.shared.lintOptions
         parseTask?.cancel()
         parseTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 55_000_000) // 55ms debounce
             guard !Task.isCancelled else { return }
-            let result = await Task.detached(priority: .userInitiated) {
-                MarkdownAnalyzer.analyze(textSnapshot)
+            let (result, lint) = await Task.detached(priority: .userInitiated) {
+                (
+                    MarkdownAnalyzer.analyze(textSnapshot),
+                    MarkdownLinter.lint(textSnapshot, baseDirectoryURL: baseDir, options: lintOptions)
+                )
             }.value
             guard !Task.isCancelled, let self else { return }
             self.analysis = result
+            self.lintReport = lint
             self.activeOutlineID = MarkdownAnalyzer.activeOutlineItemID(
                 in: result.outline,
                 cursorLocation: self.cursorLocation
             )
+        }
+    }
+
+    public func runLintNow(announceResult: Bool = false) {
+        let lintOptions = AppSettingsStore.shared.lintOptions
+        let baseDir = fileURL?.deletingLastPathComponent()
+        let report = MarkdownLinter.lint(markdownText, baseDirectoryURL: baseDir, options: lintOptions)
+        lintReport = report
+        if announceResult {
+            if !lintOptions.enabled {
+                showToast("⚠ 语法检查已在设置中关闭")
+            } else if report.isEmpty {
+                showToast("✓ 语法检查通过，未发现问题")
+            } else {
+                showToast("⚠ 发现 \(report.diagnostics.count) 处语法问题（\(report.errorCount) 错误，\(report.warningCount) 警告）")
+            }
+        }
+    }
+
+    // MARK: - Formatting, Linting & Custom Commands
+
+    public func formatDocument(silentIfUnchanged: Bool = false) {
+        let options = AppSettingsStore.shared.formatOptions
+        let result = MarkdownFormatter.format(markdownText, options: options, isSelectionFragment: false)
+        guard result.didChange else {
+            if !silentIfUnchanged {
+                showToast("✓ \(result.summary)")
+            }
+            return
+        }
+        let fullRange = NSRange(location: 0, length: (markdownText as NSString).length)
+        let safeCursor = min(cursorLocation, (result.formattedText as NSString).length)
+        let rep = TextReplacement(
+            replaceRange: fullRange,
+            replacementText: result.formattedText,
+            newSelectedRange: NSRange(location: safeCursor, length: 0)
+        )
+        applyProgrammaticReplacement(rep)
+        showToast("✓ \(result.summary)")
+    }
+
+    public func formatSelection() {
+        let ns = markdownText as NSString
+        let loc = max(0, min(selectedRange.location, ns.length))
+        let len = max(0, min(selectedRange.length, ns.length - loc))
+        guard len > 0 else {
+            formatDocument()
+            return
+        }
+        let clamped = NSRange(location: loc, length: len)
+        let slice = ns.substring(with: clamped)
+        let options = AppSettingsStore.shared.formatOptions
+        let result = MarkdownFormatter.format(slice, options: options, isSelectionFragment: true)
+        guard result.didChange else {
+            showToast("✓ 选中内容格式已规范")
+            return
+        }
+        let rep = TextReplacement(
+            replaceRange: clamped,
+            replacementText: result.formattedText,
+            newSelectedRange: NSRange(location: clamped.location, length: (result.formattedText as NSString).length)
+        )
+        applyProgrammaticReplacement(rep)
+        showToast("✓ \(result.summary)")
+    }
+
+    public func openDiagnosticsPanel() {
+        runLintNow()
+        isSidebarVisible = true
+        sidebarTab = .diagnostics
+    }
+
+    public func toggleDiagnosticsPanel() {
+        if isSidebarVisible && sidebarTab == .diagnostics {
+            sidebarTab = .outline
+        } else {
+            openDiagnosticsPanel()
+        }
+    }
+
+    public func jumpToDiagnostic(_ diagnostic: MarkdownDiagnostic) {
+        pendingJumpRange = diagnostic.range
+        pendingPreviewScrollLine = diagnostic.line
+        jumpRequestToken &+= 1
+        if viewMode == .previewOnly {
+            viewMode = .split
+        }
+    }
+
+    public func applyDiagnosticFix(_ diagnostic: MarkdownDiagnostic) {
+        guard let fix = diagnostic.fix else { return }
+        applyProgrammaticReplacement(fix)
+        runLintNow()
+        showToast("✓ 已修复：\(diagnostic.fixTitle ?? diagnostic.ruleID.displayName)")
+    }
+
+    public func fixAllDiagnostics() {
+        runLintNow()
+        let (updated, fixedCount) = MarkdownLinter.applyAllAutoFixes(
+            in: markdownText,
+            diagnostics: lintReport.diagnostics
+        )
+        guard fixedCount > 0, updated != markdownText else {
+            showToast("当前没有可自动修复的语法问题")
+            return
+        }
+        let fullRange = NSRange(location: 0, length: (markdownText as NSString).length)
+        let safeCursor = min(cursorLocation, (updated as NSString).length)
+        applyProgrammaticReplacement(TextReplacement(
+            replaceRange: fullRange,
+            replacementText: updated,
+            newSelectedRange: NSRange(location: safeCursor, length: 0)
+        ))
+        runLintNow()
+        showToast("✓ 已自动修复 \(fixedCount) 处语法问题")
+    }
+
+    public func applyProgrammaticReplacement(_ replacement: TextReplacement) {
+        if viewMode == .previewOnly {
+            let mutable = NSMutableString(string: markdownText)
+            if replacement.replaceRange.location >= 0,
+               NSMaxRange(replacement.replaceRange) <= mutable.length {
+                mutable.replaceCharacters(in: replacement.replaceRange, with: replacement.replacementText)
+                let updated = mutable as String
+                markdownText = updated
+                isDirty = true
+                analysis = MarkdownAnalyzer.analyze(updated)
+                lintReport = MarkdownLinter.lint(
+                    updated,
+                    baseDirectoryURL: fileURL?.deletingLastPathComponent(),
+                    options: AppSettingsStore.shared.lintOptions
+                )
+            }
+        } else {
+            dispatchEditorAction(.replaceRange(replacement))
+        }
+    }
+
+    public func executeCustomCommand(_ command: CustomCommand) {
+        if let validationError = command.validationError {
+            showToast("⚠ 命令配置无效：\(validationError)")
+            return
+        }
+
+        let clipboard = NSPasteboard.general.string(forType: .string) ?? ""
+        let ctx = CustomCommandContext(
+            documentText: markdownText,
+            selectedRange: selectedRange,
+            fileURL: fileURL,
+            baseDirectoryURL: effectiveBaseDirectoryURL,
+            documentTitle: displayTitle,
+            clipboardText: clipboard,
+            cursorLine: cursorLine
+        )
+
+        switch command.kind {
+        case .insertSnippet:
+            let rep = CustomCommandEngine.renderSnippet(command.snippetTemplate, context: ctx)
+            if viewMode == .previewOnly { viewMode = .split }
+            applyProgrammaticReplacement(rep)
+            showToast("✓ 已执行：\(command.name)")
+
+        case .transformText:
+            do {
+                let res = try CustomCommandEngine.applyTextTransform(command: command, context: ctx)
+                guard res.didChange else {
+                    showToast("「\(command.name)」未匹配到需要替换的内容")
+                    return
+                }
+                applyProgrammaticReplacement(res.replacement)
+                showToast("✓ 「\(command.name)」已替换 \(res.matchCount) 处")
+            } catch {
+                showToast("⚠ \(error.localizedDescription)")
+            }
+
+        case .shellCommand:
+            guard !isRunningShellCommand else {
+                showToast("⚠ 已有 Shell 命令正在执行，请稍候")
+                return
+            }
+            isRunningShellCommand = true
+            let capturedSelection = ctx.clampedSelectedRange
+            let capturedDocLen = (markdownText as NSString).length
+            Task { @MainActor [weak self] in
+                let result = await CustomCommandEngine.runShellCommand(command: command, context: ctx)
+                guard let self else { return }
+                self.isRunningShellCommand = false
+
+                guard result.succeeded else {
+                    self.commandOutputPresentation = CommandOutputPresentation(
+                        commandName: command.name,
+                        exitCode: result.exitCode,
+                        stdout: result.stdout,
+                        stderr: result.stderr,
+                        timedOut: result.timedOut
+                    )
+                    self.showToast("⚠ 「\(command.name)」执行失败（退出码 \(result.exitCode)）")
+                    return
+                }
+
+                switch command.shellOutputMode {
+                case .replaceSelectionOrDocument:
+                    let targetRange: NSRange
+                    if capturedSelection.length > 0 && NSMaxRange(capturedSelection) <= (self.markdownText as NSString).length {
+                        targetRange = capturedSelection
+                    } else if capturedDocLen == (self.markdownText as NSString).length {
+                        targetRange = NSRange(location: 0, length: (self.markdownText as NSString).length)
+                    } else {
+                        targetRange = NSRange(location: 0, length: (self.markdownText as NSString).length)
+                    }
+                    let outputText = result.stdout
+                    let newSel = capturedSelection.length > 0
+                        ? NSRange(location: targetRange.location, length: (outputText as NSString).length)
+                        : NSRange(location: min(self.cursorLocation, (outputText as NSString).length), length: 0)
+                    self.applyProgrammaticReplacement(TextReplacement(
+                        replaceRange: targetRange,
+                        replacementText: outputText,
+                        newSelectedRange: newSel
+                    ))
+                    self.showToast("✓ 已执行：\(command.name)")
+
+                case .insertAtCursor:
+                    let ns = self.markdownText as NSString
+                    let loc = min(self.selectedRange.location, ns.length)
+                    let len = min(self.selectedRange.length, ns.length - loc)
+                    let rep = TextReplacement(
+                        replaceRange: NSRange(location: loc, length: len),
+                        replacementText: result.stdout,
+                        newSelectedRange: NSRange(location: loc + (result.stdout as NSString).length, length: 0)
+                    )
+                    self.applyProgrammaticReplacement(rep)
+                    self.showToast("✓ 已插入命令输出：\(command.name)")
+
+                case .copyToClipboard:
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(result.stdout, forType: .string)
+                    self.showToast("✓ 已复制「\(command.name)」的输出到剪贴板")
+
+                case .showOutput:
+                    self.commandOutputPresentation = CommandOutputPresentation(
+                        commandName: command.name,
+                        exitCode: result.exitCode,
+                        stdout: result.stdout,
+                        stderr: result.stderr,
+                        timedOut: result.timedOut
+                    )
+
+                case .toastOnly:
+                    let preview = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if preview.isEmpty {
+                        self.showToast("✓ 「\(command.name)」执行完成")
+                    } else {
+                        self.showToast("✓ \(String(preview.prefix(64)))")
+                    }
+                }
+            }
+        }
+    }
+
+    public func executePaletteAction(
+        _ action: CommandPaletteAction,
+        settings: AppSettingsStore,
+        openNewWindowHandler: ((URL) -> Void)? = nil
+    ) {
+        switch action {
+        case .runCustomCommand(let id):
+            if let cmd = settings.customCommands.first(where: { $0.id == id }) {
+                executeCustomCommand(cmd)
+            }
+        case .createCustomCommand:
+            customCommandEditorDraft = CustomCommand(
+                name: "",
+                subtitle: "",
+                kind: .insertSnippet,
+                snippetTemplate: ""
+            )
+        case .manageCustomCommands:
+            isCustomCommandsManagerPresented = true
+
+        case .formatDocument:
+            formatDocument()
+        case .formatSelection:
+            formatSelection()
+        case .runLintCheck:
+            runLintNow(announceResult: true)
+            if !lintReport.isEmpty {
+                isSidebarVisible = true
+                sidebarTab = .diagnostics
+            }
+        case .toggleDiagnosticsPanel:
+            openDiagnosticsPanel()
+        case .fixAllDiagnostics:
+            fixAllDiagnostics()
+
+        case .saveDocument:
+            _ = save()
+        case .saveAsDocument:
+            _ = saveAs()
+        case .openDocument:
+            promptOpenPanel()
+        case .presentExport(let fmt):
+            switch fmt {
+            case "html": presentExportSheet(format: .html)
+            case "png": presentExportSheet(format: .png)
+            default: presentExportSheet(format: .pdf)
+            }
+
+        case .setViewMode(let mode):
+            setViewMode(mode)
+        case .toggleSourceAndPreview:
+            toggleSourceAndPreview()
+        case .toggleSidebar:
+            isSidebarVisible.toggle()
+        case .toggleAuxiliaryPreview:
+            AuxiliaryPreviewWindowManager.shared.toggleAuxiliaryPreview(
+                for: self,
+                onOpenNewMarkdown: openNewWindowHandler
+            )
+        case .toggleTypewriter:
+            settings.typewriterScrolling.toggle()
+        case .toggleFocusMode:
+            settings.focusMode.toggle()
+        case .toggleWordCountHUD:
+            settings.showWordCountHUD.toggle()
+        case .toggleSyncScroll:
+            settings.syncScrollEnabled.toggle()
+
+        case .toggleBold:
+            dispatchEditorAction(.toggleBold)
+        case .toggleItalic:
+            dispatchEditorAction(.toggleItalic)
+        case .toggleInlineCode:
+            dispatchEditorAction(.toggleInlineCode)
+        case .toggleStrikethrough:
+            dispatchEditorAction(.toggleStrikethrough)
+        case .wrapLink:
+            dispatchEditorAction(.wrapLink)
+        case .setHeading(let level):
+            dispatchEditorAction(.setHeading(level))
+
+        case .insertTemplate(let id):
+            if let tpl = DiagramTemplates.all.first(where: { $0.id == id }) {
+                dispatchEditorAction(.insertSnippet(tpl.snippet))
+            }
+        case .selectTheme(let theme):
+            settings.previewTheme = theme
+            showToast("✓ 已切换主题：\(theme.displayName)")
         }
     }
 
@@ -312,6 +713,12 @@ public final class DocumentSession: Identifiable {
             markdownText = content
             isDirty = false
             analysis = MarkdownAnalyzer.analyze(content)
+            lintReport = MarkdownLinter.lint(
+                content,
+                baseDirectoryURL: targetURL.deletingLastPathComponent(),
+                options: AppSettingsStore.shared.lintOptions
+            )
+            selectedRange = NSRange(location: 0, length: 0)
             cursorLocation = 0
             topVisibleLine = 1.0
             activeOutlineID = analysis.outline.first?.id
@@ -378,12 +785,28 @@ public final class DocumentSession: Identifiable {
 
     private func writeToDisk(url: URL, migrateStaging: Bool) -> Bool {
         do {
+            if AppSettingsStore.shared.formatOptions.formatOnSave {
+                let fmtRes = MarkdownFormatter.format(
+                    markdownText,
+                    options: AppSettingsStore.shared.formatOptions,
+                    isSelectionFragment: false
+                )
+                if fmtRes.didChange {
+                    markdownText = fmtRes.formattedText
+                    analysis = MarkdownAnalyzer.analyze(markdownText)
+                }
+            }
             if migrateStaging {
                 markdownText = try assetManager.migrateStagedAssetsUponSave(to: url, currentMarkdown: markdownText)
             }
             try markdownText.write(to: url, atomically: true, encoding: .utf8)
             fileURL = url
             isDirty = false
+            lintReport = MarkdownLinter.lint(
+                markdownText,
+                baseDirectoryURL: url.deletingLastPathComponent(),
+                options: AppSettingsStore.shared.lintOptions
+            )
             NSDocumentController.shared.noteNewRecentDocumentURL(url)
             showToast("✓ 已保存 \(url.lastPathComponent)")
             return true

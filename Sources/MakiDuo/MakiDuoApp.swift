@@ -106,7 +106,7 @@ struct MakiMenuCommands: Commands {
             Button("导出…") {
                 session?.presentExportSheet()
             }
-            .keyboardShortcut("e", modifiers: [.command, .shift])
+            .optionalKeyboardShortcut(settings.shortcut(for: .exportDocument))
             .disabled(session == nil)
 
             Menu("导出为") {
@@ -183,7 +183,7 @@ struct MakiMenuCommands: Commands {
             Button("模板…") {
                 session?.isQuickInsertPresented = true
             }
-            .keyboardShortcut("i", modifiers: [.command, .shift])
+            .optionalKeyboardShortcut(settings.shortcut(for: .quickInsert))
             .disabled(session == nil)
 
             Divider()
@@ -215,7 +215,7 @@ struct MakiMenuCommands: Commands {
             Button("链接") {
                 session?.dispatchEditorAction(.wrapLink)
             }
-            .keyboardShortcut("k", modifiers: [.command])
+            .optionalKeyboardShortcut(settings.shortcut(for: .wrapLink))
             .disabled(session == nil)
         }
 
@@ -224,25 +224,25 @@ struct MakiMenuCommands: Commands {
             Button("粗体") {
                 session?.dispatchEditorAction(.toggleBold)
             }
-            .keyboardShortcut("b", modifiers: [.command])
+            .optionalKeyboardShortcut(settings.shortcut(for: .toggleBold))
             .disabled(session == nil)
 
             Button("斜体") {
                 session?.dispatchEditorAction(.toggleItalic)
             }
-            .keyboardShortcut("i", modifiers: [.command])
+            .optionalKeyboardShortcut(settings.shortcut(for: .toggleItalic))
             .disabled(session == nil)
 
             Button("行内代码") {
                 session?.dispatchEditorAction(.toggleInlineCode)
             }
-            .keyboardShortcut("e", modifiers: [.command])
+            .optionalKeyboardShortcut(settings.shortcut(for: .toggleInlineCode))
             .disabled(session == nil)
 
             Button("删除线") {
                 session?.dispatchEditorAction(.toggleStrikethrough)
             }
-            .keyboardShortcut("u", modifiers: [.command, .shift])
+            .optionalKeyboardShortcut(settings.shortcut(for: .toggleStrikethrough))
             .disabled(session == nil)
 
             Divider()
@@ -254,6 +254,75 @@ struct MakiMenuCommands: Commands {
                 .keyboardShortcut(KeyEquivalent(Character("\(level)")), modifiers: [.command, .control])
                 .disabled(session == nil)
             }
+
+            Divider()
+
+            Button("格式化文稿") {
+                session?.formatDocument()
+            }
+            .optionalKeyboardShortcut(settings.shortcut(for: .formatDocument))
+            .disabled(session == nil)
+
+            Button("格式化选区") {
+                session?.formatSelection()
+            }
+            .optionalKeyboardShortcut(settings.shortcut(for: .formatSelection))
+            .disabled(session == nil)
+
+            Divider()
+
+            Button("语法检查面板") {
+                session?.toggleDiagnosticsPanel()
+            }
+            .optionalKeyboardShortcut(settings.shortcut(for: .toggleDiagnostics))
+            .disabled(session == nil)
+
+            Button("一键修复语法问题") {
+                session?.fixAllDiagnostics()
+            }
+            .optionalKeyboardShortcut(settings.shortcut(for: .fixAllDiagnostics))
+            .disabled(session == nil)
+        }
+
+        // Commands Menu (Command Palette + User Custom Commands)
+        CommandMenu("命令") {
+            Button("命令面板…") {
+                session?.isCommandPalettePresented = true
+            }
+            .optionalKeyboardShortcut(settings.shortcut(for: .commandPalette))
+            .disabled(session == nil)
+
+            Divider()
+
+            let menuCustomCommands = settings.customCommands.filter { $0.isEnabled && $0.showInMenu }
+            if menuCustomCommands.isEmpty {
+                Button("暂无启用的自定义命令") {}
+                    .disabled(true)
+            } else {
+                ForEach(menuCustomCommands) { cmd in
+                    Button(cmd.name) {
+                        session?.executeCustomCommand(cmd)
+                    }
+                    .disabled(session == nil)
+                }
+            }
+
+            Divider()
+
+            Button("新建自定义命令…") {
+                session?.customCommandEditorDraft = CustomCommand(
+                    name: "",
+                    subtitle: "",
+                    kind: .insertSnippet,
+                    snippetTemplate: ""
+                )
+            }
+            .disabled(session == nil)
+
+            Button("管理自定义命令…") {
+                session?.isCustomCommandsManagerPresented = true
+            }
+            .disabled(session == nil)
         }
 
         // View Menu
@@ -261,7 +330,7 @@ struct MakiMenuCommands: Commands {
             Button(session?.isSidebarVisible == false ? "显示边栏" : "隐藏边栏") {
                 session?.isSidebarVisible.toggle()
             }
-            .keyboardShortcut("s", modifiers: [.command, .control])
+            .optionalKeyboardShortcut(settings.shortcut(for: .toggleSidebar))
             .disabled(session == nil)
 
             Divider()
@@ -269,25 +338,25 @@ struct MakiMenuCommands: Commands {
             Button("源码") {
                 session?.setViewMode(.editorOnly)
             }
-            .keyboardShortcut("1", modifiers: [.command])
+            .optionalKeyboardShortcut(settings.shortcut(for: .viewSource))
             .disabled(session == nil)
 
             Button("双栏") {
                 session?.setViewMode(.split)
             }
-            .keyboardShortcut("2", modifiers: [.command])
+            .optionalKeyboardShortcut(settings.shortcut(for: .viewSplit))
             .disabled(session == nil)
 
             Button("预览") {
                 session?.setViewMode(.previewOnly)
             }
-            .keyboardShortcut("3", modifiers: [.command])
+            .optionalKeyboardShortcut(settings.shortcut(for: .viewPreview))
             .disabled(session == nil)
 
             Button("切换视图") {
                 session?.toggleSourceAndPreview()
             }
-            .keyboardShortcut("/", modifiers: [.command])
+            .optionalKeyboardShortcut(settings.shortcut(for: .toggleSourceAndPreview))
             .disabled(session == nil)
 
             Divider()
@@ -300,19 +369,19 @@ struct MakiMenuCommands: Commands {
                     )
                 }
             }
-            .keyboardShortcut("p", modifiers: [.command, .shift])
+            .optionalKeyboardShortcut(settings.shortcut(for: .toggleAuxiliaryPreview))
             .disabled(session == nil)
 
             Divider()
 
             Toggle("打字机滚动", isOn: $settings.typewriterScrolling)
-                .keyboardShortcut("t", modifiers: [.command, .control])
+                .optionalKeyboardShortcut(settings.shortcut(for: .toggleTypewriter))
 
             Toggle("专注模式", isOn: $settings.focusMode)
-                .keyboardShortcut("d", modifiers: [.command, .control])
+                .optionalKeyboardShortcut(settings.shortcut(for: .toggleFocusMode))
 
             Toggle("字数统计", isOn: $settings.showWordCountHUD)
-                .keyboardShortcut("w", modifiers: [.command, .shift])
+                .optionalKeyboardShortcut(settings.shortcut(for: .toggleWordCountHUD))
         }
     }
 }

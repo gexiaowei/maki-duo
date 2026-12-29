@@ -97,10 +97,49 @@ public final class AppSettingsStore {
         didSet { defaults.set(plantUMLCustomServerURL, forKey: "maki.plantUMLCustomServerURL") }
     }
 
+    public var formatOptions: MarkdownFormatOptions {
+        didSet {
+            if let data = try? JSONEncoder().encode(formatOptions) {
+                defaults.set(data, forKey: "maki.formatOptions")
+            }
+            if lintOptions.preferredUnorderedMarker != formatOptions.unorderedListMarker {
+                lintOptions.preferredUnorderedMarker = formatOptions.unorderedListMarker
+            }
+        }
+    }
+
+    public var lintOptions: MarkdownLintOptions {
+        didSet {
+            if let data = try? JSONEncoder().encode(lintOptions) {
+                defaults.set(data, forKey: "maki.lintOptions")
+            }
+            lintConfigRevision &+= 1
+        }
+    }
+
+    public var lintConfigRevision: Int = 0
+
+    public var customCommands: [CustomCommand] {
+        didSet {
+            try? customCommandRepository.saveCommands(customCommands)
+        }
+    }
+
+    public var shortcutMap: KeyboardShortcutMap {
+        didSet {
+            if let data = try? JSONEncoder().encode(shortcutMap) {
+                defaults.set(data, forKey: "maki.shortcutMap")
+            }
+        }
+    }
+
+    public let customCommandRepository: CustomCommandRepository
     public let detectedPlantUMLCLIPath: String?
 
     private init() {
         let d = UserDefaults.standard
+        let repo = CustomCommandRepository()
+        self.customCommandRepository = repo
         self.appearanceMode = AppearanceMode(rawValue: d.string(forKey: "maki.appearanceMode") ?? "") ?? .system
         self.previewTheme = PreviewTheme(rawValue: d.string(forKey: "maki.previewTheme") ?? "") ?? .typoraClean
         self.editorFontSize = d.object(forKey: "maki.editorFontSize") as? Double ?? 15.0
@@ -122,7 +161,118 @@ public final class AppSettingsStore {
         self.checkboxWritebackEnabled = d.object(forKey: "maki.checkboxWritebackEnabled") as? Bool ?? true
         self.plantUMLMode = PlantUMLRenderMode(rawValue: d.string(forKey: "maki.plantUMLMode") ?? "") ?? .localCLIOnly
         self.plantUMLCustomServerURL = d.string(forKey: "maki.plantUMLCustomServerURL") ?? "https://plantuml.internal.corp/svg/"
+        if let fmtData = d.data(forKey: "maki.formatOptions"),
+           let decodedFmt = try? JSONDecoder().decode(MarkdownFormatOptions.self, from: fmtData) {
+            self.formatOptions = decodedFmt
+        } else {
+            self.formatOptions = .default
+        }
+        if let lintData = d.data(forKey: "maki.lintOptions"),
+           let decodedLint = try? JSONDecoder().decode(MarkdownLintOptions.self, from: lintData) {
+            self.lintOptions = decodedLint
+        } else {
+            self.lintOptions = .default
+        }
+        self.customCommands = repo.loadCommands()
+        if let scData = d.data(forKey: "maki.shortcutMap"),
+           let decodedSC = try? JSONDecoder().decode(KeyboardShortcutMap.self, from: scData) {
+            self.shortcutMap = decodedSC
+        } else {
+            self.shortcutMap = .default
+        }
         self.detectedPlantUMLCLIPath = PlantUMLEnvironmentDetector.detectInstalledCLIPath()
+    }
+
+    // MARK: - Keyboard Shortcuts
+
+    public func shortcut(for action: ShortcutActionID) -> KeyShortcut? {
+        shortcutMap.shortcut(for: action)
+    }
+
+    public func shortcutDisplay(for action: ShortcutActionID) -> String? {
+        shortcutMap.displayString(for: action)
+    }
+
+    public func helpText(_ label: String, action: ShortcutActionID) -> String {
+        if let sc = shortcutDisplay(for: action) {
+            return "\(label) (\(sc))"
+        }
+        return label
+    }
+
+    public func setShortcut(_ shortcut: KeyShortcut?, for action: ShortcutActionID) {
+        var copy = shortcutMap
+        copy.setShortcut(shortcut, for: action)
+        shortcutMap = copy
+    }
+
+    public func resetShortcut(for action: ShortcutActionID) {
+        var copy = shortcutMap
+        copy.reset(action)
+        shortcutMap = copy
+    }
+
+    public func resetAllShortcuts() {
+        shortcutMap = .default
+    }
+
+    // MARK: - Custom Commands CRUD
+
+    public func upsertCustomCommand(_ command: CustomCommand) {
+        if let idx = customCommands.firstIndex(where: { $0.id == command.id }) {
+            customCommands[idx] = command
+        } else {
+            customCommands.append(command)
+        }
+    }
+
+    public func deleteCustomCommand(id: String) {
+        customCommands.removeAll { $0.id == id }
+    }
+
+    public func duplicateCustomCommand(id: String) -> CustomCommand? {
+        guard let orig = customCommands.first(where: { $0.id == id }) else { return nil }
+        var copy = orig
+        copy.id = UUID().uuidString.lowercased()
+        copy.name = "\(orig.name) 副本"
+        customCommands.append(copy)
+        return copy
+    }
+
+    public func resetDefaultCustomCommands() {
+        let existingIDs = Set(customCommands.map(\.id))
+        let missingPresets = CustomCommandEngine.defaultPresetCommands.filter { !existingIDs.contains($0.id) }
+        if missingPresets.isEmpty {
+            customCommands = CustomCommandEngine.defaultPresetCommands
+        } else {
+            customCommands.append(contentsOf: missingPresets)
+        }
+    }
+
+    public func importCustomCommands(from url: URL) throws -> Int {
+        let data = try Data(contentsOf: url)
+        let imported = try CustomCommandRepository.decodeJSON(data)
+        let existingIDs = Set(customCommands.map(\.id))
+        var merged = customCommands
+        for item in imported {
+            if let idx = merged.firstIndex(where: { $0.id == item.id }) {
+                merged[idx] = item
+            } else if !existingIDs.contains(item.id) {
+                merged.append(item)
+            }
+        }
+        customCommands = merged
+        return imported.count
+    }
+
+    public func exportCustomCommands(to url: URL) throws {
+        let data = try CustomCommandRepository.encodeJSON(customCommands)
+        try data.write(to: url, options: .atomic)
+    }
+
+    public func revealCustomCommandsFile() {
+        try? customCommandRepository.saveCommands(customCommands)
+        NSWorkspace.shared.activateFileViewerSelecting([customCommandRepository.storageURL])
     }
 
     public func applySystemAppearance() {
