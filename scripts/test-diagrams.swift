@@ -254,6 +254,48 @@ const afterSvg = afterCard.querySelector('svg');
 check(afterCard === keptCard && afterSvg === keptSvg, 'Unchanged diagram DOM node & SVG preserved across edits above it');
 check(afterCard.dataset.lineStart === '7', 'Reused diagram lineStart updated in place from 5 to 7');
 
+// Regression 1: Descendant source line mappings (e.g. task list nested inside blockquote) shift cleanly on block reuse
+await renderMakiDocument({
+  markdown: '# Top\n\n> - [ ] Quoted task A\n> - [x] Quoted task B',
+  config: {theme: 'typora', isDark: false}
+});
+const keptQuote = document.querySelector('#doc-container blockquote');
+const nestedList = keptQuote.querySelector('ul');
+check(nestedList && nestedList.dataset.lineStart === '3', 'Initial nested task list lineStart is 3, got ' + nestedList?.dataset.lineStart);
+
+await renderMakiDocument({
+  markdown: '# Top\n\nInserted 1\n\nInserted 2\n\n> - [ ] Quoted task A\n> - [x] Quoted task B',
+  config: {theme: 'typora', isDark: false}
+});
+const afterQuote = document.querySelector('#doc-container blockquote');
+check(afterQuote === keptQuote, 'Blockquote element reused');
+check(afterQuote.querySelector('ul').dataset.lineStart === '7', 'Nested task list lineStart shifted to 7, got ' + afterQuote.querySelector('ul').dataset.lineStart);
+
+// Regression 2: Rapid overlapping renderMakiDocument calls never leave retained diagram cards unrendered
+const origMermaidRender = window.mermaid.render.bind(window.mermaid);
+window.mermaid.render = async function(id, code) {
+  await new Promise(r => setTimeout(r, 45));
+  return origMermaidRender(id, code);
+};
+try {
+  const p1 = renderMakiDocument({
+    markdown: '# Overlap\n\nPara v1\n\n~~~mermaid\nflowchart LR\n  UniqOverlapA --> UniqOverlapB\n~~~',
+    config: {theme: 'typora', isDark: false}
+  });
+  await new Promise(r => setTimeout(r, 10));
+  const p2 = renderMakiDocument({
+    markdown: '# Overlap\n\nPara v2 edited while Mermaid in flight\n\n~~~mermaid\nflowchart LR\n  UniqOverlapA --> UniqOverlapB\n~~~',
+    config: {theme: 'typora', isDark: false}
+  });
+  // Only await p2 (the superseding render), proving p2 waits for retained in-flight diagrams started by p1
+  await p2;
+  const overlapSvg = document.querySelector('#doc-container .maki-diagram-stage svg');
+  check(!!overlapSvg, 'Retained diagram card finished rendering despite overlapping renderMakiDocument call');
+  await p1;
+} finally {
+  window.mermaid.render = origMermaidRender;
+}
+
 return 'Passed diagram, custom theme, preview security, and incremental DOM diff checks';
 """#
 

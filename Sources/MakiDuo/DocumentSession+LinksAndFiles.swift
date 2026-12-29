@@ -66,55 +66,118 @@ extension DocumentSession {
         }
     }
 
-    public func navigateToMarkdownFile(_ targetURL: URL, anchor: String? = nil, pushBackHistory: Bool) {
-        if isDirty, let currentURL = fileURL, !hasDiskDivergedSinceBaseline(url: currentURL) {
-            _ = writeToDisk(url: currentURL, migrateStaging: false)
+    @discardableResult
+    public func navigateToMarkdownFile(_ targetURL: URL, anchor: String? = nil, pushBackHistory: Bool) -> Bool {
+        performMarkdownNavigation(
+            targetURL,
+            anchor: anchor,
+            pushBackHistory: pushBackHistory,
+            precomputedBackStack: nil,
+            precomputedForwardStack: nil
+        )
+    }
+
+    @discardableResult
+    func performMarkdownNavigation(
+        _ targetURL: URL,
+        anchor: String?,
+        pushBackHistory: Bool,
+        precomputedBackStack: [URL]?,
+        precomputedForwardStack: [URL]?
+    ) -> Bool {
+        if isDirty {
+            if let currentURL = fileURL {
+                if hasDiskDivergedSinceBaseline(url: currentURL) {
+                    persistCurrentDraftSynchronously()
+                    pendingDeferredNavigation = DeferredMarkdownNavigation(
+                        targetURL: targetURL,
+                        anchor: anchor,
+                        pushBackHistory: pushBackHistory,
+                        pendingBackStack: precomputedBackStack,
+                        pendingForwardStack: precomputedForwardStack
+                    )
+                    hasExternalFileConflict = true
+                    return false
+                }
+                guard writeToDisk(url: currentURL, migrateStaging: false) else {
+                    return false
+                }
+            } else {
+                persistCurrentDraftSynchronously()
+            }
         }
-        if pushBackHistory, let currentURL = fileURL, currentURL != targetURL {
+
+        let content: String
+        do {
+            content = try String(contentsOf: targetURL, encoding: .utf8)
+        } catch {
+            showToast(L10n.tr("toast.read_file_failed", error.localizedDescription))
+            return false
+        }
+
+        pendingDeferredNavigation = nil
+        if let precomputedBackStack, let precomputedForwardStack {
+            backStack = precomputedBackStack
+            forwardStack = precomputedForwardStack
+        } else if pushBackHistory, let currentURL = fileURL, currentURL != targetURL {
             backStack.append(currentURL)
             forwardStack.removeAll()
         }
-        do {
-            let content = try String(contentsOf: targetURL, encoding: .utf8)
-            fileURL = targetURL
-            markdownText = content
-            hasExternalFileConflict = false
-            isDirty = false
-            recordDiskBaseline(for: targetURL, content: content)
-            fileWatcher?.watch(url: targetURL)
-            analysis = MarkdownAnalyzer.analyze(content)
-            lintReport = MarkdownLinter.lint(
-                content,
-                baseDirectoryURL: targetURL.deletingLastPathComponent(),
-                options: AppSettingsStore.shared.lintOptions
-            )
-            selectedRange = NSRange(location: 0, length: 0)
-            cursorLocation = 0
-            topVisibleLine = 1.0
-            activeOutlineID = analysis.outline.first?.id
-            if let draft = DraftRecoveryStore.shared.findRecoverableDraft(forFileURL: targetURL, currentDiskContent: content) {
-                pendingRecoveryDraft = draft
-            }
-            if let anchor {
-                pendingPreviewAnchor = anchor
-                jumpRequestToken &+= 1
-            }
-            NSDocumentController.shared.noteNewRecentDocumentURL(targetURL)
-        } catch {
-            showToast(L10n.tr("toast.read_file_failed", error.localizedDescription))
+
+        fileURL = targetURL
+        markdownText = content
+        hasExternalFileConflict = false
+        isDirty = false
+        recordDiskBaseline(for: targetURL, content: content)
+        fileWatcher?.watch(url: targetURL)
+        analysis = MarkdownAnalyzer.analyze(content)
+        lintReport = MarkdownLinter.lint(
+            content,
+            baseDirectoryURL: targetURL.deletingLastPathComponent(),
+            options: AppSettingsStore.shared.lintOptions
+        )
+        selectedRange = NSRange(location: 0, length: 0)
+        cursorLocation = 0
+        topVisibleLine = 1.0
+        activeOutlineID = analysis.outline.first?.id
+        pendingRecoveryDraft = DraftRecoveryStore.shared.findRecoverableDraft(
+            forFileURL: targetURL,
+            currentDiskContent: content
+        )
+        if let anchor {
+            pendingPreviewAnchor = anchor
+            jumpRequestToken &+= 1
         }
+        NSDocumentController.shared.noteNewRecentDocumentURL(targetURL)
+        return true
     }
 
     public func goBack() {
-        guard let prev = backStack.popLast() else { return }
-        if let cur = fileURL { forwardStack.append(cur) }
-        navigateToMarkdownFile(prev, pushBackHistory: false)
+        var nextBack = backStack
+        guard let prev = nextBack.popLast() else { return }
+        var nextForward = forwardStack
+        if let cur = fileURL { nextForward.append(cur) }
+        _ = performMarkdownNavigation(
+            prev,
+            anchor: nil,
+            pushBackHistory: false,
+            precomputedBackStack: nextBack,
+            precomputedForwardStack: nextForward
+        )
     }
 
     public func goForward() {
-        guard let next = forwardStack.popLast() else { return }
-        if let cur = fileURL { backStack.append(cur) }
-        navigateToMarkdownFile(next, pushBackHistory: false)
+        var nextForward = forwardStack
+        guard let next = nextForward.popLast() else { return }
+        var nextBack = backStack
+        if let cur = fileURL { nextBack.append(cur) }
+        _ = performMarkdownNavigation(
+            next,
+            anchor: nil,
+            pushBackHistory: false,
+            precomputedBackStack: nextBack,
+            precomputedForwardStack: nextForward
+        )
     }
 
     // MARK: - File Open / Save / Save As / Rename / Reveal / Export
@@ -189,6 +252,7 @@ extension DocumentSession {
             recordDiskBaseline(for: url, content: markdownText)
             fileWatcher?.watch(url: url)
             isDirty = false
+            DraftRecoveryStore.shared.removeDraft(forKey: currentRecoveryKey)
             lintReport = MarkdownLinter.lint(
                 markdownText,
                 baseDirectoryURL: url.deletingLastPathComponent(),
@@ -263,6 +327,7 @@ extension DocumentSession {
             if isDirty {
                 isDirty = false
             }
+            DraftRecoveryStore.shared.removeDraft(forKey: currentRecoveryKey)
             return
         }
 
@@ -284,32 +349,91 @@ extension DocumentSession {
 
     public func overwriteExternalChangesAndSave() {
         hasExternalFileConflict = false
+        let saved: Bool
         if let existingURL = fileURL {
-            _ = writeToDisk(url: existingURL, migrateStaging: false)
+            saved = writeToDisk(url: existingURL, migrateStaging: false)
         } else {
-            _ = saveAs()
+            saved = saveAs()
+        }
+        if saved {
+            resumeDeferredNavigationIfNeeded()
         }
     }
 
     public func reloadFromDiskDiscardingLocalChanges() {
         hasExternalFileConflict = false
-        guard let url = fileURL else { return }
+        guard let url = fileURL else {
+            pendingDeferredNavigation = nil
+            return
+        }
         do {
             let diskText = try String(contentsOf: url, encoding: .utf8)
             markdownText = diskText
             recordDiskBaseline(for: url, content: diskText)
             isDirty = false
+            DraftRecoveryStore.shared.removeDraft(forKey: currentRecoveryKey)
             analysis = MarkdownAnalyzer.analyze(diskText)
             runLintNow()
             showToast(L10n.tr("toast.reloaded_external_changes"))
+            resumeDeferredNavigationIfNeeded()
         } catch {
+            pendingDeferredNavigation = nil
             showToast(L10n.tr("toast.read_file_failed", error.localizedDescription))
         }
     }
 
     public func saveAsResolvingExternalConflict() {
         hasExternalFileConflict = false
-        _ = saveAs()
+        let deferred = pendingDeferredNavigation
+        let originalURL = fileURL
+        let originalRecoveryKey = currentRecoveryKey
+        if saveAs() {
+            if originalURL != nil {
+                DraftRecoveryStore.shared.removeDraft(forKey: originalRecoveryKey)
+            }
+            if let deferred {
+                pendingDeferredNavigation = nil
+                _ = performMarkdownNavigation(
+                    deferred.targetURL,
+                    anchor: deferred.anchor,
+                    pushBackHistory: deferred.pushBackHistory,
+                    precomputedBackStack: deferred.pendingBackStack,
+                    precomputedForwardStack: deferred.pendingForwardStack
+                )
+            }
+        }
+    }
+
+    public func cancelExternalConflictResolution() {
+        hasExternalFileConflict = false
+        pendingDeferredNavigation = nil
+    }
+
+    private func resumeDeferredNavigationIfNeeded() {
+        guard let deferred = pendingDeferredNavigation else { return }
+        pendingDeferredNavigation = nil
+        _ = performMarkdownNavigation(
+            deferred.targetURL,
+            anchor: deferred.anchor,
+            pushBackHistory: deferred.pushBackHistory,
+            precomputedBackStack: deferred.pendingBackStack,
+            precomputedForwardStack: deferred.pendingForwardStack
+        )
+    }
+
+    func persistCurrentDraftSynchronously() {
+        draftAutosaveTask?.cancel()
+        draftAutosaveTask = nil
+        guard isDirty else { return }
+        let draft = RecoveryDraft(
+            id: currentRecoveryKey,
+            originalFilePath: fileURL?.standardizedFileURL.path,
+            displayTitle: displayTitle,
+            markdownText: markdownText,
+            savedAt: Date(),
+            baseDiskModificationTimestamp: lastKnownDiskModificationDate?.timeIntervalSince1970
+        )
+        DraftRecoveryStore.shared.saveDraft(draft)
     }
 
     func scheduleDraftAutosave() {
@@ -334,15 +458,6 @@ extension DocumentSession {
             await Task.detached(priority: .utility) {
                 DraftRecoveryStore.shared.saveDraft(draft)
             }.value
-        }
-    }
-
-    func cancelAndRemoveCurrentDraft() {
-        draftAutosaveTask?.cancel()
-        draftAutosaveTask = nil
-        let key = currentRecoveryKey
-        Task.detached(priority: .utility) {
-            DraftRecoveryStore.shared.removeDraft(forKey: key)
         }
     }
 
@@ -382,10 +497,15 @@ extension DocumentSession {
         }
         let newURL = oldURL.deletingLastPathComponent().appendingPathComponent(finalName)
         guard newURL != oldURL else { return }
+        if isDirty && hasDiskDivergedSinceBaseline(url: oldURL) {
+            persistCurrentDraftSynchronously()
+            hasExternalFileConflict = true
+            return
+        }
         let oldRecoveryKey = currentRecoveryKey
         do {
             suppressFileWatcherUntilUptime = ProcessInfo.processInfo.systemUptime + 0.5
-            if isDirty && !hasDiskDivergedSinceBaseline(url: oldURL) {
+            if isDirty {
                 try markdownText.write(to: oldURL, atomically: true, encoding: .utf8)
                 isDirty = false
             }
@@ -404,6 +524,11 @@ extension DocumentSession {
     public func moveCurrentFile() {
         guard let oldURL = fileURL else {
             _ = saveAs()
+            return
+        }
+        if isDirty && hasDiskDivergedSinceBaseline(url: oldURL) {
+            persistCurrentDraftSynchronously()
+            hasExternalFileConflict = true
             return
         }
         let panel = NSOpenPanel()

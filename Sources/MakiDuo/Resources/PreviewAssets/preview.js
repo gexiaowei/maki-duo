@@ -1199,10 +1199,15 @@
 
   async function renderAllDiagrams(seq, candidateCards) {
     const cards = candidateCards || document.querySelectorAll('.maki-diagram-card');
+    const targetEnvKey = lastRenderEnvKey;
     let mCounter = 0;
 
     for (const card of cards) {
-      if (seq !== renderSeq) return;
+      if (!card.isConnected || lastRenderEnvKey !== targetEnvKey) continue;
+      if (card.dataset.renderedEnv === targetEnvKey || card._inFlightEnv === targetEnvKey) continue;
+      // Stop starting brand-new cards if a newer render pass superseded this loop; the newer pass will enqueue them
+      if (seq !== renderSeq) break;
+
       const engine = card.dataset.engine;
       const slotId = card.dataset.slot;
       const cacheKey = engine + ':' + slotId;
@@ -1219,10 +1224,14 @@
         stage.classList.remove('stale');
         errBox.classList.remove('visible');
         dot.classList.remove('warn');
+        card.dataset.renderedEnv = targetEnvKey;
         lastValidSVGCache.set(cacheKey, stage.innerHTML);
         continue;
       }
 
+      card._inFlightEnv = targetEnvKey;
+      let resolveInFlight;
+      card._inFlightPromise = new Promise((r) => { resolveInFlight = r; });
       try {
         let svgMarkup = '';
         if (engine === 'mermaid') {
@@ -1249,7 +1258,14 @@
           const renderingMsg = t('plantumlRendering').replace('%@', String(currentConfig.plantUMLMode || ''));
           stage.innerHTML = `<div style="font-size:12px;color:var(--fg-sub);padding:12px;">${escapeHTML(renderingMsg)}</div>`;
           const p = new Promise(resolve => {
-            pendingPlantUMLResolvers.set(slotId, resolve);
+            pendingPlantUMLResolvers.set(slotId, () => {
+              if (card._inFlightEnv === targetEnvKey) {
+                card._inFlightEnv = '';
+                card._inFlightPromise = null;
+              }
+              if (resolveInFlight) resolveInFlight();
+              resolve();
+            });
           });
           card._plantUMLPromise = p;
           postBridge({ type: 'renderPlantUML', slotId, code });
@@ -1257,12 +1273,14 @@
         }
 
         if (svgMarkup) {
-          if (seq !== renderSeq) return;
+          // Complete mounting if this card was retained in the DOM under the same render environment
+          if (!card.isConnected || lastRenderEnvKey !== targetEnvKey) continue;
           stage.innerHTML = svgMarkup;
           DiagramTheme.finish(stage.querySelector('svg'), engine, currentConfig.isDark);
           stage.classList.remove('stale');
           errBox.classList.remove('visible');
           dot.classList.remove('warn');
+          card.dataset.renderedEnv = targetEnvKey;
           lastValidSVGCache.set(cacheKey, stage.innerHTML);
           lastValidSVGCache.set(contentCacheKey, stage.innerHTML);
           if (lastValidSVGCache.size > 160) {
@@ -1271,6 +1289,7 @@
           }
         }
       } catch (err) {
+        if (!card.isConnected || lastRenderEnvKey !== targetEnvKey) continue;
         // Non-Destructive Last-Good SVG Retention!
         const cleanErr = String(err && err.message ? err.message : err).split('\n')[0].slice(0, 120);
         if (lastValidSVGCache.has(cacheKey)) {
@@ -1283,6 +1302,15 @@
         }
         dot.classList.add('warn');
         errBox.classList.add('visible');
+        card.dataset.renderedEnv = targetEnvKey;
+      } finally {
+        if (engine !== 'plantuml' && engine !== 'puml') {
+          if (card._inFlightEnv === targetEnvKey) {
+            card._inFlightEnv = '';
+            card._inFlightPromise = null;
+          }
+          if (resolveInFlight) resolveInFlight();
+        }
       }
     }
   }
@@ -1291,6 +1319,7 @@
 
   // Callback from Swift host when PlantUML CLI / Intranet finishes
   window.receivePlantUMLResult = function(slotId, svgOrNull, errorOrNull) {
+    const card = document.getElementById('card-' + slotId);
     const stage = document.getElementById('stage-' + slotId);
     const errBox = document.getElementById('err-' + slotId);
     const errMsg = document.getElementById('errmsg-' + slotId);
@@ -1318,6 +1347,9 @@
       if (errMsg && errorOrNull) errMsg.textContent = errorOrNull;
       if (errBox && errorOrNull) errBox.classList.add('visible');
       if (dot) dot.classList.add('warn');
+    }
+    if (card) {
+      card.dataset.renderedEnv = lastRenderEnvKey;
     }
     const done = pendingPlantUMLResolvers.get(slotId);
     if (done) {
@@ -1446,6 +1478,10 @@
 
   function updateBlockLineMetadata(existing, incoming) {
     if (!existing || !incoming) return;
+    const oldStart = existing.dataset.lineStart ? parseInt(existing.dataset.lineStart, 10) : NaN;
+    const newStart = incoming.dataset.lineStart ? parseInt(incoming.dataset.lineStart, 10) : NaN;
+    const lineDelta = (!Number.isNaN(oldStart) && !Number.isNaN(newStart)) ? (newStart - oldStart) : 0;
+
     if (incoming.dataset.lineStart) {
       existing.dataset.lineStart = incoming.dataset.lineStart;
     } else {
@@ -1456,19 +1492,37 @@
     } else {
       delete existing.dataset.lineEnd;
     }
+
+    if (lineDelta !== 0) {
+      existing.querySelectorAll('[data-line-start], [data-line-end], [data-maki-action="jump-line"]').forEach((desc) => {
+        if (desc.dataset.lineStart) {
+          const s = parseInt(desc.dataset.lineStart, 10);
+          if (!Number.isNaN(s)) desc.dataset.lineStart = String(s + lineDelta);
+        }
+        if (desc.dataset.lineEnd) {
+          const e = parseInt(desc.dataset.lineEnd, 10);
+          if (!Number.isNaN(e)) desc.dataset.lineEnd = String(e + lineDelta);
+        }
+        if (desc.dataset.makiAction === 'jump-line' && desc.dataset.line) {
+          const l = parseInt(desc.dataset.line, 10);
+          if (!Number.isNaN(l)) desc.dataset.line = String(l + lineDelta);
+        }
+      });
+    }
+
     if (incoming.id && existing.id !== incoming.id && /^H[1-6]$/.test(existing.tagName)) {
       existing.id = incoming.id;
     }
-    if (existing.classList.contains('maki-table-wrap')) {
-      const tbl = existing.querySelector('table');
-      if (tbl) {
-        if (incoming.dataset.lineStart) tbl.dataset.lineStart = incoming.dataset.lineStart;
-        if (incoming.dataset.lineEnd) tbl.dataset.lineEnd = incoming.dataset.lineEnd;
+    const existingHeadings = existing.querySelectorAll('h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]');
+    if (existingHeadings.length > 0) {
+      const incomingHeadings = incoming.querySelectorAll('h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]');
+      if (existingHeadings.length === incomingHeadings.length) {
+        for (let i = 0; i < existingHeadings.length; i++) {
+          if (incomingHeadings[i].id && existingHeadings[i].id !== incomingHeadings[i].id) {
+            existingHeadings[i].id = incomingHeadings[i].id;
+          }
+        }
       }
-    } else if (existing.classList.contains('maki-diagram-card') && incoming.dataset.lineStart) {
-      existing.querySelectorAll('[data-maki-action="jump-line"]').forEach((btn) => {
-        btn.dataset.line = incoming.dataset.lineStart;
-      });
     }
   }
 
@@ -1486,6 +1540,12 @@
         });
       } catch (_) {}
     }
+  }
+
+  function collectUnfinishedDiagrams(container) {
+    return Array.from(container.querySelectorAll('.maki-diagram-card')).filter(
+      (card) => card.dataset.renderedEnv !== lastRenderEnvKey && card._inFlightEnv !== lastRenderEnvKey
+    );
   }
 
   function reconcilePreviewBlocks(container, cleanFragment, forceFullReplace) {
@@ -1526,7 +1586,7 @@
     }
 
     if (prefix === oldLen && prefix === newLen) {
-      return [];
+      return collectUnfinishedDiagrams(container);
     }
 
     // Build signature pool & last-good diagram SVG fallback map from old middle slice
@@ -1605,15 +1665,7 @@
       }
     }
 
-    const diagramsToRender = [];
-    for (const root of newlyCreatedRoots) {
-      if (root.classList.contains('maki-diagram-card')) {
-        diagramsToRender.push(root);
-      } else if (root.querySelectorAll) {
-        root.querySelectorAll('.maki-diagram-card').forEach(d => diagramsToRender.push(d));
-      }
-    }
-    return diagramsToRender;
+    return collectUnfinishedDiagrams(container);
   }
 
   // Main entry point invoked by Swift WKWebView
@@ -1702,6 +1754,12 @@
     const pendingDiagrams = reconcilePreviewBlocks(container, cleanFragment, forceFullReplace);
     if (pendingDiagrams.length > 0) {
       await renderAllDiagrams(seq, pendingDiagrams);
+    }
+    const inFlightPromises = Array.from(container.querySelectorAll('.maki-diagram-card'))
+      .filter((c) => c._inFlightEnv === envKey && c._inFlightPromise)
+      .map((c) => c._inFlightPromise);
+    if (inFlightPromises.length > 0) {
+      await Promise.all(inFlightPromises);
     }
 
     if (seq === renderSeq && activeFindPayload && activeFindPayload.active) {

@@ -41,7 +41,8 @@ public final class DocumentSession: Identifiable {
             if isDirty {
                 scheduleDraftAutosave()
             } else {
-                cancelAndRemoveCurrentDraft()
+                draftAutosaveTask?.cancel()
+                draftAutosaveTask = nil
             }
         }
     }
@@ -49,6 +50,15 @@ public final class DocumentSession: Identifiable {
     public private(set) var markdownRevision: UInt64 = 0
     public private(set) var lineIndex: LineIndex = .empty
     private static var didCheckUntitledRecoveryOnLaunch = false
+
+    struct DeferredMarkdownNavigation {
+        let targetURL: URL
+        let anchor: String?
+        let pushBackHistory: Bool
+        let pendingBackStack: [URL]?
+        let pendingForwardStack: [URL]?
+    }
+    var pendingDeferredNavigation: DeferredMarkdownNavigation?
 
     public var viewMode: EditorViewMode = .split
     var previousPreviewMode: EditorViewMode = .split

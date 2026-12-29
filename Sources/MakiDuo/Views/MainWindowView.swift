@@ -179,7 +179,7 @@ public struct MainWindowView: View {
                 session.reloadFromDiskDiscardingLocalChanges()
             }
             Button(L10n.tr("alert.external_conflict.keep_editing"), role: .cancel) {
-                session.hasExternalFileConflict = false
+                session.cancelExternalConflictResolution()
             }
         } message: {
             Text(L10n.tr("alert.external_conflict.message", session.displayTitle))
