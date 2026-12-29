@@ -177,6 +177,19 @@ check(getComputedStyle(document.documentElement).getPropertyValue('--accent').tr
 check(DiagramTheme.colors(false).accent === '#0f9d58', 'Custom diagram accent override applied');
 const customExport = await prepareMakiExport(customPayload);
 check(customExport.inlineStyleText.includes('--accent: #0f9d58'), 'Export snapshot retains custom theme CSS');
+check(customExport.computedBackgroundHex === '#F5FBF7', 'Export snapshot measures opaque custom background');
+document.documentElement.classList.remove('maki-export-clean');
+
+// Verify translucent body background is alpha-composited over root canvas rather than dropping alpha
+const translucentExport = await prepareMakiExport({
+  markdown: '# Translucent Body',
+  config: {
+    theme: 'typora',
+    isDark: false,
+    customCSS: 'html { background: #ffffff; } body { background: rgba(0, 0, 0, 0.05) !important; }'
+  }
+});
+check(translucentExport.computedBackgroundHex === '#F2F2F2', 'Translucent body background should composite to #F2F2F2, got ' + translucentExport.computedBackgroundHex);
 document.documentElement.classList.remove('maki-export-clean');
 
 // Switching back to built-in theme clears custom CSS and diagram overrides

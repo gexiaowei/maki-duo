@@ -328,6 +328,7 @@ public final class AppSettingsStore {
 
     public func importThemeFile(from url: URL, selectImported: Bool = true) throws -> CustomThemeImportResult {
         let result = try themeStore.importThemeFile(from: url, existingCustomThemes: customThemes)
+        startThemesDirectoryWatcher()
         reloadThemesFromDisk(bumpRevision: true)
         if selectImported {
             switch result {
@@ -356,6 +357,7 @@ public final class AppSettingsStore {
     @discardableResult
     public func createStarterCSSTheme(named title: String = "My Theme", selectAndOpen: Bool = true) throws -> CSSThemeFile {
         let created = try themeStore.createStarterCSSFile(named: title)
+        startThemesDirectoryWatcher()
         reloadThemesFromDisk(bumpRevision: true)
         if selectAndOpen {
             selectedThemeID = created.id

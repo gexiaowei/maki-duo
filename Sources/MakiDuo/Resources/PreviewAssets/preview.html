@@ -1669,12 +1669,53 @@
     const containerRect = container.getBoundingClientRect();
     const height = Math.max(container.scrollHeight, Math.ceil(containerRect.height));
     const width = Math.max(container.scrollWidth, container.offsetWidth, docEl.clientWidth);
+
+    function parseCSSRGBA(raw) {
+      if (!raw) return null;
+      const m = raw.match(/rgba?\(\s*([0-9.]+)[\s,]+([0-9.]+)[\s,]+([0-9.]+)(?:[\s,/]+([0-9.]+)(%?))?\s*\)/i);
+      if (!m) return null;
+      let alpha = 1.0;
+      if (m[4] !== undefined) {
+        alpha = parseFloat(m[4]);
+        if (m[5] === '%') alpha /= 100.0;
+      }
+      return {
+        r: parseFloat(m[1]),
+        g: parseFloat(m[2]),
+        b: parseFloat(m[3]),
+        a: Math.max(0, Math.min(1, alpha))
+      };
+    }
+    function compositeOver(fg, bg) {
+      const a = fg.a;
+      const inv = 1 - a;
+      return {
+        r: fg.r * a + bg.r * inv,
+        g: fg.g * a + bg.g * inv,
+        b: fg.b * a + bg.b * inv,
+        a: 1
+      };
+    }
+    function rgbaToHex(c) {
+      const toHex = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0').toUpperCase();
+      return '#' + toHex(c.r) + toHex(c.g) + toHex(c.b);
+    }
+    const baseCanvas = (docEl.getAttribute('data-dark') === 'true')
+      ? { r: 24, g: 26, b: 32, a: 1 }
+      : { r: 255, g: 255, b: 255, a: 1 };
+    const rootColor = parseCSSRGBA(window.getComputedStyle(docEl).backgroundColor);
+    const rootComposited = rootColor ? compositeOver(rootColor, baseCanvas) : baseCanvas;
+    const bodyColor = parseCSSRGBA(window.getComputedStyle(document.body).backgroundColor);
+    const finalBgColor = bodyColor ? compositeOver(bodyColor, rootComposited) : rootComposited;
+    const computedBackgroundHex = rgbaToHex(finalBgColor);
+
     return {
       width: Math.ceil(width),
       height: Math.ceil(height),
       bodyHTML: container.innerHTML,
       themeAttr: docEl.getAttribute('data-theme') || 'typora',
       darkAttr: docEl.getAttribute('data-dark') || 'false',
+      computedBackgroundHex,
       inlineStyleText: Array.from(document.querySelectorAll('head style')).map(s => s.textContent).join('\n')
     };
   };
