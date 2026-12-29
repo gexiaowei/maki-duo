@@ -10,9 +10,22 @@ public final class DocumentSession: Identifiable {
     public let id = UUID()
     public let assetManager = ImageAssetManager()
 
-    public var fileURL: URL?
-    public var markdownText: String
+    public var fileURL: URL? {
+        didSet {
+            if fileURL != oldValue {
+                documentRevision &+= 1
+            }
+        }
+    }
+    public var markdownText: String {
+        didSet {
+            if markdownText != oldValue {
+                documentRevision &+= 1
+            }
+        }
+    }
     public var isDirty: Bool = false
+    private var documentRevision: UInt64 = 0
 
     public var viewMode: EditorViewMode = .split
     private var previousPreviewMode: EditorViewMode = .split
@@ -362,8 +375,10 @@ public final class DocumentSession: Identifiable {
                 return
             }
             isRunningShellCommand = true
+            let capturedRevision = documentRevision
+            let capturedFileURL = fileURL
+            let capturedDocumentText = markdownText
             let capturedSelection = ctx.clampedSelectedRange
-            let capturedDocLen = (markdownText as NSString).length
             Task { @MainActor [weak self] in
                 let result = await CustomCommandEngine.runShellCommand(command: command, context: ctx)
                 guard let self else { return }
@@ -381,13 +396,30 @@ public final class DocumentSession: Identifiable {
                     return
                 }
 
+                let documentChanged = (
+                    self.documentRevision != capturedRevision ||
+                    self.fileURL != capturedFileURL ||
+                    self.markdownText != capturedDocumentText
+                )
+
                 switch command.shellOutputMode {
                 case .replaceSelectionOrDocument:
+                    if documentChanged {
+                        let notice = "文稿在命令执行期间已修改或切换，为避免覆盖最新内容，请手动查看、复制或插入输出。"
+                        let combinedStderr = result.stderr.isEmpty ? notice : "\(result.stderr)\n\n\(notice)"
+                        self.commandOutputPresentation = CommandOutputPresentation(
+                            commandName: command.name,
+                            exitCode: result.exitCode,
+                            stdout: result.stdout,
+                            stderr: combinedStderr,
+                            timedOut: false
+                        )
+                        self.showToast("⚠ 文稿已变更，已改为弹窗展示「\(command.name)」输出")
+                        return
+                    }
                     let targetRange: NSRange
-                    if capturedSelection.length > 0 && NSMaxRange(capturedSelection) <= (self.markdownText as NSString).length {
+                    if capturedSelection.length > 0 {
                         targetRange = capturedSelection
-                    } else if capturedDocLen == (self.markdownText as NSString).length {
-                        targetRange = NSRange(location: 0, length: (self.markdownText as NSString).length)
                     } else {
                         targetRange = NSRange(location: 0, length: (self.markdownText as NSString).length)
                     }
@@ -403,6 +435,19 @@ public final class DocumentSession: Identifiable {
                     self.showToast("✓ 已执行：\(command.name)")
 
                 case .insertAtCursor:
+                    if self.fileURL != capturedFileURL {
+                        let notice = "当前已切换至其他文稿，为避免误插入，请手动查看或复制输出。"
+                        let combinedStderr = result.stderr.isEmpty ? notice : "\(result.stderr)\n\n\(notice)"
+                        self.commandOutputPresentation = CommandOutputPresentation(
+                            commandName: command.name,
+                            exitCode: result.exitCode,
+                            stdout: result.stdout,
+                            stderr: combinedStderr,
+                            timedOut: false
+                        )
+                        self.showToast("⚠ 文稿已切换，已改为弹窗展示「\(command.name)」输出")
+                        return
+                    }
                     let ns = self.markdownText as NSString
                     let loc = min(self.selectedRange.location, ns.length)
                     let len = min(self.selectedRange.length, ns.length - loc)

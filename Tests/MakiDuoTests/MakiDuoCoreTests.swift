@@ -171,6 +171,44 @@ enum MakiDuoTestRunner {
         let selFmt = MarkdownFormatter.format(selectionSlice, isSelectionFragment: true)
         expectEqual(selFmt.formattedText, "使用 Swift 编写", "Selection fragment does not force trailing newline")
 
+        // 6b. Regression tests: hard breaks, nested heading/table indentation & indented code blocks
+        let hardBreakDoc = "first  \nsecond\n"
+        let hardBreakFmt = MarkdownFormatter.format(hardBreakDoc)
+        expectEqual(hardBreakFmt.formattedText, hardBreakDoc, "Formatter preserves semantic 2-space Markdown hard breaks")
+        let hardBreakLint = MarkdownLinter.lint(hardBreakDoc)
+        expectEqual(hardBreakLint.diagnostics.count, 0, "Linter does not flag semantic 2-space hard breaks")
+
+        let nestedListDoc = """
+        - parent
+          ## Nested
+          child
+
+        - table item
+          |A|B|
+          |---|---|
+          |1|2|
+        """
+        let nestedFmt = MarkdownFormatter.format(nestedListDoc)
+        expect(nestedFmt.formattedText.contains("- parent\n  ## Nested\n  child\n"), "Nested heading inside list retains container indentation")
+        expect(nestedFmt.formattedText.contains("  | A   | B   |\n  | --- | --- |\n  | 1   | 2   |"), "Nested table inside list retains container indentation")
+        expectEqual(MarkdownFormatter.format(nestedFmt.formattedText).didChange, false, "Nested list formatting is idempotent")
+
+        let indentedCodeDoc = """
+        正文段落测试Maki123
+
+            let name = "中文Swift"
+            * not_a_list
+            |not|a|table|
+
+        \tlet tabCode = "中文Tab123"
+        """
+        let indentedFmt = MarkdownFormatter.format(indentedCodeDoc)
+        expect(indentedFmt.formattedText.contains("正文段落测试 Maki123"), "Prose outside indented code still gets CJK spacing")
+        expect(indentedFmt.formattedText.contains("    let name = \"中文Swift\""), "4-space indented code block preserved verbatim")
+        expect(indentedFmt.formattedText.contains("    * not_a_list"), "4-space indented code block not rewritten as list")
+        expect(indentedFmt.formattedText.contains("\tlet tabCode = \"中文Tab123\""), "Tab-indented code block preserved verbatim")
+        expectEqual(MarkdownFormatter.format(indentedFmt.formattedText).didChange, false, "Indented code formatting is idempotent")
+
         // 7. MarkdownLinter: structural errors, style warnings, local links, diagrams & auto-fix
         let buggyMarkdown = """
         # 主标题
@@ -315,6 +353,22 @@ enum MakiDuoTestRunner {
         let envResult = await CustomCommandEngine.runShellCommand(command: envCmd, context: sortCtx)
         expect(envResult.succeeded, "Shell env command succeeds")
         expectEqual(envResult.stdout, "api-spec.md:3", "Shell receives MAKI_FILE_NAME and MAKI_LINE")
+
+        // Bounded timeout draining even when shell ignores SIGTERM and keeps a sleeping child attached to stdout
+        let stubbornCmd = CustomCommand(
+            name: "StubbornTimeout",
+            kind: .shellCommand,
+            shellScript: "trap '' TERM; echo partial; sleep 10 & wait",
+            shellInputMode: .none,
+            shellOutputMode: .showOutput,
+            timeoutSeconds: 0.3
+        )
+        let timeoutStart = Date()
+        let timeoutResult = await CustomCommandEngine.runShellCommand(command: stubbornCmd, context: sortCtx)
+        let elapsed = Date().timeIntervalSince(timeoutStart)
+        expect(timeoutResult.timedOut, "Stubborn shell command reports timedOut")
+        expect(!timeoutResult.succeeded, "Timed out command is not succeeded")
+        expect(elapsed < 3.0, "Timed out shell returns promptly without blocking on pipe EOF (elapsed \(elapsed)s)")
 
         // Repository persistence round-trip
         let repoFile = tempRoot.appendingPathComponent("commands.json")

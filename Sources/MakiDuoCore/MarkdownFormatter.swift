@@ -79,7 +79,7 @@ public struct MarkdownFormatResult: Equatable, Sendable {
 public enum MarkdownFormatter {
     private static let hrRegex = try! NSRegularExpression(pattern: #"^\s{0,3}(?:-\s*-\s*-[- ]*|\*\s*\*\s*\*[* ]*|_\s*_\s*_[_ ]*)\s*$"#)
     private static let tableSeparatorRegex = try! NSRegularExpression(pattern: #"^\s*\|?(?:\s*:?-{1,}:?\s*\|)+\s*:?-{1,}:?\s*\|?\s*$|^\s*\|(?:\s*:?-{1,}:?\s*\|)+\s*$"#)
-    private static let atxHeadingRegex = try! NSRegularExpression(pattern: #"^(\s{0,3})(#{1,6})([ \t]*)(.*)$"#)
+    private static let atxHeadingRegex = try! NSRegularExpression(pattern: #"^([ \t]*)(#{1,6})([ \t]*)(.*)$"#)
     private static let unorderedListRegex = try! NSRegularExpression(pattern: #"^(\s*)([-*+])([ \t]+)(.*)$"#)
     private static let taskCheckboxRegex = try! NSRegularExpression(pattern: #"^\[([ xX])\]([ \t]+)(.*)$"#)
     private static let orderedListRegex = try! NSRegularExpression(pattern: #"^(\s*)(\d+)\.([ \t]+)(.*)$"#)
@@ -142,6 +142,9 @@ public enum MarkdownFormatter {
         var fenceChar: Character = "`"
         var fenceLen = 0
         var inMathBlock = false
+        var inIndentedCodeBlock = false
+        var prevLineWasBlankOrStart = true
+        var activeListContentIndent: Int? = nil
 
         // Track ordered list counters keyed by indentation width
         var orderedCounters: [Int: Int] = [:]
@@ -152,11 +155,16 @@ public enum MarkdownFormatter {
 
         while idx < lines.count {
             let rawLine = lines[idx]
+            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+            let leadCols = leadingColumnWidth(of: rawLine)
 
             // Handle fenced code blocks verbatim
-            if !inMathBlock, let (ch, count, info) = parseFenceLine(rawLine) {
+            if !inMathBlock && !inIndentedCodeBlock, let (ch, count, info) = parseFenceLine(rawLine) {
                 if !inCodeFence {
                     resetOrderedCounters()
+                    if leadCols < (activeListContentIndent ?? 1) {
+                        activeListContentIndent = nil
+                    }
                     if options.normalizeBlankLines,
                        let last = output.last,
                        !last.trimmingCharacters(in: .whitespaces).isEmpty,
@@ -167,14 +175,15 @@ public enum MarkdownFormatter {
                     inCodeFence = true
                     fenceChar = ch
                     fenceLen = count
-                    let cleaned = options.trimTrailingWhitespace ? trimTrailing(rawLine) : rawLine
+                    let cleaned = options.trimTrailingWhitespace ? trimTrailing(rawLine, preserveHardBreak: false) : rawLine
                     if cleaned != rawLine { whitespaceFixes += 1 }
                     output.append(cleaned)
+                    prevLineWasBlankOrStart = false
                     idx += 1
                     continue
                 } else if ch == fenceChar && count >= fenceLen && info.isEmpty {
                     inCodeFence = false
-                    let cleaned = options.trimTrailingWhitespace ? trimTrailing(rawLine) : rawLine
+                    let cleaned = options.trimTrailingWhitespace ? trimTrailing(rawLine, preserveHardBreak: false) : rawLine
                     if cleaned != rawLine { whitespaceFixes += 1 }
                     output.append(cleaned)
                     if options.normalizeBlankLines,
@@ -182,6 +191,9 @@ public enum MarkdownFormatter {
                        !lines[idx + 1].trimmingCharacters(in: .whitespaces).isEmpty {
                         output.append("")
                         whitespaceFixes += 1
+                        prevLineWasBlankOrStart = true
+                    } else {
+                        prevLineWasBlankOrStart = false
                     }
                     idx += 1
                     continue
@@ -195,9 +207,11 @@ public enum MarkdownFormatter {
             }
 
             // Handle display math blocks ($$ ... $$) verbatim
-            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
-            if trimmed == "$$" {
+            if !inIndentedCodeBlock && trimmed == "$$" {
                 resetOrderedCounters()
+                if leadCols < (activeListContentIndent ?? 1) {
+                    activeListContentIndent = nil
+                }
                 if !inMathBlock {
                     if options.normalizeBlankLines,
                        let last = output.last,
@@ -207,6 +221,7 @@ public enum MarkdownFormatter {
                     }
                     inMathBlock = true
                     output.append("$$")
+                    prevLineWasBlankOrStart = false
                 } else {
                     inMathBlock = false
                     output.append("$$")
@@ -215,6 +230,9 @@ public enum MarkdownFormatter {
                        !lines[idx + 1].trimmingCharacters(in: .whitespaces).isEmpty {
                         output.append("")
                         whitespaceFixes += 1
+                        prevLineWasBlankOrStart = true
+                    } else {
+                        prevLineWasBlankOrStart = false
                     }
                 }
                 idx += 1
@@ -227,12 +245,51 @@ public enum MarkdownFormatter {
                 continue
             }
 
-            // Handle GFM tables as a cohesive block
+            // Handle CommonMark indented code blocks (4+ spaces or tab outside active list continuation)
+            let codeIndentThreshold = (activeListContentIndent ?? 0) + 4
+            if inIndentedCodeBlock {
+                if trimmed.isEmpty {
+                    // Stay in indented code block if a following non-blank line continues at code indent
+                    var lookahead = idx + 1
+                    while lookahead < lines.count && lines[lookahead].trimmingCharacters(in: .whitespaces).isEmpty {
+                        lookahead += 1
+                    }
+                    if lookahead < lines.count && leadingColumnWidth(of: lines[lookahead]) >= codeIndentThreshold {
+                        output.append(rawLine)
+                        prevLineWasBlankOrStart = true
+                        idx += 1
+                        continue
+                    } else {
+                        inIndentedCodeBlock = false
+                    }
+                } else if leadCols >= codeIndentThreshold {
+                    output.append(rawLine)
+                    prevLineWasBlankOrStart = false
+                    idx += 1
+                    continue
+                } else {
+                    inIndentedCodeBlock = false
+                }
+            } else if !trimmed.isEmpty && prevLineWasBlankOrStart && leadCols >= codeIndentThreshold {
+                inIndentedCodeBlock = true
+                resetOrderedCounters()
+                output.append(rawLine)
+                prevLineWasBlankOrStart = false
+                idx += 1
+                continue
+            }
+
+            // Handle GFM tables as a cohesive block (preserving any enclosing list indentation)
             if options.alignTables,
                idx + 1 < lines.count,
                isPotentialTableHeader(rawLine),
                isTableSeparatorLine(lines[idx + 1]) {
                 resetOrderedCounters()
+                let tableIndent = leadingWhitespacePrefix(of: rawLine)
+                let isNestedTable = !tableIndent.isEmpty
+                if !isNestedTable {
+                    activeListContentIndent = nil
+                }
                 var tableEnd = idx + 2
                 while tableEnd < lines.count {
                     let candidate = lines[tableEnd]
@@ -244,13 +301,18 @@ public enum MarkdownFormatter {
                 }
 
                 let tableSlice = Array(lines[idx..<tableEnd])
-                let (formattedTable, tableChanged, cellCjkFixes) = formatTable(tableSlice, spaceCJK: options.spaceCJKAndLatin)
+                let (formattedTable, tableChanged, cellCjkFixes) = formatTable(
+                    tableSlice,
+                    spaceCJK: options.spaceCJKAndLatin,
+                    indent: tableIndent
+                )
                 if tableChanged {
                     tablesCount += 1
                 }
                 cjkFixes += cellCjkFixes
 
                 if options.normalizeBlankLines,
+                   !isNestedTable,
                    let last = output.last,
                    !last.trimmingCharacters(in: .whitespaces).isEmpty {
                     output.append("")
@@ -258,10 +320,14 @@ public enum MarkdownFormatter {
                 }
                 output.append(contentsOf: formattedTable)
                 if options.normalizeBlankLines,
+                   !isNestedTable,
                    tableEnd < lines.count,
                    !lines[tableEnd].trimmingCharacters(in: .whitespaces).isEmpty {
                     output.append("")
                     whitespaceFixes += 1
+                    prevLineWasBlankOrStart = true
+                } else {
+                    prevLineWasBlankOrStart = false
                 }
 
                 idx = tableEnd
@@ -273,6 +339,7 @@ public enum MarkdownFormatter {
                 if options.trimTrailingWhitespace && !rawLine.isEmpty {
                     whitespaceFixes += 1
                 }
+                prevLineWasBlankOrStart = true
                 if options.normalizeBlankLines {
                     if output.isEmpty && !isSelectionFragment {
                         whitespaceFixes += 1
@@ -290,9 +357,23 @@ public enum MarkdownFormatter {
                 continue
             }
 
+            // Determine whether this line can carry a semantic Markdown hard break (trailing 2 spaces)
+            let nextLineContinuesParagraph: Bool = {
+                guard idx + 1 < lines.count else { return false }
+                let nextTrim = lines[idx + 1].trimmingCharacters(in: .whitespaces)
+                guard !nextTrim.isEmpty else { return false }
+                if parseFenceLine(lines[idx + 1]) != nil || nextTrim == "$$" { return false }
+                return true
+            }()
+
+            let nsRaw = rawLine as NSString
+            let isHeadingCandidate = atxHeadingRegex.firstMatch(in: rawLine, range: NSRange(location: 0, length: nsRaw.length)) != nil
+            let isHRCandidate = hrRegex.firstMatch(in: rawLine, range: NSRange(location: 0, length: nsRaw.length)) != nil
+
             var line = rawLine
             if options.trimTrailingWhitespace {
-                let t = trimTrailing(line)
+                let preserveBreak = nextLineContinuesParagraph && !isHeadingCandidate && !isHRCandidate
+                let t = trimTrailing(line, preserveHardBreak: preserveBreak)
                 if t != line {
                     whitespaceFixes += 1
                     line = t
@@ -303,46 +384,66 @@ public enum MarkdownFormatter {
             let nsLine = line as NSString
             if hrRegex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) != nil {
                 resetOrderedCounters()
+                if leadCols < (activeListContentIndent ?? 1) {
+                    activeListContentIndent = nil
+                }
                 output.append(line)
+                prevLineWasBlankOrStart = false
                 idx += 1
                 continue
             }
 
-            // ATX Headings
+            // ATX Headings (preserving enclosing list indentation when nested)
             if options.normalizeHeadings,
                let m = atxHeadingRegex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) {
-                let hashes = nsLine.substring(with: m.range(at: 2))
-                var content = nsLine.substring(with: m.range(at: 4))
-                let hadValidContent = !content.trimmingCharacters(in: .whitespaces).isEmpty && !content.hasPrefix("#")
-                if hadValidContent {
-                    resetOrderedCounters()
-                    // Strip trailing closing hashes like `Title ##`
-                    content = content.replacingOccurrences(of: #"[ \t]+#+[ \t]*$"#, with: "", options: .regularExpression)
-                    content = content.trimmingCharacters(in: .whitespaces)
-                    if options.spaceCJKAndLatin {
-                        let (spaced, fixes) = applyCJKSpacing(to: content)
-                        content = spaced
-                        cjkFixes += fixes
+                let leadingIndent = nsLine.substring(with: m.range(at: 1))
+                let headingIndentCols = leadingColumnWidth(of: leadingIndent)
+                let isValidTopLevelHeading = headingIndentCols <= 3
+                let isValidNestedHeading = activeListContentIndent.map { headingIndentCols >= $0 && headingIndentCols < $0 + 4 } ?? false
+                if isValidTopLevelHeading || isValidNestedHeading {
+                    let hashes = nsLine.substring(with: m.range(at: 2))
+                    var content = nsLine.substring(with: m.range(at: 4))
+                    let hadValidContent = !content.trimmingCharacters(in: .whitespaces).isEmpty && !content.hasPrefix("#")
+                    if hadValidContent {
+                        resetOrderedCounters()
+                        let isNestedInList = activeListContentIndent != nil && headingIndentCols >= (activeListContentIndent ?? Int.max)
+                        if !isNestedInList {
+                            activeListContentIndent = nil
+                        }
+                        // Strip trailing closing hashes like `Title ##`
+                        content = content.replacingOccurrences(of: #"[ \t]+#+[ \t]*$"#, with: "", options: .regularExpression)
+                        content = content.trimmingCharacters(in: .whitespaces)
+                        if options.spaceCJKAndLatin {
+                            let (spaced, fixes) = applyCJKSpacing(to: content)
+                            content = spaced
+                            cjkFixes += fixes
+                        }
+                        let preservedIndent = isNestedInList ? leadingIndent : ""
+                        let rebuilt = "\(preservedIndent)\(hashes) \(content)"
+                        if rebuilt != line {
+                            headingsCount += 1
+                        }
+                        if options.normalizeBlankLines,
+                           !isNestedInList,
+                           let last = output.last,
+                           !last.trimmingCharacters(in: .whitespaces).isEmpty {
+                            output.append("")
+                            whitespaceFixes += 1
+                        }
+                        output.append(rebuilt)
+                        if options.normalizeBlankLines,
+                           !isNestedInList,
+                           idx + 1 < lines.count,
+                           !lines[idx + 1].trimmingCharacters(in: .whitespaces).isEmpty {
+                            output.append("")
+                            whitespaceFixes += 1
+                            prevLineWasBlankOrStart = true
+                        } else {
+                            prevLineWasBlankOrStart = false
+                        }
+                        idx += 1
+                        continue
                     }
-                    let rebuilt = "\(hashes) \(content)"
-                    if rebuilt != line {
-                        headingsCount += 1
-                    }
-                    if options.normalizeBlankLines,
-                       let last = output.last,
-                       !last.trimmingCharacters(in: .whitespaces).isEmpty {
-                        output.append("")
-                        whitespaceFixes += 1
-                    }
-                    output.append(rebuilt)
-                    if options.normalizeBlankLines,
-                       idx + 1 < lines.count,
-                       !lines[idx + 1].trimmingCharacters(in: .whitespaces).isEmpty {
-                        output.append("")
-                        whitespaceFixes += 1
-                    }
-                    idx += 1
-                    continue
                 }
             }
 
@@ -352,6 +453,10 @@ public enum MarkdownFormatter {
                 let indent = nsLine.substring(with: m.range(at: 1))
                 var body = nsLine.substring(with: m.range(at: 4))
                 let bullet = options.unorderedListMarker.rawValue
+                let hasTrailingHardBreak = body.hasSuffix("  ") && nextLineContinuesParagraph
+                if hasTrailingHardBreak {
+                    body = String(body.dropLast(2))
+                }
 
                 let nsBody = body as NSString
                 if let tm = taskCheckboxRegex.firstMatch(in: body, range: NSRange(location: 0, length: nsBody.length)) {
@@ -363,7 +468,7 @@ public enum MarkdownFormatter {
                         taskContent = spaced
                         cjkFixes += fixes
                     }
-                    let rebuilt = "\(indent)\(bullet) [\(checkNorm)] \(taskContent)"
+                    let rebuilt = "\(indent)\(bullet) [\(checkNorm)] \(taskContent)\(hasTrailingHardBreak ? "  " : "")"
                     if rebuilt != line { listsCount += 1 }
                     output.append(rebuilt)
                 } else {
@@ -372,13 +477,15 @@ public enum MarkdownFormatter {
                         body = spaced
                         cjkFixes += fixes
                     }
-                    let rebuilt = "\(indent)\(bullet) \(body)"
+                    let rebuilt = "\(indent)\(bullet) \(body)\(hasTrailingHardBreak ? "  " : "")"
                     if rebuilt != line { listsCount += 1 }
                     output.append(rebuilt)
                 }
-                // Clear ordered list counters at same or deeper indent
-                let indentWidth = indent.count
+                // Update list container indent & clear ordered list counters at same or deeper indent
+                let indentWidth = leadingColumnWidth(of: indent)
+                activeListContentIndent = indentWidth + 2
                 orderedCounters = orderedCounters.filter { $0.key < indentWidth }
+                prevLineWasBlankOrStart = false
                 idx += 1
                 continue
             }
@@ -388,7 +495,11 @@ public enum MarkdownFormatter {
                 let indent = nsLine.substring(with: m.range(at: 1))
                 let origNum = nsLine.substring(with: m.range(at: 2))
                 var body = nsLine.substring(with: m.range(at: 4))
-                let indentWidth = indent.count
+                let hasTrailingHardBreak = body.hasSuffix("  ") && nextLineContinuesParagraph
+                if hasTrailingHardBreak {
+                    body = String(body.dropLast(2))
+                }
+                let indentWidth = leadingColumnWidth(of: indent)
 
                 // Reset counters for deeper nested lists
                 orderedCounters = orderedCounters.filter { $0.key <= indentWidth }
@@ -407,15 +518,22 @@ public enum MarkdownFormatter {
                     cjkFixes += fixes
                 }
 
-                let rebuilt = "\(indent)\(numString). \(body)"
+                let rebuilt = "\(indent)\(numString). \(body)\(hasTrailingHardBreak ? "  " : "")"
                 if rebuilt != line { listsCount += 1 }
+                activeListContentIndent = indentWidth + numString.count + 2
                 output.append(rebuilt)
+                prevLineWasBlankOrStart = false
                 idx += 1
                 continue
             }
 
             // Regular line / blockquote
-            if !line.hasPrefix("  ") && !line.hasPrefix("\t") {
+            if let listIndent = activeListContentIndent {
+                if leadCols < listIndent {
+                    activeListContentIndent = nil
+                    resetOrderedCounters()
+                }
+            } else if !line.hasPrefix("  ") && !line.hasPrefix("\t") {
                 resetOrderedCounters()
             }
 
@@ -434,6 +552,7 @@ public enum MarkdownFormatter {
             }
 
             output.append(line)
+            prevLineWasBlankOrStart = false
             idx += 1
         }
 
@@ -470,17 +589,49 @@ public enum MarkdownFormatter {
 
     // MARK: - Helpers
 
-    private static func trimTrailing(_ s: String) -> String {
+    private static func trimTrailing(_ s: String, preserveHardBreak: Bool = false) -> String {
         var end = s.endIndex
+        var trailingSpaces = 0
+        var hasTab = false
         while end > s.startIndex {
             let prev = s.index(before: end)
-            if s[prev] == " " || s[prev] == "\t" {
+            if s[prev] == " " {
+                trailingSpaces += 1
+                end = prev
+            } else if s[prev] == "\t" {
+                hasTab = true
                 end = prev
             } else {
                 break
             }
         }
-        return String(s[..<end])
+        let base = String(s[..<end])
+        if preserveHardBreak && !base.isEmpty && !hasTab && trailingSpaces >= 2 {
+            return base + "  "
+        }
+        return base
+    }
+
+    private static func leadingColumnWidth(of line: String) -> Int {
+        var cols = 0
+        for ch in line {
+            if ch == " " {
+                cols += 1
+            } else if ch == "\t" {
+                cols += 4 - (cols % 4)
+            } else {
+                break
+            }
+        }
+        return cols
+    }
+
+    private static func leadingWhitespacePrefix(of line: String) -> String {
+        var end = line.startIndex
+        while end < line.endIndex && (line[end] == " " || line[end] == "\t") {
+            end = line.index(after: end)
+        }
+        return String(line[..<end])
     }
 
     private static func normalizeBlockquoteLine(_ line: String) -> String? {
@@ -590,7 +741,7 @@ public enum MarkdownFormatter {
         }
     }
 
-    private static func formatTable(_ rows: [String], spaceCJK: Bool) -> ([String], Bool, Int) {
+    private static func formatTable(_ rows: [String], spaceCJK: Bool, indent: String = "") -> ([String], Bool, Int) {
         guard rows.count >= 2 else { return (rows, false, 0) }
         var totalCJKFixes = 0
         var parsedRows: [[String]] = []
@@ -650,7 +801,7 @@ public enum MarkdownFormatter {
                         return String(repeating: "-", count: max(3, w))
                     }
                 }
-                formatted.append("| " + sepCells.joined(separator: " | ") + " |")
+                formatted.append(indent + "| " + sepCells.joined(separator: " | ") + " |")
             } else {
                 let rowCells = (0..<colCount).map { col -> String in
                     let text = col < cells.count ? cells[col] : ""
@@ -667,7 +818,7 @@ public enum MarkdownFormatter {
                         return text + String(repeating: " ", count: pad)
                     }
                 }
-                formatted.append("| " + rowCells.joined(separator: " | ") + " |")
+                formatted.append(indent + "| " + rowCells.joined(separator: " | ") + " |")
             }
         }
 
