@@ -1,59 +1,164 @@
-# Maki Duo（手卷双生）
+<p align="center">
+  <img src="assets/logos/app-icon-1024.png" width="128" alt="Maki Duo 图标">
+</p>
 
-专为**程序设计（架构方案、接口时序、模块拓扑、技术评审）**打造的原生 macOS 双屏 Markdown 编辑器。基于 **SwiftUI + AppKit (`NSTextView`) + 离线 WebKit (`WKWebView`)** 构建，严格遵循 Apple《Designing for macOS》Human Interface Guidelines。
+<h1 align="center">Maki Duo（手卷双生）</h1>
+
+<p align="center">
+  <b>为程序设计而生的原生 macOS 双屏 Markdown 编辑器</b><br>
+  架构方案 · 接口时序 · 模块拓扑 · 技术评审 —— 写完就能直接发出去
+</p>
+
+<p align="center">
+  <a href="https://github.com/gexiaowei/maki-duo/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/gexiaowei/maki-duo?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&color=0a84ff"></a>
+  <img alt="平台" src="https://img.shields.io/badge/macOS-14%2B-lightgrey">
+  <img alt="架构" src="https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-universal-lightgrey">
+  <a href="LICENSE"><img alt="许可证" src="https://img.shields.io/badge/license-MIT-green"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/gexiaowei/maki-duo/releases/latest"><b>⬇️ 下载最新版</b></a> ·
+  <a href="https://gexiaowei.github.io/maki-duo/">官网</a> ·
+  <a href="README.en.md">English</a>
+</p>
+
+<p align="center">
+  <img src="docs/images/hero-split.png" alt="Maki Duo 双栏对照：左侧源码实时染色，右侧离线渲染" width="900">
+</p>
+
+---
+
+## 为什么是 Maki Duo
+
+写技术方案时，你既要**写文字**，又要**画图**，还要把成品**发给同事评审**。通用 Markdown 编辑器要么图表依赖联网渲染，要么导出的长图被分页截断。Maki Duo 把这条链路做成一个轻量的原生应用：
+
+- **完全离线**：Mermaid、Graphviz、Nomnoml、Markmap、KaTeX 全部内置，断网也能画、能导出。
+- **原生体验**：SwiftUI + AppKit，启动快、占用低，遵循 macOS 设计规范。
+- **不要求打开文件夹**：双击一个 `.md` 就能写，图片和相对链接自动串联。
+- **评审友好**：一键导出长图、PDF 和单文件 HTML，直接贴进飞书、钉钉、企业微信。
+
+## 下载与安装
+
+1. 打开 [Releases](https://github.com/gexiaowei/maki-duo/releases/latest)，下载 `Maki-Duo-*-universal.dmg`。
+2. 双击打开，把 **Maki Duo** 拖进「应用程序」。
+3. 启动即可使用。正式版已通过 Apple 公证，不会弹出「无法验证开发者」的提示。
+
+> **系统要求**：macOS 14 Sonoma 及以上，同时支持 Apple Silicon 与 Intel。
+
+想校验下载文件？Releases 里附带 `SHA256SUMS.txt`：
+
+```bash
+shasum -a 256 -c SHA256SUMS.txt
+```
 
 ## 核心特性
 
-1. **全场景双屏与三态视图**
-   - `⌘1` **仅编辑器**：居中沉浸版心，支持 **打字机居中滚动 (`⌃⌘T`)** 与 **段落专注模式 (`⌃⌘D`)**；
-   - `⌘2` **双栏对照**：左侧原生 `NSTextView` 实时语法层级染色，右侧离线渲染，基于源码行号映射精准同步滚动；
-   - `⌘3` **仅预览**：沉浸阅读与评审，支持直接点击 `- [ ]` 任务复选框自动回写源码；
-   - `⇧⌘P` **独立副屏辅助窗口（Auxiliary Window）**：一键弹出独立原生预览窗口，外接显示器时自动投放到副屏，关闭副屏自动归位主窗口。
+### 🪟 双屏与三态视图
 
-2. **全离线高对比度架构图表栈（专为程序设计定制）**
-   - **离线内置四引擎**：`Mermaid`（纵向业务流程图 `TD`、API 时序图、ER 图、状态机，强制 WCAG 高对比度深浅色适配与 `<br/>` 多行排版）+ `Graphviz DOT`（离线 WASM 微服务依赖 DAG 自动布局）+ `Nomnoml`（快速 UML 类图）+ `Markmap`（方案拆解脑图），以及离线 `KaTeX` 数学公式与 `highlight.js`（支持 `diff` 增删行着色与 ```` ```proto:api/order.proto ```` 文件路径徽标）。
-   - **防炸屏语法容错**：敲代码未闭合括号时**自动保留上一帧有效图表**并显示底部单行琥珀色提示条，页面零跳动。
-   - **大图无级缩放与高清复制**：双击任意架构图（或点击右上角 `⛶ 全屏缩放`）进入点阵画布无级缩放/拖拽平移检视器；支持一键复制 **`2x Retina PNG`** 直接粘贴至飞书、钉钉、Keynote。
-   - **PlantUML 隐私安全锁**：默认仅调用本机 `plantuml` CLI 离线生成，也可在 `⌘,` 设置中切换企业内网 Server。
+| 快捷键 | 视图 | 说明 |
+| :--- | :--- | :--- |
+| `⌘1` | 仅编辑器 | 居中沉浸版心，支持打字机滚动和段落专注模式 |
+| `⌘2` | 双栏对照 | 左侧源码实时语法染色，右侧离线渲染，按源码行号精准同步滚动 |
+| `⌘3` | 仅预览 | 沉浸阅读与评审，可直接点击 `- [ ]` 复选框并回写源码 |
+| `⇧⌘P` | 副屏预览 | 独立预览窗口，外接显示器时自动投放到副屏 |
 
-3. **无文件夹树下的轻量本地串联与贴图**
-   - **剪贴板贴图 (`⌘V` / 拖拽图片)**：自动保存至 `./assets/` 或 `./<文件名>.assets/` 并插入相对路径；**新建未保存草稿（Untitled）贴图自动暂存，首次 `⌘S` 保存文档时自动将图片目录一并迁移至目标路径**。
-   - **本地相对链接路由**：预览点击或编辑器 `⌘ + 点击` `./other.md` 在当前窗口切换并压入顶栏 **`◀ / ▶` 历史栈**（若目标 `.md` 尚不存在，支持一键创建并打开）。
+### 📐 全离线图表栈
 
-4. **全离线多格式架构文稿导出 (`⇧⌘E`) 与打印 (`⌘P`)**
-   - **矢量 PDF**：支持 **连续无断页长卷**（超长纵向业务流程图绝不被分页截断，技术评审首选）与 **A4 标准分页** 两种版式；
-   - **单文件离线 HTML**：将已渲染的 SVG 架构图、`KaTeX` 数学字体（Base64 `.woff2`）、代码高亮样式及本地相对路径贴图全部内联至单个 `.html` 文件，发给同事断网双击即看，且自带点击图表放大检视交互；
-   - **2x Retina 高清长图 PNG**：采用 2400pt 分块离屏拼接技术突破 GPU 8192px 纹理上限，一键直出超清长图用于飞书 / 钉钉 / 企业微信群内评审；
-   - 支持一键强制切换 **白底外发文稿** 或 **保持当前深浅色外观**，并可选在文首自动生成目录（TOC）。
+<p align="center">
+  <img src="docs/images/diagrams.png" alt="Mermaid 时序图渲染，支持全屏、PNG、SVG 导出" width="820">
+</p>
 
-## 快速运行与安装
+- **Mermaid**：流程图、时序图、ER 图、状态机、类图、甘特图，深浅色下都保证高对比度。
+- **Graphviz DOT**（WASM）：微服务依赖拓扑等 DAG 自动布局。
+- **Nomnoml**：快速 UML 类图。**Markmap**：方案拆解脑图。
+- **PlantUML**：默认调用本机 `plantuml` CLI 离线生成，也可在设置中切换为企业内网 Server。
+- **KaTeX** 数学公式与 **highlight.js** 代码高亮，支持 `diff` 增删行着色，以及 ` ```proto:api/order.proto ` 这样的文件路径徽标。
+- **防炸屏容错**：语法写到一半时，自动保留上一帧有效图表，只在底部显示一条提示。
+- **大图检视**：双击图表进入无级缩放与平移；每张图都能一键复制 2x PNG，或导出 SVG。
 
-```bash
-# 运行核心层自动化单元测试（25 项断言）
-swift run MakiDuoTestRunner
+### ✍️ 为写作而做的编辑能力
 
-# 一键编译 Release 并打包签名原生 .app
-./scripts/build-app.sh
+<p align="center">
+  <img src="docs/images/details.png" alt="可视化表格编辑、任务清单、告警块与数学公式" width="820">
+</p>
 
-# 直接启动原生应用
-open "dist/Maki Duo.app"
+- **可视化表格编辑**：在预览里直接增删行列、调整对齐，也可以弹窗编辑，改动实时回写源码。
+- **查找与替换**：支持正则、大小写与整词匹配。
+- **命令面板**（`⇧⌘K`）：搜索并执行任何操作，还能自定义命令（插入片段、文本替换、Shell 命令）。
+- **格式化与语法检查**：一键格式化文稿，检查面板列出问题并支持批量修复。
+- **智能粘贴**：把网页或富文本粘贴为干净的 Markdown。
+- **5 级工程告警块**：`NOTE` / `TIP` / `IMPORTANT` / `WARNING` / `CAUTION`。
+- **自定义快捷键**：所有操作都能在设置里重新绑定。
 
-# 可选：安装到 macOS「应用程序」目录
-cp -R "dist/Maki Duo.app" /Applications/
-```
+### 🖼️ 轻量的本地资源管理
 
-## 常用快捷键一览（对齐 Apple macOS HIG）
+- **粘贴或拖入图片**：自动保存到 `./assets/` 或 `./<文件名>.assets/`，并插入相对路径。未保存草稿里的图片会暂存，首次 `⌘S` 时自动迁移。
+- **图床上传**：对接 PicGo / PicList 或自定义上传命令，可一键上传整篇文稿的本地图片，也可把远程图片下载到本地。
+- **相对链接路由**：点击 `./other.md` 在当前窗口跳转，顶栏有 `◀ / ▶` 历史栈；目标文件不存在时可一键创建。
+
+### 📤 离线多格式导出
+
+| 格式 | 特点 |
+| :--- | :--- |
+| **PDF** | 连续无断页长卷（超长流程图绝不截断），或 A4 标准分页 |
+| **单文件 HTML** | SVG 图表、KaTeX 字体、代码样式与本地贴图全部内联，发给同事断网也能看 |
+| **2x 长图 PNG** | 分块离屏拼接，突破 GPU 8192px 纹理上限，适合直接发到群里评审 |
+
+导出时可选白底外发或保持当前深浅色，也可以在文首自动生成目录。
+
+### 🎨 主题
+
+<p align="center">
+  <img src="docs/images/dark.png" alt="Nord 深色主题" width="820">
+</p>
+
+内置 Typora、GitHub、Paper、Nord 四套主题，也支持可视化编辑自定义主题，或直接导入 CSS 主题。
+
+## 常用快捷键
 
 | 快捷键 | 功能 |
 | :--- | :--- |
-| `⌃⌘S` | 显示 / 隐藏全高大纲边栏 |
 | `⌘1` / `⌘2` / `⌘3` | 仅编辑器 / 双栏对照 / 仅预览 |
-| `⌘/` | 在源码态与预览态之间闪电切换 |
-| `⇧⌘P` | 弹出 / 关闭跨显示器独立副屏预览窗口 |
-| `⇧⌘E` | 打开多格式导出面板（PDF 长卷或 A4 / 离线单文件 HTML / 2x 长图 PNG） |
-| `⌘P` | 调用 macOS 原生打印面板 |
-| `⇧⌘I` | 打开程序设计图表与评审块速插面板 |
-| `⌃⌘T` / `⌃⌘D` | 打字机居中滚动 / 段落专注模式 |
-| `⇧⌘W` | 显示 / 隐藏右下角悬浮字数统计胶囊 |
+| `⌘/` | 在源码与预览之间切换 |
+| `⌃⌘S` | 显示或隐藏大纲边栏 |
+| `⇧⌘K` | 命令面板 |
+| `⌘F` / `⌥⌘F` | 查找 / 查找与替换 |
+| `⇧⌘I` | 图表与评审块速插面板 |
+| `⇧⌘E` | 导出（PDF / HTML / PNG） |
+| `⌘P` | 打印 |
+| `⇧⌘P` | 副屏预览窗口 |
+| `⌃⌘T` / `⌃⌘D` | 打字机滚动 / 段落专注 |
+| `⌥⇧F` | 格式化文稿 |
+| `⇧⌘L` | 语法检查面板 |
 | `⌘B` / `⌘I` / `⌘E` / `⌘K` | 粗体 / 斜体 / 行内代码 / 插入链接 |
-| `⌘,` | 打开原生分组卡片设置面板 |
+| `⌘,` | 设置 |
+
+## 从源码构建
+
+需要 macOS 14+ 与 Xcode 15.3+（Swift 5.10）。
+
+```bash
+git clone https://github.com/gexiaowei/maki-duo.git
+cd maki-duo
+
+swift run MakiDuoTestRunner      # 运行核心层单元测试
+./scripts/build-app.sh           # 编译 Release 并打包为 dist/Maki Duo.app
+open "dist/Maki Duo.app"
+```
+
+本地构建使用 ad-hoc 签名，仅供自己使用。对外分发的签名、公证与发布流程见 [docs/RELEASING.md](docs/RELEASING.md)。
+
+## 文档
+
+- [`DESIGN.md`](DESIGN.md)：产品与架构设计
+- [`UI_DESIGN.md`](UI_DESIGN.md)：界面设计规范
+- [`docs/syntax-and-extensions-test.md`](docs/syntax-and-extensions-test.md)：全语法与扩展自测文档，用 Maki Duo 打开即可体验全部能力
+- [`docs/demo/order-service-design.md`](docs/demo/order-service-design.md)：本页截图所用的演示文稿
+
+## 反馈与贡献
+
+遇到问题或有想法，欢迎到 [Issues](https://github.com/gexiaowei/maki-duo/issues) 反馈。提交 PR 前请先运行 `swift run MakiDuoTestRunner`，确认测试通过。
+
+## 许可证
+
+[MIT](LICENSE) © gexiaowei
