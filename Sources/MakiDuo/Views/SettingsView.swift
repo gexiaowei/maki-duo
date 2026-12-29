@@ -1,14 +1,55 @@
+import AppKit
 import MakiDuoCore
+import Observation
 import SwiftUI
+import UniformTypeIdentifiers
+
+struct ThemeEditorPresentation: Identifiable {
+    let id = UUID()
+    let theme: CustomThemeDefinition
+    let isNew: Bool
+}
+
+enum PendingThemeDeletion: Identifiable {
+    case custom(CustomThemeDefinition)
+    case css(CSSThemeFile)
+
+    var id: String {
+        switch self {
+        case .custom(let t): return "custom:\(t.id)"
+        case .css(let f): return f.id
+        }
+    }
+
+    var displayName: String {
+        switch self {
+        case .custom(let t): return t.name
+        case .css(let f): return f.name
+        }
+    }
+}
+
+@Observable
+@MainActor
+final class SettingsLocalState {
+    var editorPresentation: ThemeEditorPresentation?
+    var pendingDeletion: PendingThemeDeletion?
+    var themeStatusError: String?
+}
 
 public struct SettingsView: View {
     @Bindable var settings: AppSettingsStore
+    @StateObject private var localHolder = ObservableHolder { SettingsLocalState() }
+
+    private var local: SettingsLocalState { localHolder.value }
 
     public init(settings: AppSettingsStore) {
         self.settings = settings
     }
 
     public var body: some View {
+        @Bindable var bindableLocal = local
+
         TabView {
             appearanceTab
                 .tabItem {
@@ -45,14 +86,59 @@ public struct SettingsView: View {
                     MakiIconLabel("渲染引擎", icon: .tabEngines, size: 18)
                 }
         }
-        .frame(width: 650, height: 495)
+        .frame(width: 650, height: 540)
+        .sheet(item: $bindableLocal.editorPresentation) { item in
+            CustomThemeEditorSheet(
+                initialTheme: item.theme,
+                isNew: item.isNew,
+                onSave: { updated, applyNow in
+                    do {
+                        try settings.saveCustomTheme(updated, selectAfterSave: applyNow)
+                        local.themeStatusError = nil
+                        local.editorPresentation = nil
+                    } catch {
+                        local.themeStatusError = "保存主题失败：\(error.localizedDescription)"
+                    }
+                },
+                onCancel: {
+                    local.editorPresentation = nil
+                }
+            )
+        }
+        .alert(
+            "删除自定义主题？",
+            isPresented: Binding(
+                get: { local.pendingDeletion != nil },
+                set: { if !$0 { local.pendingDeletion = nil } }
+            ),
+            presenting: local.pendingDeletion
+        ) { target in
+            Button("取消", role: .cancel) {
+                local.pendingDeletion = nil
+            }
+            Button("删除", role: .destructive) {
+                performDelete(target)
+                local.pendingDeletion = nil
+            }
+        } message: { target in
+            switch target {
+            case .custom(let t):
+                Text("将删除自定义主题「\(t.name)」。若当前正在使用该主题，将自动回退到 Typora。")
+            case .css(let f):
+                Text("将从主题目录中删除「\(f.fileURL.lastPathComponent)」。此操作不可撤销。")
+            }
+        }
     }
 
     // MARK: - Tab 1: Appearance
 
     private var appearanceTab: some View {
-        Form {
-            Section("外观") {
+        let allItems = settings.allThemeCatalogItems
+        let builtinItems = allItems.filter { $0.source == .builtin }
+        let userItems = allItems.filter { $0.source != .builtin }
+
+        return Form {
+            Section("外观与内置主题") {
                 Picker("模式", selection: $settings.appearanceMode) {
                     ForEach(AppearanceMode.allCases) { mode in
                         Text(mode.displayName).tag(mode)
@@ -61,22 +147,148 @@ public struct SettingsView: View {
                 .pickerStyle(.segmented)
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("主题")
-                        .font(.system(size: 12.5))
+                    Text("内置主题")
+                        .font(.system(size: 12))
                         .foregroundStyle(.secondary)
 
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
-                        ForEach(PreviewTheme.allCases) { theme in
+                        ForEach(builtinItems) { item in
                             ThemeSwatchCard(
-                                theme: theme,
-                                isSelected: settings.previewTheme == theme
+                                item: item,
+                                isSelected: settings.selectedThemeID == item.id
                             ) {
-                                settings.previewTheme = theme
+                                settings.selectedThemeID = item.id
+                            }
+                            .contextMenu {
+                                Button("复制并自定义…") {
+                                    openNewEditor(basedOn: item.id)
+                                }
                             }
                         }
                     }
                 }
                 .padding(.vertical, 4)
+            }
+
+            Section {
+                VStack(alignment: .leading, spacing: 10) {
+                    // Action bar
+                    HStack(spacing: 6) {
+                        Button {
+                            openNewEditor(basedOn: settings.selectedThemeID)
+                        } label: {
+                            Label("新建主题…", systemImage: "plus")
+                                .font(.system(size: 11.5))
+                        }
+
+                        Button {
+                            promptImportTheme()
+                        } label: {
+                            Label("导入…", systemImage: "square.and.arrow.down")
+                                .font(.system(size: 11.5))
+                        }
+                        .help("导入 .json 或 .css 主题文件")
+
+                        Menu {
+                            Button("新建 CSS 主题模板…") {
+                                do {
+                                    _ = try settings.createStarterCSSTheme(named: "Custom Style", selectAndOpen: true)
+                                    local.themeStatusError = nil
+                                } catch {
+                                    local.themeStatusError = "创建 CSS 模板失败：\(error.localizedDescription)"
+                                }
+                            }
+                            Button(settings.hasBaseUserCSS ? "编辑全局 base.user.css" : "创建全局 base.user.css") {
+                                settings.openBaseUserCSS()
+                            }
+                            Divider()
+                            Button("打开主题目录") {
+                                settings.openThemesFolder()
+                            }
+                            Button("重新扫描主题目录") {
+                                settings.reloadThemesFromDisk(bumpRevision: true, forceBump: true)
+                            }
+                        } label: {
+                            Label("CSS 主题", systemImage: "folder")
+                                .font(.system(size: 11.5))
+                        }
+                        .fixedSize()
+
+                        Spacer()
+
+                        Button {
+                            settings.reloadThemesFromDisk(bumpRevision: true, forceBump: true)
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 11.5))
+                        }
+                        .buttonStyle(.borderless)
+                        .help("刷新磁盘中的自定义主题")
+                    }
+
+                    if userItems.isEmpty {
+                        HStack(spacing: 8) {
+                            Image(systemName: "swatchpalette")
+                                .foregroundStyle(.secondary)
+                                .font(.system(size: 13))
+                            Text("点击「新建主题…」可视化配色，或将 .css 主题放入主题目录自动加载。")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 6)
+                    } else {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+                            ForEach(userItems) { item in
+                                ThemeSwatchCard(
+                                    item: item,
+                                    isSelected: settings.selectedThemeID == item.id
+                                ) {
+                                    settings.selectedThemeID = item.id
+                                }
+                                .contextMenu {
+                                    contextMenuItems(for: item)
+                                }
+                            }
+                        }
+                    }
+
+                    // Active theme management strip
+                    activeThemeActionBar
+
+                    if settings.hasBaseUserCSS {
+                        HStack(spacing: 6) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.green)
+                            Text("已叠加全局样式 base.user.css")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button("编辑") {
+                                settings.openBaseUserCSS()
+                            }
+                            .buttonStyle(.link)
+                            .font(.system(size: 11))
+                        }
+                    }
+
+                    if let themeStatusError = local.themeStatusError {
+                        Text(themeStatusError)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.orange)
+                    }
+                }
+                .padding(.vertical, 3)
+            } header: {
+                HStack {
+                    Text("自定义主题")
+                    Spacer()
+                    if !userItems.isEmpty {
+                        Text("\(userItems.count) 个")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
 
             Section("排版") {
@@ -112,6 +324,177 @@ public struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    @ViewBuilder
+    private var activeThemeActionBar: some View {
+        let selected = settings.selectedThemeID
+        if selected.hasPrefix("custom:"),
+           let customID = Optional(String(selected.dropFirst("custom:".count))),
+           let theme = settings.customThemes.first(where: { $0.id == customID }) {
+            HStack(spacing: 8) {
+                Text("当前：\(theme.name)")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer()
+                Button("编辑…") {
+                    local.editorPresentation = ThemeEditorPresentation(theme: theme, isNew: false)
+                }
+                .controlSize(.small)
+
+                Button("导出…") {
+                    promptExportCustomTheme(theme)
+                }
+                .controlSize(.small)
+
+                Button("删除", role: .destructive) {
+                    local.pendingDeletion = .custom(theme)
+                }
+                .controlSize(.small)
+            }
+            .padding(.top, 2)
+        } else if selected.hasPrefix("css:"),
+                  let slug = Optional(String(selected.dropFirst("css:".count))),
+                  let cssFile = settings.cssThemes.first(where: { $0.slug == slug }) {
+            HStack(spacing: 8) {
+                Text("当前：\(cssFile.fileURL.lastPathComponent)")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer()
+                Button("打开 CSS") {
+                    NSWorkspace.shared.open(cssFile.fileURL)
+                }
+                .controlSize(.small)
+
+                Button("在访达中显示") {
+                    NSWorkspace.shared.activateFileViewerSelecting([cssFile.fileURL])
+                }
+                .controlSize(.small)
+
+                Button("删除", role: .destructive) {
+                    local.pendingDeletion = .css(cssFile)
+                }
+                .controlSize(.small)
+            }
+            .padding(.top, 2)
+        } else {
+            HStack(spacing: 8) {
+                Text("当前：\(settings.resolvedActiveTheme.displayName)（内置）")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("复制并自定义…") {
+                    openNewEditor(basedOn: selected)
+                }
+                .controlSize(.small)
+            }
+            .padding(.top, 2)
+        }
+    }
+
+    @ViewBuilder
+    private func contextMenuItems(for item: ThemeCatalogItem) -> some View {
+        switch item.source {
+        case .builtin:
+            Button("复制并自定义…") {
+                openNewEditor(basedOn: item.id)
+            }
+        case .custom:
+            if let customID = item.id.split(separator: ":", maxSplits: 1).last.map(String.init),
+               let theme = settings.customThemes.first(where: { $0.id == customID }) {
+                Button("编辑…") {
+                    local.editorPresentation = ThemeEditorPresentation(theme: theme, isNew: false)
+                }
+                Button("复制…") {
+                    openNewEditor(basedOn: item.id)
+                }
+                Button("导出为 JSON / CSS…") {
+                    promptExportCustomTheme(theme)
+                }
+                Divider()
+                Button("删除", role: .destructive) {
+                    local.pendingDeletion = .custom(theme)
+                }
+            }
+        case .cssFile:
+            if let slug = item.id.split(separator: ":", maxSplits: 1).last.map(String.init),
+               let cssFile = settings.cssThemes.first(where: { $0.slug == slug }) {
+                Button("用默认编辑器打开 CSS") {
+                    NSWorkspace.shared.open(cssFile.fileURL)
+                }
+                Button("在访达中显示") {
+                    NSWorkspace.shared.activateFileViewerSelecting([cssFile.fileURL])
+                }
+                Button("复制为可视主题…") {
+                    openNewEditor(basedOn: item.id)
+                }
+                Divider()
+                Button("删除 CSS 文件", role: .destructive) {
+                    local.pendingDeletion = .css(cssFile)
+                }
+            }
+        }
+    }
+
+    // MARK: - Theme Actions
+
+    private func openNewEditor(basedOn selectionID: String) {
+        let draft = settings.makeEditableDraft(basedOn: selectionID)
+        local.editorPresentation = ThemeEditorPresentation(theme: draft, isNew: true)
+    }
+
+    private func promptImportTheme() {
+        let panel = NSOpenPanel()
+        panel.title = "导入自定义主题"
+        panel.message = "选择 Maki Duo 主题文件（.json 或 .css）"
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        let cssType = UTType(filenameExtension: "css") ?? .plainText
+        panel.allowedContentTypes = [.json, cssType]
+
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            _ = try settings.importThemeFile(from: url, selectImported: true)
+            local.themeStatusError = nil
+        } catch {
+            local.themeStatusError = error.localizedDescription
+        }
+    }
+
+    private func promptExportCustomTheme(_ theme: CustomThemeDefinition) {
+        let panel = NSSavePanel()
+        panel.title = "导出主题"
+        panel.canCreateDirectories = true
+        let safeSlug = CustomThemeDefinition.sanitizeID(theme.name)
+        panel.nameFieldStringValue = "\(safeSlug).json"
+        let cssType = UTType(filenameExtension: "css") ?? .plainText
+        panel.allowedContentTypes = [.json, cssType]
+        panel.allowsOtherFileTypes = true
+        panel.message = "保存为 .json（可再次编辑）或修改后缀为 .css（独立 CSS 主题）"
+
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try settings.exportCustomTheme(theme, to: url)
+            local.themeStatusError = nil
+        } catch {
+            local.themeStatusError = "导出失败：\(error.localizedDescription)"
+        }
+    }
+
+    private func performDelete(_ target: PendingThemeDeletion) {
+        do {
+            switch target {
+            case .custom(let theme):
+                try settings.deleteCustomTheme(id: theme.id)
+            case .css(let file):
+                try settings.deleteCSSTheme(slug: file.slug)
+            }
+            local.themeStatusError = nil
+        } catch {
+            local.themeStatusError = "删除失败：\(error.localizedDescription)"
+        }
     }
 
     // MARK: - Tab 2: Editor
@@ -280,47 +663,55 @@ public struct SettingsView: View {
 }
 
 private struct ThemeSwatchCard: View {
-    let theme: PreviewTheme
+    @Environment(\.colorScheme) private var colorScheme
+    let item: ThemeCatalogItem
     let isSelected: Bool
     let action: () -> Void
 
-    private var previewColors: (bg: Color, line1: Color, line2: Color, accent: Color) {
-        switch theme {
-        case .typoraClean:
-            return (.white, Color(white: 0.14), Color(white: 0.45), .blue)
-        case .github:
-            return (Color(red: 0.965, green: 0.973, blue: 0.980), Color(white: 0.15), Color(white: 0.45), .green)
-        case .academicPaper:
-            return (Color(red: 0.984, green: 0.973, blue: 0.945), Color(red: 0.24, green: 0.19, blue: 0.14), Color(red: 0.45, green: 0.38, blue: 0.30), .orange)
-        case .nordDark:
-            return (Color(red: 0.180, green: 0.204, blue: 0.251), Color(white: 0.93), Color(white: 0.78), .cyan)
-        }
+    private var activePalette: ThemeColorPalette {
+        if item.forceDark { return item.darkPalette }
+        return colorScheme == .dark ? item.darkPalette : item.lightPalette
     }
 
     var body: some View {
-        let c = previewColors
+        let p = activePalette
+        let bg = Color.fromHex(p.background, fallback: .white)
+        let fg = Color.fromHex(p.text, fallback: .primary)
+        let accent = Color.fromHex(p.accent, fallback: .blue)
+
         Button(action: action) {
             VStack(alignment: .leading, spacing: 6) {
-                VStack(alignment: .leading, spacing: 4) {
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(c.line1)
-                        .frame(width: 44, height: 5)
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(c.line2.opacity(0.6))
-                        .frame(width: 68, height: 3.5)
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(c.accent)
-                        .frame(width: 52, height: 3.5)
-                }
-                .padding(7)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(c.bg, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .stroke(Color.primary.opacity(0.12), lineWidth: 0.8)
-                )
+                ZStack(alignment: .topTrailing) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(fg)
+                            .frame(width: 44, height: 5)
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(fg.opacity(0.45))
+                            .frame(width: 68, height: 3.5)
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(accent)
+                            .frame(width: 52, height: 3.5)
+                    }
+                    .padding(7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(bg, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .stroke(Color.primary.opacity(0.12), lineWidth: 0.8)
+                    )
 
-                Text(theme.displayName)
+                    if item.source == .cssFile {
+                        Text("CSS")
+                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 3))
+                            .padding(3)
+                    }
+                }
+
+                Text(item.name)
                     .font(.system(size: 11.5, weight: isSelected ? .semibold : .regular))
                     .foregroundStyle(isSelected ? Color.accentColor : .primary)
                     .lineLimit(1)

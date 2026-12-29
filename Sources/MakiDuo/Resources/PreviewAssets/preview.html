@@ -527,6 +527,7 @@
     font-size: 12px;
   }
 </style>
+<style id="maki-custom-theme-style"></style>
 </head>
 <body>
   <main id="doc-container"></main>
@@ -1375,10 +1376,15 @@
   window.renderMakiDocument = async function(payload) {
     renderSeq += 1;
     const seq = renderSeq;
-    Object.assign(currentConfig, payload.config || {});
+    Object.assign(currentConfig, {
+      forceDark: false,
+      customCSS: '',
+      diagramAccent: null,
+      diagramCanvas: null
+    }, payload.config || {});
 
     const htmlEl = document.documentElement;
-    const effectiveDark = currentConfig.theme === 'nord' ? true : !!currentConfig.isDark;
+    const effectiveDark = (currentConfig.forceDark || currentConfig.theme === 'nord') ? true : !!currentConfig.isDark;
     currentConfig.isDark = effectiveDark;
 
     htmlEl.setAttribute('data-theme', currentConfig.theme || 'typora');
@@ -1386,6 +1392,22 @@
     htmlEl.style.setProperty('--base-size', (currentConfig.fontSize || 15) + 'px');
     htmlEl.style.setProperty('--line-height', String(currentConfig.lineHeight || 1.68));
     htmlEl.style.setProperty('--max-width', (currentConfig.maxWidth || 780) + 'px');
+
+    const customStyleEl = document.getElementById('maki-custom-theme-style');
+    if (customStyleEl) {
+      customStyleEl.textContent = currentConfig.customCSS || '';
+    }
+
+    if (typeof DiagramTheme !== 'undefined' && DiagramTheme.setOverrides) {
+      if (currentConfig.diagramAccent || currentConfig.diagramCanvas) {
+        DiagramTheme.setOverrides({
+          accent: currentConfig.diagramAccent || null,
+          canvas: currentConfig.diagramCanvas || null
+        });
+      } else {
+        DiagramTheme.setOverrides(null);
+      }
+    }
 
     document.getElementById('hljs-light').disabled = effectiveDark;
     document.getElementById('hljs-dark').disabled = !effectiveDark;

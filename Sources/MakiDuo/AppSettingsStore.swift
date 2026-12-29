@@ -9,6 +9,13 @@ public final class AppSettingsStore {
     public static let shared = AppSettingsStore()
 
     private let defaults = UserDefaults.standard
+    public let themeStore: CustomThemeStore
+
+    private var themesDirMonitor: DispatchSourceFileSystemObject?
+    private var themesDirFD: Int32 = -1
+    private var appActiveObserver: NSObjectProtocol?
+    private var pendingWatcherReloadTask: Task<Void, Never>?
+    private var lastDiskThemeFingerprint: String = ""
 
     public var appearanceMode: AppearanceMode {
         didSet {
@@ -17,8 +24,38 @@ public final class AppSettingsStore {
         }
     }
 
+    /// Unified theme identifier (`typora`/`github`/`paper`/`nord`, `custom:<id>`, or `css:<slug>`)
+    public var selectedThemeID: String {
+        didSet {
+            defaults.set(selectedThemeID, forKey: "maki.previewTheme")
+        }
+    }
+
+    /// Backwards-compatible accessor for built-in themes.
     public var previewTheme: PreviewTheme {
-        didSet { defaults.set(previewTheme.rawValue, forKey: "maki.previewTheme") }
+        get { PreviewTheme(rawValue: selectedThemeID) ?? .typoraClean }
+        set { selectedThemeID = newValue.rawValue }
+    }
+
+    public var customThemes: [CustomThemeDefinition] = []
+    public var cssThemes: [CSSThemeFile] = []
+    public var hasBaseUserCSS: Bool = false
+    public var themeRevision: Int = 0
+
+    public var allThemeCatalogItems: [ThemeCatalogItem] {
+        themeStore.buildCatalog(customThemes: customThemes, cssThemes: cssThemes)
+    }
+
+    public var resolvedActiveTheme: ResolvedThemeStyle {
+        resolveTheme(selectionID: selectedThemeID)
+    }
+
+    public func resolveTheme(selectionID: String) -> ResolvedThemeStyle {
+        themeStore.resolveTheme(
+            selectedID: selectionID,
+            customThemes: customThemes,
+            cssThemes: cssThemes
+        )
     }
 
     public var editorFontSize: Double {
@@ -140,8 +177,9 @@ public final class AppSettingsStore {
         let d = UserDefaults.standard
         let repo = CustomCommandRepository()
         self.customCommandRepository = repo
+        self.themeStore = CustomThemeStore()
         self.appearanceMode = AppearanceMode(rawValue: d.string(forKey: "maki.appearanceMode") ?? "") ?? .system
-        self.previewTheme = PreviewTheme(rawValue: d.string(forKey: "maki.previewTheme") ?? "") ?? .typoraClean
+        self.selectedThemeID = d.string(forKey: "maki.previewTheme") ?? PreviewTheme.typoraClean.rawValue
         self.editorFontSize = d.object(forKey: "maki.editorFontSize") as? Double ?? 15.0
         self.lineHeightMultiple = d.object(forKey: "maki.lineHeightMultiple") as? Double ?? 1.62
         self.maxContentWidth = d.object(forKey: "maki.maxContentWidth") as? Double ?? 780.0
@@ -181,6 +219,209 @@ public final class AppSettingsStore {
             self.shortcutMap = .default
         }
         self.detectedPlantUMLCLIPath = PlantUMLEnvironmentDetector.detectInstalledCLIPath()
+
+        reloadThemesFromDisk(bumpRevision: false)
+        startThemesDirectoryWatcher()
+    }
+
+    // MARK: - Custom Theme Management
+
+    public func reloadThemesFromDisk(bumpRevision: Bool = true, forceBump: Bool = false) {
+        let loadedCustom = themeStore.loadCustomThemes()
+        let loadedCSS = themeStore.loadCSSThemes()
+        let baseCSS = themeStore.loadBaseUserCSS() ?? ""
+        let loadedBaseOverride = !baseCSS.isEmpty
+
+        let resolved = themeStore.resolveTheme(
+            selectedID: selectedThemeID,
+            customThemes: loadedCustom,
+            cssThemes: loadedCSS
+        )
+        let fingerprint = "\(loadedCustom.hashValue)|\(loadedCSS.hashValue)|\(baseCSS.hashValue)|\(resolved.injectedCSS.hashValue)|\(resolved.selectionID)"
+
+        self.customThemes = loadedCustom
+        self.cssThemes = loadedCSS
+        self.hasBaseUserCSS = loadedBaseOverride
+
+        // Fall back safely to Typora if the previously selected custom/CSS theme was removed externally
+        if resolved.selectionID != selectedThemeID {
+            selectedThemeID = resolved.selectionID
+        }
+
+        let didChange = (fingerprint != lastDiskThemeFingerprint)
+        lastDiskThemeFingerprint = fingerprint
+
+        if bumpRevision && (didChange || forceBump) {
+            themeRevision += 1
+        }
+    }
+
+    public func saveCustomTheme(_ theme: CustomThemeDefinition, selectAfterSave: Bool = false) throws {
+        var updated = customThemes
+        if let idx = updated.firstIndex(where: { $0.id == theme.id }) {
+            updated[idx] = theme
+        } else {
+            updated.append(theme)
+        }
+        try themeStore.saveCustomThemes(updated)
+        customThemes = updated
+        if selectAfterSave {
+            selectedThemeID = theme.selectionID
+        }
+        reloadThemesFromDisk(bumpRevision: true, forceBump: true)
+        startThemesDirectoryWatcher()
+    }
+
+    public func deleteCustomTheme(id: String) throws {
+        let targetSelection = "custom:\(id)"
+        let updated = customThemes.filter { $0.id != id }
+        try themeStore.saveCustomThemes(updated)
+        customThemes = updated
+        if selectedThemeID == targetSelection {
+            selectedThemeID = PreviewTheme.typoraClean.rawValue
+        }
+        themeRevision += 1
+    }
+
+    public func deleteCSSTheme(slug: String) throws {
+        let targetSelection = "css:\(slug)"
+        try themeStore.deleteCSSTheme(slug: slug)
+        cssThemes.removeAll { $0.slug == slug }
+        if selectedThemeID == targetSelection {
+            selectedThemeID = PreviewTheme.typoraClean.rawValue
+        }
+        themeRevision += 1
+    }
+
+    public func makeEditableDraft(basedOn selectionID: String) -> CustomThemeDefinition {
+        if selectionID.hasPrefix("custom:") {
+            let targetID = String(selectionID.dropFirst("custom:".count))
+            if let existing = customThemes.first(where: { $0.id == targetID }) {
+                return CustomThemeDefinition(
+                    id: CustomThemeDefinition.makeID(from: existing.name),
+                    name: "\(existing.name) 副本",
+                    font: existing.font,
+                    forceDark: existing.forceDark,
+                    light: existing.light,
+                    dark: existing.dark,
+                    customCSS: existing.customCSS
+                )
+            }
+        }
+        if selectionID.hasPrefix("css:") {
+            let slug = String(selectionID.dropFirst("css:".count))
+            if let cssFile = cssThemes.first(where: { $0.slug == slug }) {
+                return CustomThemeDefinition(
+                    id: CustomThemeDefinition.makeID(from: cssFile.slug),
+                    name: "\(cssFile.name) 自定义",
+                    font: .system,
+                    forceDark: cssFile.forceDark,
+                    light: cssFile.previewPalette,
+                    dark: cssFile.darkPreviewPalette,
+                    customCSS: cssFile.cssContent
+                )
+            }
+        }
+        let builtin = PreviewTheme(rawValue: selectionID) ?? .typoraClean
+        return CustomThemeDefinition.duplicatedFromBuiltin(builtin)
+    }
+
+    public func importThemeFile(from url: URL, selectImported: Bool = true) throws -> CustomThemeImportResult {
+        let result = try themeStore.importThemeFile(from: url, existingCustomThemes: customThemes)
+        reloadThemesFromDisk(bumpRevision: true)
+        if selectImported {
+            switch result {
+            case .customThemes(let list):
+                if let first = list.first {
+                    selectedThemeID = first.selectionID
+                }
+            case .cssTheme(let css):
+                selectedThemeID = css.id
+            }
+        }
+        return result
+    }
+
+    public func exportCustomTheme(_ theme: CustomThemeDefinition, to url: URL) throws {
+        if url.pathExtension.lowercased() == "css" {
+            try theme.exportedStandaloneCSS().write(to: url, atomically: true, encoding: .utf8)
+        } else {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let data = try encoder.encode(theme)
+            try data.write(to: url, options: .atomic)
+        }
+    }
+
+    @discardableResult
+    public func createStarterCSSTheme(named title: String = "My Theme", selectAndOpen: Bool = true) throws -> CSSThemeFile {
+        let created = try themeStore.createStarterCSSFile(named: title)
+        reloadThemesFromDisk(bumpRevision: true)
+        if selectAndOpen {
+            selectedThemeID = created.id
+            NSWorkspace.shared.open(created.fileURL)
+        }
+        return created
+    }
+
+    public func openThemesFolder() {
+        try? themeStore.ensureDirectoryExists()
+        startThemesDirectoryWatcher()
+        NSWorkspace.shared.open(themeStore.themesDirectoryURL)
+    }
+
+    public func openBaseUserCSS() {
+        if let url = try? themeStore.ensureBaseUserCSSExists() {
+            startThemesDirectoryWatcher()
+            NSWorkspace.shared.open(url)
+            reloadThemesFromDisk(bumpRevision: true)
+        }
+    }
+
+    private func startThemesDirectoryWatcher() {
+        if appActiveObserver == nil {
+            appActiveObserver = NotificationCenter.default.addObserver(
+                forName: NSApplication.didBecomeActiveNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.reloadThemesFromDisk(bumpRevision: true)
+                }
+            }
+        }
+
+        guard themesDirMonitor == nil else { return }
+        guard FileManager.default.fileExists(atPath: themeStore.themesDirectoryURL.path) else { return }
+
+        let fd = open(themeStore.themesDirectoryURL.path, O_EVTONLY)
+        guard fd >= 0 else { return }
+        themesDirFD = fd
+
+        let source = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: fd,
+            eventMask: [.write, .rename, .delete, .extend, .attrib],
+            queue: .main
+        )
+        source.setEventHandler { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.pendingWatcherReloadTask?.cancel()
+                self.pendingWatcherReloadTask = Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: 180_000_000)
+                    guard !Task.isCancelled else { return }
+                    self?.reloadThemesFromDisk(bumpRevision: true)
+                }
+            }
+        }
+        source.setCancelHandler { [weak self] in
+            if let fdToClose = self?.themesDirFD, fdToClose >= 0 {
+                close(fdToClose)
+                self?.themesDirFD = -1
+            }
+        }
+        source.resume()
+        themesDirMonitor = source
     }
 
     // MARK: - Keyboard Shortcuts

@@ -445,6 +445,86 @@ enum MakiDuoTestRunner {
         scMap.resetAll()
         expectEqual(scMap.hasAnyCustomization, false, "ResetAll clears all overrides")
 
+        // 11. CustomThemeDefinition & CustomThemeStore (Visual JSON themes + Folder CSS themes + User CSS overrides)
+        expect(ThemeColorPalette.isValidHex("#1A2b3C"), "Valid 6-digit hex")
+        expect(!ThemeColorPalette.isValidHex("#12345"), "Invalid 5-digit hex")
+        expectEqual(ThemeColorPalette.normalizeHex("abc", fallback: "#000000"), "#AABBCC", "3-digit hex expansion")
+        expectEqual(ThemeColorPalette.normalizeHex("invalid", fallback: "#123456"), "#123456", "Invalid hex fallback")
+
+        let themesDir = tempRoot.appendingPathComponent("Themes", isDirectory: true)
+        let themeStore = CustomThemeStore(themesDirectoryURL: themesDir)
+        let customTheme = CustomThemeDefinition(
+            id: "review-blue",
+            name: "评审蓝",
+            font: .serif,
+            forceDark: false,
+            light: ThemeColorPalette(background: "#FFFFFF", text: "#18212F", accent: "#185ABB", codeBackground: "#F0F4FA"),
+            dark: ThemeColorPalette(background: "#161D28", text: "#E9EFF7", accent: "#83BEFF", codeBackground: "#202B3B"),
+            customCSS: "#doc-container h1 { border-bottom-width: 2px; }"
+        )
+        try themeStore.saveCustomThemes([customTheme])
+        let reloadedCustom = themeStore.loadCustomThemes()
+        expectEqual(reloadedCustom.count, 1, "Reloaded custom themes count")
+        expectEqual(reloadedCustom[0], customTheme, "Custom theme JSON round-trip")
+
+        let generatedCSS = customTheme.generatedCSS()
+        expect(generatedCSS.contains("--accent: #185ABB;"), "Generated light accent variable")
+        expect(generatedCSS.contains("--accent: #83BEFF;"), "Generated dark accent variable")
+        expect(generatedCSS.contains("border-bottom-width: 2px;"), "Generated custom CSS preserved")
+
+        // Starter CSS theme & Typora-style user CSS override files
+        let starterCSS = try themeStore.createStarterCSSFile(named: "Ocean Breeze")
+        let baseOverrideURL = try themeStore.ensureBaseUserCSSExists()
+        try "#doc-container p { letter-spacing: 0.01em; }".write(to: baseOverrideURL, atomically: true, encoding: .utf8)
+        let perThemeOverrideURL = themesDir.appendingPathComponent("review-blue.user.css")
+        try "#doc-container h2 { color: var(--accent); }".write(to: perThemeOverrideURL, atomically: true, encoding: .utf8)
+
+        let discoveredCSS = themeStore.loadCSSThemes()
+        expectEqual(discoveredCSS.count, 1, "Only standalone .css themes discovered (ignores *.user.css)")
+        expectEqual(discoveredCSS[0].name, "Ocean Breeze", "CSS theme name parsed from header comment")
+
+        let resolvedCustom = themeStore.resolveTheme(selectedID: customTheme.selectionID, customThemes: reloadedCustom, cssThemes: discoveredCSS)
+        expectEqual(resolvedCustom.displayName, "评审蓝", "Resolved custom theme display name")
+        expectEqual(resolvedCustom.lightAccentHex, "#185ABB", "Resolved custom light accent")
+        expectEqual(resolvedCustom.darkAccentHex, "#83BEFF", "Resolved custom dark accent")
+        expect(resolvedCustom.injectedCSS.contains("base.user.css"), "Global base.user.css injected")
+        expect(resolvedCustom.injectedCSS.contains("review-blue.user.css"), "Per-theme user.css injected")
+
+        let resolvedCSS = themeStore.resolveTheme(selectedID: starterCSS.id, customThemes: reloadedCustom, cssThemes: discoveredCSS)
+        expectEqual(resolvedCSS.displayName, "Ocean Breeze", "Resolved CSS theme name")
+        expectEqual(resolvedCSS.lightBackgroundHex, "#FAF9F5", "CSS light --bg extracted")
+        expectEqual(resolvedCSS.darkBackgroundHex, "#171A1F", "CSS dark --bg extracted")
+
+        // Fallback to Typora when active custom theme no longer exists
+        let missingResolved = themeStore.resolveTheme(selectedID: "custom:deleted-theme", customThemes: reloadedCustom, cssThemes: discoveredCSS)
+        expectEqual(missingResolved.selectionID, PreviewTheme.typoraClean.rawValue, "Missing theme safely falls back to Typora")
+
+        // Import standalone JSON & CSS files
+        let importSourceJSON = tempRoot.appendingPathComponent("imported.json")
+        let jsonToImport = CustomThemeDefinition.duplicatedFromBuiltin(.academicPaper, name: "学术暖纸")
+        let encodedImport = try JSONEncoder().encode(jsonToImport)
+        try encodedImport.write(to: importSourceJSON)
+        let importJSONRes = try themeStore.importThemeFile(from: importSourceJSON, existingCustomThemes: reloadedCustom)
+        if case let .customThemes(importedList) = importJSONRes {
+            expectEqual(importedList.count, 1, "Imported single JSON theme")
+            expectEqual(importedList[0].name, "学术暖纸", "Imported theme name")
+        } else {
+            expect(false, "Expected customThemes import result")
+        }
+
+        let importSourceCSS = tempRoot.appendingPathComponent("nordic-mint.css")
+        try "/* maki-theme-name: Nordic Mint */\n:root { --bg: #F2FAF6; --fg: #122620; --accent: #0F9D58; }".write(to: importSourceCSS, atomically: true, encoding: .utf8)
+        let importCSSRes = try themeStore.importThemeFile(from: importSourceCSS, existingCustomThemes: themeStore.loadCustomThemes())
+        if case let .cssTheme(importedCSS) = importCSSRes {
+            expectEqual(importedCSS.name, "Nordic Mint", "Imported CSS theme name")
+            expectEqual(importedCSS.previewPalette.accent, "#0F9D58", "Imported CSS accent extracted")
+        } else {
+            expect(false, "Expected cssTheme import result")
+        }
+
+        try themeStore.deleteCSSTheme(slug: starterCSS.slug)
+        expectEqual(themeStore.loadCSSThemes().count, 1, "Deleted starter CSS theme leaves imported CSS theme")
+
         if failures > 0 {
             fputs("FAILED: \(failures) assertion(s) failed.\n", stderr)
             Foundation.exit(1)
