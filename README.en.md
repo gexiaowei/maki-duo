@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/gexiaowei/maki-duo/releases/latest"><b>⬇️ Download</b></a> ·
-  <a href="https://gexiaowei.github.io/maki-duo/">Website</a> ·
+  <a href="https://referenceerror.xyz/maki-duo/">Website</a> ·
   <a href="README.md">简体中文</a>
 </p>
 
