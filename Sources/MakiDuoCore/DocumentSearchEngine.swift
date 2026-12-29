@@ -127,8 +127,12 @@ public enum DocumentSearchEngine {
         let resolvedText: String
         if options.useRegex {
             guard let regex = try? makeRegex(query: query, options: options) else { return nil }
-            let matches = regex.matches(in: text, options: [], range: matchRange)
-            guard let exact = matches.first(where: { $0.range == matchRange }) ?? matches.first else {
+            let matches = regex.matches(
+                in: text,
+                options: [.withTransparentBounds, .withoutAnchoringBounds],
+                range: matchRange
+            )
+            guard let exact = matches.first(where: { $0.range == matchRange }) else {
                 return nil
             }
             resolvedText = regex.replacementString(for: exact, in: text, offset: 0, template: replacement)

@@ -768,7 +768,99 @@ enum MakiDuoTestRunner {
         expect(findPaletteEntries.contains(where: { $0.action == .findInDocument }), "Command palette includes Find action")
         expect(findPaletteEntries.contains(where: { $0.action == .findAndReplace }), "Command palette includes Find & Replace action")
 
-        // 17. App Localization: language resolution, resource parity, format specifiers & live switching
+        // 17. Regression: titled image replacement preserves titles, skips code fences & plain links
+        let titledImgMD = """
+        ![封面](assets/photo.png "caption text")
+        [普通链接](assets/photo.png)
+        ```md
+        ![代码块](assets/photo.png "ignored")
+        ```
+        ![单引号](assets/photo.png 'single title')
+        """
+        let titledRep = ImageUploadService.replaceImageDestination(
+            in: titledImgMD,
+            from: "assets/photo.png",
+            to: "https://cdn.example.com/photo.png"
+        )
+        expectEqual(titledRep.replacedCount, 2, "Replaces both titled image references outside code fences")
+        expect(titledRep.updatedMarkdown.contains(#"![封面](https://cdn.example.com/photo.png "caption text")"#), "Preserves double-quoted image title")
+        expect(titledRep.updatedMarkdown.contains("![单引号](https://cdn.example.com/photo.png 'single title')"), "Preserves single-quoted image title")
+        expect(titledRep.updatedMarkdown.contains("[普通链接](assets/photo.png)"), "Leaves non-image Markdown link untouched")
+        expect(titledRep.updatedMarkdown.contains(#"![代码块](assets/photo.png "ignored")"#), "Leaves fenced code block image untouched")
+
+        let missingImgRep = ImageUploadService.replaceImageDestination(
+            in: titledImgMD,
+            from: "assets/nonexistent.png",
+            to: "https://cdn.example.com/x.png"
+        )
+        expectEqual(missingImgRep.replacedCount, 0, "Missing image destination reports 0 replacements")
+
+        let baseDir = tempRoot
+        let photoFileURL = baseDir.appendingPathComponent("assets/photo.png").standardizedFileURL
+        expect(
+            ImageUploadService.hasRemainingLocalReference(
+                in: titledRep.updatedMarkdown,
+                toLocalFileURL: photoFileURL,
+                baseDirectoryURL: baseDir
+            ),
+            "Detects remaining ordinary Markdown link to uploaded local asset before deletion"
+        )
+        let onlyImageDoc = "![封面](./assets/photo.png \"caption\")"
+        let onlyImageRep = ImageUploadService.replaceImageDestination(
+            in: onlyImageDoc,
+            from: "./assets/photo.png",
+            to: "https://cdn.example.com/photo.png"
+        )
+        expect(
+            !ImageUploadService.hasRemainingLocalReference(
+                in: onlyImageRep.updatedMarkdown,
+                toLocalFileURL: photoFileURL,
+                baseDirectoryURL: baseDir
+            ),
+            "Allows deleting local asset when no non-fenced reference remains"
+        )
+
+        // 18. Regression: single regex replacement supports lookbehind & lookahead context
+        let lookDoc = "foobar bazfoo foobarbaz"
+        let lookbehindRes = DocumentSearchEngine.search(
+            query: "(?<=foo)(bar)",
+            in: lookDoc,
+            options: DocumentSearchOptions(useRegex: true)
+        )
+        expectEqual(lookbehindRes.matches.count, 2, "Lookbehind finds both bar after foo")
+        if let firstLB = lookbehindRes.matches.first,
+           let lbRep = DocumentSearchEngine.replaceMatch(
+            in: lookDoc,
+            matchRange: firstLB.range,
+            query: "(?<=foo)(bar)",
+            replacement: "[$1]",
+            options: DocumentSearchOptions(useRegex: true)
+           ) {
+            expectEqual(lbRep.replacementText, "[bar]", "Lookbehind single replacement resolves match and capture group")
+        } else {
+            expect(false, "Expected lookbehind single replacement to succeed")
+        }
+
+        let lookaheadRes = DocumentSearchEngine.search(
+            query: "(foo)(?=bar)",
+            in: lookDoc,
+            options: DocumentSearchOptions(useRegex: true)
+        )
+        expectEqual(lookaheadRes.matches.count, 2, "Lookahead finds both foo before bar")
+        if let firstLA = lookaheadRes.matches.first,
+           let laRep = DocumentSearchEngine.replaceMatch(
+            in: lookDoc,
+            matchRange: firstLA.range,
+            query: "(foo)(?=bar)",
+            replacement: "<$1>",
+            options: DocumentSearchOptions(useRegex: true)
+           ) {
+            expectEqual(laRep.replacementText, "<foo>", "Lookahead single replacement resolves match and capture group")
+        } else {
+            expect(false, "Expected lookahead single replacement to succeed")
+        }
+
+        // 19. App Localization: language resolution, resource parity, format specifiers & live switching
         expectEqual(AppLanguageResolver.resolve(.system, systemPreferredLanguages: ["zh-Hans-CN", "en-US"]), .simplifiedChinese, "Follow System picks zh-Hans for Chinese macOS")
         expectEqual(AppLanguageResolver.resolve(.system, systemPreferredLanguages: ["en-US", "zh-Hans-CN"]), .english, "Follow System picks en for English macOS")
         expectEqual(AppLanguageResolver.resolve(.system, systemPreferredLanguages: ["ja-JP", "de-DE"]), .english, "Follow System falls back to English for unsupported locales")
