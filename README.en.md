@@ -57,7 +57,7 @@ Requires macOS 14+ and Xcode 15.3+ (Swift 5.10).
 ```bash
 git clone https://github.com/gexiaowei/maki-duo.git
 cd maki-duo
-swift run MakiDuoTestRunner   # core unit tests
+swift test                    # core unit tests
 ./scripts/build-app.sh        # builds dist/Maki Duo.app (ad-hoc signed)
 open "dist/Maki Duo.app"
 ```
@@ -66,7 +66,7 @@ For signed and notarized releases, see [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Contributing
 
-Bug reports and ideas are welcome in [Issues](https://github.com/gexiaowei/maki-duo/issues). Please run `swift run MakiDuoTestRunner` before opening a PR.
+Bug reports and ideas are welcome in [Issues](https://github.com/gexiaowei/maki-duo/issues). Please run `swift test` before opening a PR.
 
 ## License
 

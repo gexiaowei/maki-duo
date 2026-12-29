@@ -900,3 +900,42 @@
 "preview.diagram_syntax_prefix" = "语法提示：";
 "preview.plantuml_not_found" = "未检测到本机 plantuml 命令";
 "preview.invalid_regex" = "无效正则表达式";
+
+/* Security: Local File Confirmation */
+"alert.open_local_file.title" = "打开本地文件？";
+"alert.open_local_file.open" = "打开";
+"alert.open_local_file.reveal" = "在访达中显示";
+"alert.open_local_file.message" = "要用系统默认应用打开「%@」吗？\n\n%@";
+"alert.open_local_file.message_exec" = "「%@」是应用程序、脚本或可执行文件，仅在您信任当前文稿来源时才应打开。\n\n%@";
+
+/* External File Conflict & Draft Recovery */
+"toast.reloaded_external_changes" = "✓ 检测到外部修改，已从磁盘重新载入";
+"toast.restored_recovery_draft" = "✓ 已恢复「%@」的未保存草稿";
+"alert.external_conflict.title" = "文件已在外部被修改";
+"alert.external_conflict.message" = "「%@」在磁盘上已被其他程序修改，但当前窗口也有未保存的内容。请选择处理方式：";
+"alert.external_conflict.save_as" = "另存为副本…";
+"alert.external_conflict.overwrite" = "覆盖磁盘文件";
+"alert.external_conflict.reload" = "重新载入磁盘版本";
+"alert.external_conflict.keep_editing" = "继续编辑";
+"alert.recovery.title" = "恢复未保存的草稿？";
+"alert.recovery.message" = "发现「%@」在 %@ 自动保存的恢复草稿，是否立即恢复？";
+"alert.recovery.restore" = "恢复草稿";
+"alert.recovery.discard" = "丢弃草稿";
+
+/* Release Update Checker */
+"common.ok" = "好";
+"menu.app.check_updates" = "检查更新…";
+"settings.updates.section" = "软件更新";
+"settings.updates.auto_check" = "启动时自动检查新版本";
+"settings.updates.current_version" = "当前版本：v%@";
+"settings.updates.checking" = "正在检查…";
+"update.available.title" = "发现新版本 Maki Duo v%@";
+"update.available.subtitle" = "当前版本为 v%@，可直接下载适配您当前芯片架构的 v%@ 安装包：";
+"update.button.download" = "下载更新";
+"update.button.release_page" = "前往 GitHub 查看";
+"update.button.skip_version" = "跳过此版本";
+"update.button.later" = "稍后";
+"update.uptodate.title" = "当前已是最新版本";
+"update.uptodate.message" = "Maki Duo v%@ 已是当前最新发布版本。";
+"update.error.title" = "无法检查更新";
+"update.error.message" = "连接 GitHub Releases 失败：%@";

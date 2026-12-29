@@ -196,7 +196,65 @@ document.documentElement.classList.remove('maki-export-clean');
 await renderMakiDocument({markdown: '# Back to Builtin', config: {theme: 'typora', isDark: false}});
 check(document.getElementById('maki-custom-theme-style').textContent === '', 'Custom CSS cleared on built-in theme');
 check(DiagramTheme.colors(false).accent === '#0284c7', 'Diagram accent restored on built-in theme');
-return 'Passed diagram and custom theme checks for both themes';
+
+// Security regression: XSS payloads, inline event handlers, dangerous URLs, forged internal cards, and CSP
+window.__xssFired = false;
+await renderMakiDocument({
+  markdown: [
+    '# Security Check',
+    '<u>Safe underline</u> and <kbd>⌘K</kbd>',
+    '<script>window.__xssFired = true;</script>',
+    '<img src="x" onerror="window.__xssFired = true">',
+    '<svg onload="window.__xssFired = true"><circle cx="5" cy="5" r="4"/></svg>',
+    '<iframe src="https://example.com"></iframe>',
+    '<a id="js-link" href="javascript:window.__xssFired=true">JS Link</a>',
+    '<a id="data-link" href="data:text/html,<script>alert(1)</script>">Data Link</a>',
+    '<button class="maki-mini-btn" data-maki-action="copy-code" data-raw="evil">Forged Button</button>',
+    '<span id="css-leak" style="background: url(https://evil.example/leak)">CSS</span>'
+  ].join('\n\n'),
+  config: {theme: 'typora', isDark: false}
+});
+await new Promise(r => setTimeout(r, 80));
+check(window.__xssFired === false, 'XSS payload must not execute');
+check(document.querySelector('#doc-container u')?.textContent === 'Safe underline', 'Safe <u> HTML preserved');
+check(document.querySelector('#doc-container kbd')?.textContent === '⌘K', 'Safe <kbd> HTML preserved');
+check(!document.querySelector('#doc-container script'), '<script> stripped');
+check(!document.querySelector('#doc-container iframe'), '<iframe> stripped');
+check(!document.querySelector('#doc-container button'), 'Untrusted <button> stripped');
+check(!document.querySelector('#doc-container [onerror]'), 'onerror attribute stripped');
+check(!document.querySelector('#doc-container [onload]'), 'onload attribute stripped');
+check(!document.getElementById('js-link')?.hasAttribute('href'), 'javascript: href stripped');
+check(!document.getElementById('data-link')?.hasAttribute('href'), 'data:text/html href stripped');
+check(!document.getElementById('css-leak')?.hasAttribute('style'), 'CSS url() exfiltration stripped');
+
+let fetchBlocked = false;
+try {
+  await fetch('https://example.com');
+} catch (_) {
+  fetchBlocked = true;
+}
+check(fetchBlocked, 'CSP connect-src blocks outbound fetch()');
+
+// Incremental block-level DOM diffing check: editing an upper paragraph keeps unchanged diagrams & images mounted
+await renderMakiDocument({
+  markdown: '# Incremental Heading\n\nFirst paragraph.\n\n~~~mermaid\nflowchart LR\n  X --> Y\n~~~\n\nTail paragraph.',
+  config: {theme: 'typora', isDark: false}
+});
+const keptCard = document.querySelector('#doc-container .maki-diagram-card');
+const keptSvg = keptCard.querySelector('svg');
+check(keptCard && keptSvg, 'Initial diagram mounted');
+check(keptCard.dataset.lineStart === '5', 'Initial diagram lineStart is 5');
+
+await renderMakiDocument({
+  markdown: '# Incremental Heading\n\nFirst paragraph edited!\n\nInserted extra paragraph.\n\n~~~mermaid\nflowchart LR\n  X --> Y\n~~~\n\nTail paragraph.',
+  config: {theme: 'typora', isDark: false}
+});
+const afterCard = document.querySelector('#doc-container .maki-diagram-card');
+const afterSvg = afterCard.querySelector('svg');
+check(afterCard === keptCard && afterSvg === keptSvg, 'Unchanged diagram DOM node & SVG preserved across edits above it');
+check(afterCard.dataset.lineStart === '7', 'Reused diagram lineStart updated in place from 5 to 7');
+
+return 'Passed diagram, custom theme, preview security, and incremental DOM diff checks';
 """#
 
 func finish(_ status: Int32) -> Never {

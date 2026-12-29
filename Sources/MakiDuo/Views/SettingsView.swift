@@ -698,6 +698,25 @@ public struct SettingsView: View {
                     .foregroundStyle(settings.plantUMLMode.isPrivacyLocked ? Color.secondary : Color.orange)
                 }
             }
+
+            Section(L10n.tr("settings.updates.section")) {
+                Toggle(L10n.tr("settings.updates.auto_check"), isOn: $settings.autoCheckUpdatesOnLaunch)
+
+                HStack {
+                    Text(L10n.tr("settings.updates.current_version", UpdateCheckController.shared.currentAppVersion))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(
+                        UpdateCheckController.shared.isChecking
+                            ? L10n.tr("settings.updates.checking")
+                            : L10n.tr("menu.app.check_updates")
+                    ) {
+                        UpdateCheckController.shared.checkForUpdates(userInitiated: true, settings: settings)
+                    }
+                    .disabled(UpdateCheckController.shared.isChecking)
+                }
+            }
         }
         .formStyle(.grouped)
     }

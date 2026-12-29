@@ -141,6 +141,70 @@ public struct MainWindowView: View {
         } message: { targetURL in
             Text(L10n.tr("alert.create_md.message", targetURL.lastPathComponent))
         }
+        .alert(
+            L10n.tr("alert.open_local_file.title"),
+            isPresented: Binding(
+                get: { session.pendingLocalFileOpenURL != nil },
+                set: { if !$0 { session.pendingLocalFileOpenURL = nil } }
+            ),
+            presenting: session.pendingLocalFileOpenURL
+        ) { _ in
+            Button(L10n.tr("alert.open_local_file.open")) {
+                session.confirmOpenPendingLocalFile()
+            }
+            Button(L10n.tr("alert.open_local_file.reveal")) {
+                session.revealPendingLocalFileInFinder()
+            }
+            Button(L10n.tr("common.cancel"), role: .cancel) {
+                session.pendingLocalFileOpenURL = nil
+            }
+        } message: { targetURL in
+            if PreviewSecurityPolicy.isHighRiskLocalTarget(targetURL) {
+                Text(L10n.tr("alert.open_local_file.message_exec", targetURL.lastPathComponent, targetURL.path))
+            } else {
+                Text(L10n.tr("alert.open_local_file.message", targetURL.lastPathComponent, targetURL.path))
+            }
+        }
+        .alert(
+            L10n.tr("alert.external_conflict.title"),
+            isPresented: $bindableSession.hasExternalFileConflict
+        ) {
+            Button(L10n.tr("alert.external_conflict.save_as")) {
+                session.saveAsResolvingExternalConflict()
+            }
+            Button(L10n.tr("alert.external_conflict.overwrite"), role: .destructive) {
+                session.overwriteExternalChangesAndSave()
+            }
+            Button(L10n.tr("alert.external_conflict.reload"), role: .destructive) {
+                session.reloadFromDiskDiscardingLocalChanges()
+            }
+            Button(L10n.tr("alert.external_conflict.keep_editing"), role: .cancel) {
+                session.hasExternalFileConflict = false
+            }
+        } message: {
+            Text(L10n.tr("alert.external_conflict.message", session.displayTitle))
+        }
+        .alert(
+            L10n.tr("alert.recovery.title"),
+            isPresented: Binding(
+                get: { session.pendingRecoveryDraft != nil },
+                set: { if !$0 { session.pendingRecoveryDraft = nil } }
+            ),
+            presenting: session.pendingRecoveryDraft
+        ) { _ in
+            Button(L10n.tr("alert.recovery.restore")) {
+                session.restorePendingRecoveryDraft()
+            }
+            Button(L10n.tr("alert.recovery.discard"), role: .destructive) {
+                session.discardPendingRecoveryDraft()
+            }
+        } message: { draft in
+            Text(L10n.tr(
+                "alert.recovery.message",
+                draft.displayTitle,
+                draft.savedAt.formatted(date: .abbreviated, time: .shortened)
+            ))
+        }
         .onOpenURL { incomingURL in
             session.navigateToMarkdownFile(incomingURL, pushBackHistory: session.fileURL != nil)
         }

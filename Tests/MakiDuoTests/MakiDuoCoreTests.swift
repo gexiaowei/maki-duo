@@ -1,33 +1,20 @@
 import Foundation
 import MakiDuoCore
+import Testing
 
-private var failures = 0
-private var passed = 0
-
-func expect(_ condition: @autoclosure () -> Bool, _ message: String, line: Int = #line) {
-    if condition() {
-        passed += 1
-    } else {
-        failures += 1
-        fputs("❌ FAIL (line \(line)): \(message)\n", stderr)
-    }
+private func expect(_ condition: @autoclosure () -> Bool, _ message: String = "", sourceLocation: SourceLocation = #_sourceLocation) {
+    #expect(condition(), Comment(rawValue: message), sourceLocation: sourceLocation)
 }
 
-func expectEqual<T: Equatable>(_ actual: T, _ expected: T, _ label: String = "", line: Int = #line) {
-    if actual == expected {
-        passed += 1
-    } else {
-        failures += 1
-        fputs("❌ FAIL (line \(line)) \(label): expected \(expected), got \(actual)\n", stderr)
-    }
+private func expectEqual<T: Equatable>(_ actual: T, _ expected: T, _ label: String = "", sourceLocation: SourceLocation = #_sourceLocation) {
+    #expect(actual == expected, Comment(rawValue: label), sourceLocation: sourceLocation)
 }
 
-@main
-enum MakiDuoTestRunner {
-    static func main() async throws {
-        print("Running MakiDuoCore test suite...")
+@Suite("MakiDuoCore Suite", .serialized)
+struct MakiDuoCoreTests {
 
-        // 1. Outline ignores `#` inside fenced code blocks & parses `lang:filepath`
+    @Test("Outline extraction ignores fenced code comments and deduplicates slugs")
+    func outlineAndCodeFences() {
         let md = """
         # 1. 系统架构总览
 
@@ -59,8 +46,47 @@ enum MakiDuoTestRunner {
         expectEqual(codeTokens.count, 1, "Code fence count")
         expectEqual(codeTokens[0].0, "python", "Code language")
         expectEqual(codeTokens[0].1, "scripts/deploy.py", "Code filepath header")
+    }
 
-        // 2. Smart list continuation & empty-item exit
+    @Test("LineIndex O(log n) lookups, incremental UTF-16 mutations, and slice analyzer fence invariants")
+    func lineIndexAndIncrementalSliceAnalyzer() {
+        var doc = "# 标题 🚀\n第二行 **加粗**\n\n```swift\nlet a = 1\n```\n尾行"
+        var index = LineIndex(doc)
+        let ns0 = doc as NSString
+
+        for loc in stride(from: 0, through: ns0.length, by: 3) {
+            let fast = index.lineAndColumn(forUTF16Location: loc)
+            let ref = MarkdownAnalyzer.lineAndColumn(in: doc, utf16Location: loc)
+            expectEqual(fast.line, ref.line, "Initial line match at UTF-16 \(loc)")
+            expectEqual(fast.column, ref.column, "Initial column match at UTF-16 \(loc)")
+        }
+
+        // Incremental multi-line edit (insert lines in the middle)
+        let edited1 = doc.replacingOccurrences(of: "第二行 **加粗**", with: "第二行 A\n插入行 B 🧪\n插入行 C")
+        index.update(from: doc, to: edited1)
+        doc = edited1
+        expectEqual(index, LineIndex(doc), "LineIndex incremental insert matches fresh build")
+
+        // Incremental multi-line deletion (collapse multiple lines)
+        let edited2 = doc.replacingOccurrences(of: "插入行 B 🧪\n插入行 C\n\n", with: "")
+        index.update(from: doc, to: edited2)
+        doc = edited2
+        expectEqual(index, LineIndex(doc), "LineIndex incremental delete matches fresh build")
+
+        // Slice tokenization matches full document tokens inside a local block
+        let nsFinal = doc as NSString
+        let fullSlice = MarkdownAnalyzer.analyzeSlice(nsFinal, range: NSRange(location: 0, length: nsFinal.length))
+        expectEqual(fullSlice.exitFenceState, .outside, "Balanced document exits outside fence")
+        expectEqual(fullSlice.codeFenceRanges.count, 1, "Detects single fenced code block")
+
+        let unclosedDoc = "```mermaid\nflowchart TD\nA --> B\n" as NSString
+        let unclosedExit = MarkdownAnalyzer.evaluateFenceExitState(in: unclosedDoc, range: NSRange(location: 0, length: unclosedDoc.length))
+        expectEqual(unclosedExit.inFence, true, "Detects unclosed fence exit state")
+        expectEqual(unclosedExit.fenceChar, "`", "Detects unclosed backtick fence char")
+    }
+
+    @Test("EditorCommands smart list continuation, inline wrapping, and paragraph transforms")
+    func editorCommands() {
         let ordered = "1. 第一步"
         let rep1 = EditorCommands.smartNewline(in: ordered, selectedRange: NSRange(location: (ordered as NSString).length, length: 0))
         expectEqual(rep1?.replacementText, "\n2. ", "Ordered list continuation")
@@ -74,7 +100,6 @@ enum MakiDuoTestRunner {
         expectEqual(rep3?.replacementText, "", "Empty list auto-exit")
         expectEqual(rep3?.replaceRange, NSRange(location: 0, length: 2), "Empty list replace range")
 
-        // 3. Inline bold wrap & preview checkbox writeback
         let raw = "Hello Maki Duo"
         let wrapped = EditorCommands.toggleInlineWrap(in: raw, selectedRange: NSRange(location: 6, length: 8), marker: "**")
         expectEqual(wrapped.replacementText, "**Maki Duo**", "Bold wrap")
@@ -88,7 +113,37 @@ enum MakiDuoTestRunner {
         let toggled = EditorCommands.toggleTaskCheckbox(in: checklist, oneBasedLine: 2)
         expectEqual(toggled, "# Todo\n- [x] 写单测\n- [x] 图标设计", "Checkbox line writeback")
 
-        // 4. Untitled image paste staging & auto-migration upon Cmd+S save
+        expectEqual(EditorCommands.detectParagraphKind(in: "## 二级标题", atUTF16Location: 3), .heading(2), "Detect H2 paragraph kind")
+        expectEqual(EditorCommands.detectParagraphKind(in: "> 引用内容", atUTF16Location: 2), .blockquote, "Detect blockquote kind")
+        expectEqual(EditorCommands.detectParagraphKind(in: "- [ ] 任务", atUTF16Location: 6), .taskList, "Detect task list kind")
+        expectEqual(EditorCommands.detectParagraphKind(in: "1. 第一项", atUTF16Location: 4), .orderedList, "Detect ordered list kind")
+        expectEqual(EditorCommands.detectParagraphKind(in: "- 普通项", atUTF16Location: 4), .unorderedList, "Detect unordered list kind")
+        expectEqual(EditorCommands.detectParagraphKind(in: "普通正文", atUTF16Location: 2), .paragraph, "Detect plain paragraph kind")
+
+        let underlineOn = EditorCommands.toggleUnderline(in: "Hello", selectedRange: NSRange(location: 0, length: 5))
+        expectEqual(underlineOn.replacementText, "<u>Hello</u>", "Toggle underline wrap")
+        let underlineOff = EditorCommands.toggleUnderline(in: "<u>Hello</u>", selectedRange: NSRange(location: 3, length: 5))
+        expectEqual(underlineOff.replacementText, "Hello", "Toggle underline unwrap")
+
+        let hlOn = EditorCommands.toggleHighlight(in: "重点", selectedRange: NSRange(location: 0, length: 2))
+        expectEqual(hlOn.replacementText, "==重点==", "Toggle highlight wrap")
+
+        let fmtRaw = "**粗体** 与 <u>下划线</u> 和 [链接](https://example.com)"
+        let cleared = EditorCommands.clearFormatting(in: fmtRaw, selectedRange: NSRange(location: 0, length: (fmtRaw as NSString).length))
+        expectEqual(cleared.replacementText, "粗体 与 下划线 和 链接", "Clear inline formatting")
+
+        let urlPaste = EditorCommands.smartPasteURL(in: "访问 Maki Duo 文档", selectedRange: NSRange(location: 3, length: 8), urlString: "https://makiduo.app")
+        expectEqual(urlPaste?.replacementText, "[Maki Duo](https://makiduo.app)", "Smart URL paste wraps selected text")
+
+        let quoteRep = EditorCommands.toggleBlockquote(in: "第一行\n第二行", selectedRange: NSRange(location: 0, length: 7))
+        expectEqual(quoteRep.replacementText, "> 第一行\n> 第二行", "Multi-line blockquote toggle")
+
+        let paraRep = EditorCommands.setParagraph(in: "### 标题文字", selectedRange: NSRange(location: 4, length: 0))
+        expectEqual(paraRep.replacementText, "标题文字", "Set paragraph strips heading prefix")
+    }
+
+    @Test("ImageAssetManager staging and save migration")
+    func imageAssetStagingAndMigration() throws {
         let tempRoot = FileManager.default.temporaryDirectory.appendingPathComponent("MakiDuoTest-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tempRoot) }
 
@@ -108,8 +163,13 @@ enum MakiDuoTestRunner {
         let migratedDir = tempRoot.appendingPathComponent("Docs/order-design.assets")
         let migratedFiles = try FileManager.default.contentsOfDirectory(atPath: migratedDir.path)
         expectEqual(migratedFiles.count, 1, "Migrated asset file count")
+    }
 
-        // 5. LocalLinkRouter resolution
+    @Test("LocalLinkRouter link resolution")
+    func localLinkRouter() throws {
+        let tempRoot = FileManager.default.temporaryDirectory.appendingPathComponent("MakiDuoRouter-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
         let routerDir = tempRoot.appendingPathComponent("Router", isDirectory: true)
         try FileManager.default.createDirectory(at: routerDir, withIntermediateDirectories: true)
         let existingNote = routerDir.appendingPathComponent("api-spec.md")
@@ -123,8 +183,236 @@ enum MakiDuoTestRunner {
         expectEqual(LocalLinkRouter.resolve(href: "next-phase.md", baseDirectoryURL: routerDir), .promptCreateMarkdownDocument(url: missingNote))
         expectEqual(LocalLinkRouter.resolve(href: "./protocol.pdf", baseDirectoryURL: routerDir), .openLocalFileWithSystem(url: existingPDF.standardizedFileURL))
         expectEqual(LocalLinkRouter.resolve(href: "https://developer.apple.com", baseDirectoryURL: routerDir), .openExternalURL(url: URL(string: "https://developer.apple.com")!))
+        expectEqual(LocalLinkRouter.resolve(href: "javascript:alert(1)", baseDirectoryURL: routerDir), .ignore)
+        expectEqual(LocalLinkRouter.resolve(href: "data:text/html,<script>alert(1)</script>", baseDirectoryURL: routerDir), .ignore)
+        expectEqual(LocalLinkRouter.resolve(href: "vbscript:msgbox(1)", baseDirectoryURL: routerDir), .ignore)
+    }
 
-        // 6. MarkdownFormatter: frontmatter, headings, lists, tables (CJK width), CJK spacing, code protection & idempotency
+    @Test("PreviewSecurityPolicy enforces scoped image roots, symlink containment, magic bytes, SVG sanitization, and executable detection")
+    func previewSecurityPolicy() throws {
+        let tempRoot = FileManager.default.temporaryDirectory.appendingPathComponent("MakiDuoSec-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let docsDir = tempRoot.appendingPathComponent("Workspace/docs", isDirectory: true)
+        let siblingSecretDir = tempRoot.appendingPathComponent("OutsideSecret", isDirectory: true)
+        let sshDir = docsDir.appendingPathComponent(".ssh", isDirectory: true)
+        try FileManager.default.createDirectory(at: docsDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: siblingSecretDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: sshDir, withIntermediateDirectories: true)
+
+        let validPNGBytes = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00])
+        let localImg = docsDir.appendingPathComponent("arch.png")
+        try validPNGBytes.write(to: localImg)
+
+        let outsideImg = siblingSecretDir.appendingPathComponent("secret.png")
+        try validPNGBytes.write(to: outsideImg)
+        let outsideText = siblingSecretDir.appendingPathComponent("id_rsa")
+        try "PRIVATE KEY".write(to: outsideText, atomically: true, encoding: .utf8)
+
+        let dotImg = sshDir.appendingPathComponent("hidden.png")
+        try validPNGBytes.write(to: dotImg)
+
+        let symlinkEscape = docsDir.appendingPathComponent("escape.png")
+        try FileManager.default.createSymbolicLink(at: symlinkEscape, withDestinationURL: outsideImg)
+
+        // Valid relative image inside baseDirectoryURL succeeds
+        let resolvedValid = PreviewSecurityPolicy.resolveScopedLocalImageURL(rawPath: "./arch.png?v=1", baseDirectoryURL: docsDir)
+        expectEqual(resolvedValid, localImg.standardizedFileURL.resolvingSymlinksInPath(), "Allows in-scope relative PNG")
+
+        // Traversal outside baseDirectoryURL (no enclosing .git) is rejected
+        expectEqual(
+            PreviewSecurityPolicy.resolveScopedLocalImageURL(rawPath: "../../OutsideSecret/secret.png", baseDirectoryURL: docsDir),
+            nil,
+            "Blocks ../ traversal outside allowed root"
+        )
+        // Absolute path outside allowed root is rejected
+        expectEqual(
+            PreviewSecurityPolicy.resolveScopedLocalImageURL(rawPath: outsideImg.path, baseDirectoryURL: docsDir),
+            nil,
+            "Blocks arbitrary absolute path"
+        )
+        // Non-image file extension is rejected even inside allowed root
+        let localKey = docsDir.appendingPathComponent("id_rsa")
+        try "PRIVATE".write(to: localKey, atomically: true, encoding: .utf8)
+        expectEqual(
+            PreviewSecurityPolicy.resolveScopedLocalImageURL(rawPath: "id_rsa", baseDirectoryURL: docsDir),
+            nil,
+            "Blocks non-image file extension"
+        )
+        // Sensitive dot-directory (.ssh) is rejected even inside allowed root
+        expectEqual(
+            PreviewSecurityPolicy.resolveScopedLocalImageURL(rawPath: ".ssh/hidden.png", baseDirectoryURL: docsDir),
+            nil,
+            "Blocks sensitive .ssh component"
+        )
+        // Symlink pointing outside allowed root is rejected
+        expectEqual(
+            PreviewSecurityPolicy.resolveScopedLocalImageURL(rawPath: "escape.png", baseDirectoryURL: docsDir),
+            nil,
+            "Blocks symlink escaping allowed root"
+        )
+
+        // Enclosing Git workspace root allows sibling ../assets/logo.png within the repo
+        let repoRoot = tempRoot.appendingPathComponent("Workspace", isDirectory: true)
+        try FileManager.default.createDirectory(at: repoRoot.appendingPathComponent(".git"), withIntermediateDirectories: true)
+        let repoAssets = repoRoot.appendingPathComponent("assets", isDirectory: true)
+        try FileManager.default.createDirectory(at: repoAssets, withIntermediateDirectories: true)
+        let repoLogo = repoAssets.appendingPathComponent("logo.png")
+        try validPNGBytes.write(to: repoLogo)
+        expectEqual(
+            PreviewSecurityPolicy.resolveScopedLocalImageURL(rawPath: "../assets/logo.png", baseDirectoryURL: docsDir),
+            repoLogo.standardizedFileURL.resolvingSymlinksInPath(),
+            "Allows ../assets/logo.png inside enclosing Git repository"
+        )
+
+        // Magic byte verification rejects secret text renamed to .png
+        expect(PreviewSecurityPolicy.isValidImagePayload(validPNGBytes, fileExtension: "png"), "Valid PNG header accepted")
+        expect(!PreviewSecurityPolicy.isValidImagePayload(Data("-----BEGIN RSA PRIVATE KEY-----".utf8), fileExtension: "png"), "Renamed text rejected by magic byte check")
+
+        // SVG sanitizer strips <script>, <foreignObject>, and on* attributes
+        let dirtySVG = Data(#"<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>evil()</script><foreignObject><iframe></iframe></foreignObject><a href="javascript:evil()"><rect width="10" height="10"/></a></svg>"#.utf8)
+        let cleanSVGData = PreviewSecurityPolicy.sanitizeSVGData(dirtySVG)
+        let cleanSVG = cleanSVGData.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        expect(!cleanSVG.contains("<script") && !cleanSVG.contains("onload") && !cleanSVG.contains("foreignObject") && !cleanSVG.contains("javascript:"), "SVG sanitizer removes script, foreignObject, onload, and javascript: href")
+        expect(cleanSVG.contains("<rect"), "SVG sanitizer preserves vector shapes")
+
+        // Executable / high-risk local target classification
+        expect(PreviewSecurityPolicy.isHighRiskLocalTarget(docsDir.appendingPathComponent("Run.command")), ".command flagged as high risk")
+        expect(PreviewSecurityPolicy.isHighRiskLocalTarget(docsDir.appendingPathComponent("Evil.app")), ".app bundle flagged as high risk")
+        expect(!PreviewSecurityPolicy.isHighRiskLocalTarget(docsDir.appendingPathComponent("spec.pdf")), ".pdf is not flagged as executable")
+    }
+
+    @Test("MinimalTextDiff computes minimal replacement span and maps cursor across CJK formatting")
+    func minimalTextDiffAndDraftRecovery() throws {
+        let before = "# 保持不变的开头\n\n第1段使用Swift编写代码Maki123测试。\n\n\n## 保持不变的结尾\n"
+        let formatted = MarkdownFormatter.format(before).formattedText
+        let cursorOnMaki = (before as NSString).range(of: "Maki123").location + 4 // right after "Maki"
+        let rep = MinimalTextDiff.computeMinimalReplacement(
+            from: before,
+            to: formatted,
+            preservingSelection: NSRange(location: cursorOnMaki, length: 3) // "123"
+        )
+        expect(rep != nil, "Computes minimal replacement when formatting changes text")
+        if let rep {
+            expect(rep.replaceRange.location > ("# 保持不变的开头\n\n" as NSString).length, "Unchanged prefix is excluded from replaceRange")
+            expect(NSMaxRange(rep.replaceRange) < (before as NSString).length - ("## 保持不变的结尾\n" as NSString).length + 2, "Unchanged suffix is excluded from replaceRange")
+
+            let applied = (before as NSString).replacingCharacters(in: rep.replaceRange, with: rep.replacementText)
+            expectEqual(applied, formatted, "Applying minimal replacement yields exact formatted document")
+            let mappedSelection = (applied as NSString).substring(with: rep.newSelectedRange)
+            expectEqual(mappedSelection, "123", "Cursor selection stays anchored on '123' despite inserted CJK spaces")
+        }
+        expectEqual(
+            MinimalTextDiff.computeMinimalReplacement(from: formatted, to: formatted, preservingSelection: NSRange(location: 2, length: 0)),
+            nil,
+            "Unchanged text returns nil replacement"
+        )
+
+        // DraftRecoveryStore round-trip, identical-disk auto-cleanup, untitled recovery, and pruning
+        let tempRoot = FileManager.default.temporaryDirectory.appendingPathComponent("MakiDuoRecovery-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+        try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+
+        let store = DraftRecoveryStore(recoveryDirectoryURL: tempRoot.appendingPathComponent("Recovery", isDirectory: true))
+        let docURL = tempRoot.appendingPathComponent("notes.md")
+        try "# Disk v1\n".write(to: docURL, atomically: true, encoding: .utf8)
+
+        let fileKey = DraftRecoveryStore.recoveryKey(forFileURL: docURL, untitledSessionID: "s1")
+        let now = Date(timeIntervalSince1970: 1_750_000_000)
+        store.saveDraft(RecoveryDraft(
+            id: fileKey,
+            originalFilePath: docURL.path,
+            displayTitle: "notes.md",
+            markdownText: "# Disk v1\n\nUnsaved crash paragraph!",
+            savedAt: now
+        ))
+
+        let recovered = store.findRecoverableDraft(forFileURL: docURL, currentDiskContent: "# Disk v1\n")
+        expectEqual(recovered?.markdownText, "# Disk v1\n\nUnsaved crash paragraph!", "Finds unsaved crash draft for file")
+
+        // When disk already has the exact same content, draft is auto-cleaned and nil is returned
+        let nonRecoverable = store.findRecoverableDraft(forFileURL: docURL, currentDiskContent: "# Disk v1\n\nUnsaved crash paragraph!")
+        expectEqual(nonRecoverable, nil, "Skips and cleans recovery draft when identical to disk")
+        expectEqual(store.loadDraft(forKey: fileKey), nil, "Stale identical draft removed from store")
+
+        // Untitled draft discovery & stale pruning
+        let oldUntitled = RecoveryDraft(
+            id: "untitled-old",
+            originalFilePath: nil,
+            displayTitle: "Untitled.md",
+            markdownText: "Old draft",
+            savedAt: now.addingTimeInterval(-20 * 86400)
+        )
+        let recentUntitled = RecoveryDraft(
+            id: "untitled-recent",
+            originalFilePath: nil,
+            displayTitle: "Untitled.md",
+            markdownText: "Recent draft",
+            savedAt: now.addingTimeInterval(-60)
+        )
+        store.saveDraft(oldUntitled)
+        store.saveDraft(recentUntitled)
+        store.pruneStaleDrafts(olderThan: 14 * 86400, now: now)
+        expectEqual(store.loadDraft(forKey: "untitled-old"), nil, "Prunes draft older than 14 days")
+        expectEqual(store.latestUntitledDraft()?.markdownText, "Recent draft", "Returns latest recent untitled draft")
+    }
+
+    @Test("ReleaseUpdateChecker parses semantic versions, evaluates updates, and picks per-architecture DMGs")
+    func releaseUpdateChecker() throws {
+        expect(SemanticVersion(parsing: "v1.0.0")! < SemanticVersion(parsing: "1.0.1")!, "1.0.0 < 1.0.1")
+        expect(SemanticVersion(parsing: "1.2.0-rc.1")! < SemanticVersion(parsing: "1.2.0")!, "Pre-release < stable release")
+        expectEqual(SemanticVersion(parsing: "v2.1")?.description, "2.1.0", "Two-part version normalizes patch to 0")
+
+        let sampleReleaseJSON = Data(#"""
+        {
+          "tag_name": "v1.2.0",
+          "name": "Maki Duo v1.2.0",
+          "body": "- Faster incremental highlighting\n- Bidirectional scroll sync",
+          "html_url": "https://github.com/gexiaowei/maki-duo/releases/tag/v1.2.0",
+          "draft": false,
+          "prerelease": false,
+          "assets": [
+            {
+              "name": "Maki-Duo-1.2.0-arm64.dmg",
+              "browser_download_url": "https://github.com/gexiaowei/maki-duo/releases/download/v1.2.0/Maki-Duo-1.2.0-arm64.dmg",
+              "size": 10417651
+            },
+            {
+              "name": "Maki-Duo-1.2.0-x86_64.dmg",
+              "browser_download_url": "https://github.com/gexiaowei/maki-duo/releases/download/v1.2.0/Maki-Duo-1.2.0-x86_64.dmg",
+              "size": 10682112
+            }
+          ]
+        }
+        """#.utf8)
+
+        let updateRes = try ReleaseUpdateChecker.evaluateReleaseJSON(sampleReleaseJSON, currentVersionString: "1.0.0")
+        if case let .updateAvailable(info) = updateRes {
+            expectEqual(info.version, SemanticVersion(major: 1, minor: 2, patch: 0), "Detects newer release v1.2.0")
+            expectEqual(
+                info.preferredDownloadURL(for: .arm64).lastPathComponent,
+                "Maki-Duo-1.2.0-arm64.dmg",
+                "Picks arm64 DMG on Apple Silicon"
+            )
+            expectEqual(
+                info.preferredDownloadURL(for: .x86_64).lastPathComponent,
+                "Maki-Duo-1.2.0-x86_64.dmg",
+                "Picks x86_64 DMG on Intel"
+            )
+        } else {
+            expect(false, "Expected updateAvailable for 1.0.0 -> 1.2.0")
+        }
+
+        let upToDateRes = try ReleaseUpdateChecker.evaluateReleaseJSON(sampleReleaseJSON, currentVersionString: "1.2.0")
+        expectEqual(
+            upToDateRes,
+            .upToDate(current: SemanticVersion(major: 1, minor: 2, patch: 0), latest: SemanticVersion(major: 1, minor: 2, patch: 0)),
+            "Same version reports upToDate"
+        )
+    }
+
+    @Test("MarkdownFormatter formatting, CJK spacing, code protection, and idempotency")
+    func markdownFormatter() {
         let messyMarkdown = """
         ---
         title: RawFrontmatter测试123
@@ -161,17 +449,14 @@ enum MakiDuoTestRunner {
         expect(fmt1.formattedText.contains("#代码内不加空格Maki123\n* 不改列表   "), "Code fence content untouched")
         expect(!fmt1.formattedText.contains("\n\n\n"), "Consecutive blank lines collapsed")
 
-        // Formatter idempotency check
         let fmt2 = MarkdownFormatter.format(fmt1.formattedText)
         expectEqual(fmt2.didChange, false, "Formatter is idempotent")
         expectEqual(fmt2.formattedText, fmt1.formattedText, "Second format pass matches first")
 
-        // Selection fragment formatting preserves lack of trailing newline
         let selectionSlice = "使用Swift编写"
         let selFmt = MarkdownFormatter.format(selectionSlice, isSelectionFragment: true)
         expectEqual(selFmt.formattedText, "使用 Swift 编写", "Selection fragment does not force trailing newline")
 
-        // 6b. Regression tests: hard breaks, nested heading/table indentation & indented code blocks
         let hardBreakDoc = "first  \nsecond\n"
         let hardBreakFmt = MarkdownFormatter.format(hardBreakDoc)
         expectEqual(hardBreakFmt.formattedText, hardBreakDoc, "Formatter preserves semantic 2-space Markdown hard breaks")
@@ -208,8 +493,15 @@ enum MakiDuoTestRunner {
         expect(indentedFmt.formattedText.contains("    * not_a_list"), "4-space indented code block not rewritten as list")
         expect(indentedFmt.formattedText.contains("\tlet tabCode = \"中文Tab123\""), "Tab-indented code block preserved verbatim")
         expectEqual(MarkdownFormatter.format(indentedFmt.formattedText).didChange, false, "Indented code formatting is idempotent")
+    }
 
-        // 7. MarkdownLinter: structural errors, style warnings, local links, diagrams & auto-fix
+    @Test("MarkdownLinter structural errors, local links, diagrams, and auto-fix")
+    func markdownLinter() throws {
+        let tempRoot = FileManager.default.temporaryDirectory.appendingPathComponent("MakiDuoLint-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+        try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+        try "# API".write(to: tempRoot.appendingPathComponent("api-spec.md"), atomically: true, encoding: .utf8)
+
         let buggyMarkdown = """
         # 主标题
 
@@ -248,7 +540,7 @@ enum MakiDuoTestRunner {
         ```swift
         let unclosed = true
         """
-        let lintReport = MarkdownLinter.lint(buggyMarkdown, baseDirectoryURL: routerDir)
+        let lintReport = MarkdownLinter.lint(buggyMarkdown, baseDirectoryURL: tempRoot)
         let ruleIDs = Set(lintReport.diagnostics.map(\.ruleID))
         expect(ruleIDs.contains(.multipleH1), "Linter catches multiple H1")
         expect(ruleIDs.contains(.headingLevelSkip), "Linter catches heading level skip")
@@ -269,24 +561,30 @@ enum MakiDuoTestRunner {
         expect(brokenLocalMsgs.contains(where: { $0.contains("missing-doc.md") }), "Missing local doc IS flagged")
         expect(brokenLocalMsgs.contains(where: { $0.contains("missing-image.png") }), "Missing local image IS flagged")
 
-        // Auto-fix removes all auto-fixable diagnostics
         let (fixedText, fixedCount) = MarkdownLinter.applyAllAutoFixes(in: buggyMarkdown, diagnostics: lintReport.diagnostics)
         expect(fixedCount >= 4, "Auto-fix resolves multiple issues")
-        let afterFixReport = MarkdownLinter.lint(fixedText, baseDirectoryURL: routerDir)
+        let afterFixReport = MarkdownLinter.lint(fixedText, baseDirectoryURL: tempRoot)
         expectEqual(afterFixReport.fixableCount, 0, "Zero auto-fixable diagnostics remain after fixAll")
 
-        // Unclosed display math block
         let badMath = "# Math\n\n$$\nx = 1\n"
         let mathReport = MarkdownLinter.lint(badMath)
         expect(mathReport.diagnostics.contains(where: { $0.ruleID == .unclosedMathBlock }), "Linter catches unclosed $$ math block")
+    }
 
-        // 8. CustomCommands: snippet variables, regex transform, shell execution & JSON repository
-        let fixedNow = Date(timeIntervalSince1970: 1_735_382_400) // deterministic timestamp
+    @Test("CustomCommands, CommandPalette, and KeyboardShortcutMap")
+    func customCommandsPaletteAndShortcuts() async throws {
+        let tempRoot = FileManager.default.temporaryDirectory.appendingPathComponent("MakiDuoCmd-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+        try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+        let existingNote = tempRoot.appendingPathComponent("api-spec.md")
+        try "# API".write(to: existingNote, atomically: true, encoding: .utf8)
+
+        let fixedNow = Date(timeIntervalSince1970: 1_735_382_400)
         let cmdCtx = CustomCommandContext(
             documentText: "Hello “世界” and “Maki”",
-            selectedRange: NSRange(location: 6, length: 4), // “世界”
+            selectedRange: NSRange(location: 6, length: 4),
             fileURL: existingNote,
-            baseDirectoryURL: routerDir,
+            baseDirectoryURL: tempRoot,
             documentTitle: "api-spec.md",
             clipboardText: "CLIP",
             cursorLine: 7,
@@ -305,12 +603,11 @@ enum MakiDuoTestRunner {
         expectEqual(quoteRes.matchCount, 1, "Transform matches selected range only when selection exists")
         expectEqual(quoteRes.replacement.replacementText, "「世界」", "Regex capture group replacement")
 
-        // Selection-only transform throws when selection is empty
         let emptySelCtx = CustomCommandContext(
             documentText: "abc",
             selectedRange: NSRange(location: 0, length: 0),
             fileURL: nil,
-            baseDirectoryURL: routerDir,
+            baseDirectoryURL: tempRoot,
             documentTitle: "未命名.md"
         )
         let selOnlyCmd = CustomCommand(
@@ -329,13 +626,12 @@ enum MakiDuoTestRunner {
         }
         expect(threwEmptySel, "selectionOnly command requires non-empty selection")
 
-        // Shell command execution (stdin sort + env vars)
         let sortCmd = CustomCommandEngine.defaultPresetCommands.first(where: { $0.id == "preset-sort-lines" })!
         let sortCtx = CustomCommandContext(
             documentText: "banana\napple\ncherry\n",
             selectedRange: NSRange(location: 0, length: 0),
             fileURL: existingNote,
-            baseDirectoryURL: routerDir,
+            baseDirectoryURL: tempRoot,
             documentTitle: "api-spec.md",
             cursorLine: 3
         )
@@ -354,7 +650,6 @@ enum MakiDuoTestRunner {
         expect(envResult.succeeded, "Shell env command succeeds")
         expectEqual(envResult.stdout, "api-spec.md:3", "Shell receives MAKI_FILE_NAME and MAKI_LINE")
 
-        // Bounded timeout draining even when shell ignores SIGTERM and keeps a sleeping child attached to stdout
         let stubbornCmd = CustomCommand(
             name: "StubbornTimeout",
             kind: .shellCommand,
@@ -370,7 +665,6 @@ enum MakiDuoTestRunner {
         expect(!timeoutResult.succeeded, "Timed out command is not succeeded")
         expect(elapsed < 3.0, "Timed out shell returns promptly without blocking on pipe EOF (elapsed \(elapsed)s)")
 
-        // Repository persistence round-trip
         let repoFile = tempRoot.appendingPathComponent("commands.json")
         let repo = CustomCommandRepository(storageURL: repoFile)
         let initialDefaults = repo.loadCommands()
@@ -381,7 +675,6 @@ enum MakiDuoTestRunner {
         let reloaded = repo.loadCommands()
         expectEqual(reloaded, customList, "Repository JSON persistence round-trip")
 
-        // 9. CommandPalette catalog & multi-token filtering
         let entries = CommandPaletteCatalog.buildEntries(
             customCommands: customList,
             diagnosticCount: 3,
@@ -396,21 +689,18 @@ enum MakiDuoTestRunner {
         let multiTokenMatches = CommandPaletteCatalog.filter(entries: entries, query: "导出 pdf")
         expect(multiTokenMatches.first?.action == .presentExport(format: "pdf"), "Palette supports multi-token search")
 
-        // 10. KeyboardShortcutMap: defaults, overrides, clearing, conflict detection, JSON persistence & palette sync
         var scMap = KeyboardShortcutMap.default
         expectEqual(scMap.displayString(for: .formatDocument), "⌥⇧F", "Default format shortcut")
         expectEqual(scMap.displayString(for: .commandPalette), "⇧⌘K", "Default palette shortcut")
         expectEqual(scMap.hasAnyCustomization, false, "Default map has no customization")
         expect(scMap.allConflicts().isEmpty, "Default shortcut map has zero conflicts")
 
-        // Canonical modifier ordering & validation
         let customFmt = KeyShortcut(key: "F", modifiers: [.command, .control, .shift])
         expectEqual(customFmt.displayString, "⌃⇧⌘F", "Modifiers sorted canonically ⌃⌥⇧⌘")
         expect(customFmt.isValidForMenuShortcut, "Command+Control+Shift+F is valid")
         let bareLetter = KeyShortcut(key: "a", modifiers: [.shift])
         expectEqual(bareLetter.isValidForMenuShortcut, false, "Bare Shift+letter rejected for menu shortcut")
 
-        // Override & conflict detection
         scMap.setShortcut(customFmt, for: .formatDocument)
         expectEqual(scMap.displayString(for: .formatDocument), "⌃⇧⌘F", "Customized format shortcut reflected")
         expect(scMap.isCustomized(.formatDocument), "Action marked customized")
@@ -419,17 +709,14 @@ enum MakiDuoTestRunner {
         let foundConflicts = scMap.conflicts(for: collidingWithPalette, excluding: .formatSelection)
         expectEqual(foundConflicts, [.commandPalette], "Conflict detector finds colliding action")
 
-        // Explicit clear (disabled override)
         scMap.setShortcut(nil, for: .toggleDiagnostics)
         expectEqual(scMap.shortcut(for: .toggleDiagnostics), nil, "Cleared shortcut returns nil")
         expect(scMap.isCustomized(.toggleDiagnostics), "Cleared shortcut stays marked customized")
 
-        // JSON persistence round-trip
         let encodedSC = try JSONEncoder().encode(scMap)
         let decodedSC = try JSONDecoder().decode(KeyboardShortcutMap.self, from: encodedSC)
         expectEqual(decodedSC, scMap, "KeyboardShortcutMap JSON round-trip")
 
-        // Command palette reflects customized shortcuts live
         let customPaletteEntries = CommandPaletteCatalog.buildEntries(
             customCommands: customList,
             shortcutMap: decodedSC
@@ -439,13 +726,17 @@ enum MakiDuoTestRunner {
         let diagEntry = customPaletteEntries.first(where: { $0.action == .toggleDiagnosticsPanel })
         expectEqual(diagEntry?.shortcut, nil, "Command palette omits cleared shortcut")
 
-        // Reset single & reset all
         scMap.reset(.formatDocument)
         expectEqual(scMap.displayString(for: .formatDocument), "⌥⇧F", "Reset restores single action default")
         scMap.resetAll()
         expectEqual(scMap.hasAnyCustomization, false, "ResetAll clears all overrides")
+    }
 
-        // 11. CustomThemeDefinition & CustomThemeStore (Visual JSON themes + Folder CSS themes + User CSS overrides)
+    @Test("CustomThemeDefinition and CustomThemeStore")
+    func customThemeStore() throws {
+        let tempRoot = FileManager.default.temporaryDirectory.appendingPathComponent("MakiDuoTheme-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
         expect(ThemeColorPalette.isValidHex("#1A2b3C"), "Valid 6-digit hex")
         expect(!ThemeColorPalette.isValidHex("#12345"), "Invalid 5-digit hex")
         expectEqual(ThemeColorPalette.normalizeHex("abc", fallback: "#000000"), "#AABBCC", "3-digit hex expansion")
@@ -472,7 +763,6 @@ enum MakiDuoTestRunner {
         expect(generatedCSS.contains("--accent: #83BEFF;"), "Generated dark accent variable")
         expect(generatedCSS.contains("border-bottom-width: 2px;"), "Generated custom CSS preserved")
 
-        // Starter CSS theme & Typora-style user CSS override files
         let starterCSS = try themeStore.createStarterCSSFile(named: "Ocean Breeze")
         let baseOverrideURL = try themeStore.ensureBaseUserCSSExists()
         try "#doc-container p { letter-spacing: 0.01em; }".write(to: baseOverrideURL, atomically: true, encoding: .utf8)
@@ -495,11 +785,9 @@ enum MakiDuoTestRunner {
         expectEqual(resolvedCSS.lightBackgroundHex, "#FAF9F5", "CSS light --bg extracted")
         expectEqual(resolvedCSS.darkBackgroundHex, "#171A1F", "CSS dark --bg extracted")
 
-        // Fallback to Typora when active custom theme no longer exists
         let missingResolved = themeStore.resolveTheme(selectedID: "custom:deleted-theme", customThemes: reloadedCustom, cssThemes: discoveredCSS)
         expectEqual(missingResolved.selectionID, PreviewTheme.typoraClean.rawValue, "Missing theme safely falls back to Typora")
 
-        // Import standalone JSON & CSS files
         let importSourceJSON = tempRoot.appendingPathComponent("imported.json")
         let jsonToImport = CustomThemeDefinition.duplicatedFromBuiltin(.academicPaper, name: "学术暖纸")
         let encodedImport = try JSONEncoder().encode(jsonToImport)
@@ -525,7 +813,6 @@ enum MakiDuoTestRunner {
         try themeStore.deleteCSSTheme(slug: starterCSS.slug)
         expectEqual(themeStore.loadCSSThemes().count, 1, "Deleted starter CSS theme leaves imported CSS theme")
 
-        // Regression: long theme names (>= 48 ASCII chars) preserve unique UUID suffixes in generated IDs
         let longName = String(repeating: "a", count: 60)
         let draft1 = CustomThemeDefinition(
             id: CustomThemeDefinition.makeID(from: longName),
@@ -542,7 +829,6 @@ enum MakiDuoTestRunner {
         expect(draft1.id.count <= 48 && draft2.id.count <= 48, "Generated IDs stay within 48 chars")
         expect(draft1.id != draft2.id, "Two drafts from long theme name keep distinct UUID suffixes")
 
-        // Regression: CSS themes with spaces or non-ASCII filenames match their companion `<stem>.user.css`
         let spacedCSSURL = themesDir.appendingPathComponent("My Theme.css")
         let spacedOverrideURL = themesDir.appendingPathComponent("My Theme.user.css")
         try ":root { --bg: #FFFDF7; --fg: #222222; --accent: #2266AA; }".write(to: spacedCSSURL, atomically: true, encoding: .utf8)
@@ -558,37 +844,13 @@ enum MakiDuoTestRunner {
         expect(resolvedSpaced.injectedCSS.contains("text-transform: uppercase;"), "Spaced CSS theme loads matching 'My Theme.user.css'")
         let resolvedCJK = themeStore.resolveTheme(selectedID: "css:青墨主题", customThemes: reloadedCustom, cssThemes: discoveredAfterSpaced)
         expect(resolvedCJK.injectedCSS.contains("border-left: 3px solid var(--accent);"), "Non-ASCII CSS theme loads matching '青墨主题.user.css'")
+    }
 
-        // 12. Typora-style Paragraph / Format / Insert EditorCommands
-        expectEqual(EditorCommands.detectParagraphKind(in: "## 二级标题", atUTF16Location: 3), .heading(2), "Detect H2 paragraph kind")
-        expectEqual(EditorCommands.detectParagraphKind(in: "> 引用内容", atUTF16Location: 2), .blockquote, "Detect blockquote kind")
-        expectEqual(EditorCommands.detectParagraphKind(in: "- [ ] 任务", atUTF16Location: 6), .taskList, "Detect task list kind")
-        expectEqual(EditorCommands.detectParagraphKind(in: "1. 第一项", atUTF16Location: 4), .orderedList, "Detect ordered list kind")
-        expectEqual(EditorCommands.detectParagraphKind(in: "- 普通项", atUTF16Location: 4), .unorderedList, "Detect unordered list kind")
-        expectEqual(EditorCommands.detectParagraphKind(in: "普通正文", atUTF16Location: 2), .paragraph, "Detect plain paragraph kind")
+    @Test("SmartPasteConverter, MarkdownTableEngine, ImageUploadService, and DocumentSearchEngine")
+    func smartPasteTablesUploadAndSearch() throws {
+        let tempRoot = FileManager.default.temporaryDirectory.appendingPathComponent("MakiDuoMisc-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
 
-        let underlineOn = EditorCommands.toggleUnderline(in: "Hello", selectedRange: NSRange(location: 0, length: 5))
-        expectEqual(underlineOn.replacementText, "<u>Hello</u>", "Toggle underline wrap")
-        let underlineOff = EditorCommands.toggleUnderline(in: "<u>Hello</u>", selectedRange: NSRange(location: 3, length: 5))
-        expectEqual(underlineOff.replacementText, "Hello", "Toggle underline unwrap")
-
-        let hlOn = EditorCommands.toggleHighlight(in: "重点", selectedRange: NSRange(location: 0, length: 2))
-        expectEqual(hlOn.replacementText, "==重点==", "Toggle highlight wrap")
-
-        let fmtRaw = "**粗体** 与 <u>下划线</u> 和 [链接](https://example.com)"
-        let cleared = EditorCommands.clearFormatting(in: fmtRaw, selectedRange: NSRange(location: 0, length: (fmtRaw as NSString).length))
-        expectEqual(cleared.replacementText, "粗体 与 下划线 和 链接", "Clear inline formatting")
-
-        let urlPaste = EditorCommands.smartPasteURL(in: "访问 Maki Duo 文档", selectedRange: NSRange(location: 3, length: 8), urlString: "https://makiduo.app")
-        expectEqual(urlPaste?.replacementText, "[Maki Duo](https://makiduo.app)", "Smart URL paste wraps selected text")
-
-        let quoteRep = EditorCommands.toggleBlockquote(in: "第一行\n第二行", selectedRange: NSRange(location: 0, length: 7))
-        expectEqual(quoteRep.replacementText, "> 第一行\n> 第二行", "Multi-line blockquote toggle")
-
-        let paraRep = EditorCommands.setParagraph(in: "### 标题文字", selectedRange: NSRange(location: 4, length: 0))
-        expectEqual(paraRep.replacementText, "标题文字", "Set paragraph strips heading prefix")
-
-        // 13. SmartPasteConverter: HTML -> GFM Markdown (headings, bold, links, code, nested lists, tables, images)
         let webHTML = """
         <h2>设计方案</h2>
         <p>这是 <strong>加粗</strong>、<em>斜体</em>、<u>下划线</u>、<mark>高亮</mark> 和 <a href="https://example.com">示例链接</a>。</p>
@@ -623,7 +885,6 @@ enum MakiDuoTestRunner {
         let singleImgRes = SmartPasteConverter.convertHTMLToMarkdown(singleImgHTML)
         expectEqual(singleImgRes?.isSingleImageOnly, true, "Single <img> HTML detected as image-only")
 
-        // 14. MarkdownTableEngine: locate, mutate, serialize, delimited import & Tab navigation
         let docWithTable = """
         # 文档
 
@@ -661,7 +922,6 @@ enum MakiDuoTestRunner {
             expectEqual(nextText, "OK", "Tab moves from API cell to OK cell")
         }
 
-        // 15. ImageUploadService: PicGo JSON parsing, CLI URL extraction & Markdown image scanner
         let picgoJSON = #"{"success":true,"result":["https://img.cdn.com/2026/demo.png"]}"#.data(using: .utf8)!
         let parsedPicGoURL = try ImageUploadService.parsePicGoResponse(picgoJSON)
         expectEqual(parsedPicGoURL, "https://img.cdn.com/2026/demo.png", "Parses PicGo HTTP JSON response")
@@ -681,7 +941,6 @@ enum MakiDuoTestRunner {
         expectEqual(scannedImgs[0].isRemote, false, "First image is local")
         expectEqual(scannedImgs[1].isRemote, true, "Second image is remote")
 
-        // 16. DocumentSearchEngine: case sensitivity, whole-word, regex, capture replace, invalid regex & shortcuts
         let searchDoc = """
         # Maki Duo 搜索测试
         Alpha beta alpha_2 ALPHA
@@ -768,7 +1027,6 @@ enum MakiDuoTestRunner {
         expect(findPaletteEntries.contains(where: { $0.action == .findInDocument }), "Command palette includes Find action")
         expect(findPaletteEntries.contains(where: { $0.action == .findAndReplace }), "Command palette includes Find & Replace action")
 
-        // 17. Regression: titled image replacement preserves titles, skips code fences & plain links
         let titledImgMD = """
         ![封面](assets/photo.png "caption text")
         [普通链接](assets/photo.png)
@@ -795,13 +1053,12 @@ enum MakiDuoTestRunner {
         )
         expectEqual(missingImgRep.replacedCount, 0, "Missing image destination reports 0 replacements")
 
-        let baseDir = tempRoot
-        let photoFileURL = baseDir.appendingPathComponent("assets/photo.png").standardizedFileURL
+        let photoFileURL = tempRoot.appendingPathComponent("assets/photo.png").standardizedFileURL
         expect(
             ImageUploadService.hasRemainingLocalReference(
                 in: titledRep.updatedMarkdown,
                 toLocalFileURL: photoFileURL,
-                baseDirectoryURL: baseDir
+                baseDirectoryURL: tempRoot
             ),
             "Detects remaining ordinary Markdown link to uploaded local asset before deletion"
         )
@@ -815,12 +1072,11 @@ enum MakiDuoTestRunner {
             !ImageUploadService.hasRemainingLocalReference(
                 in: onlyImageRep.updatedMarkdown,
                 toLocalFileURL: photoFileURL,
-                baseDirectoryURL: baseDir
+                baseDirectoryURL: tempRoot
             ),
             "Allows deleting local asset when no non-fenced reference remains"
         )
 
-        // 18. Regression: single regex replacement supports lookbehind & lookahead context
         let lookDoc = "foobar bazfoo foobarbaz"
         let lookbehindRes = DocumentSearchEngine.search(
             query: "(?<=foo)(bar)",
@@ -859,8 +1115,10 @@ enum MakiDuoTestRunner {
         } else {
             expect(false, "Expected lookahead single replacement to succeed")
         }
+    }
 
-        // 19. App Localization: language resolution, resource parity, format specifiers & live switching
+    @Test("App Localization parity, format specifiers, and live switching")
+    func localizationParityAndLiveSwitching() throws {
         expectEqual(AppLanguageResolver.resolve(.system, systemPreferredLanguages: ["zh-Hans-CN", "en-US"]), .simplifiedChinese, "Follow System picks zh-Hans for Chinese macOS")
         expectEqual(AppLanguageResolver.resolve(.system, systemPreferredLanguages: ["en-US", "zh-Hans-CN"]), .english, "Follow System picks en for English macOS")
         expectEqual(AppLanguageResolver.resolve(.system, systemPreferredLanguages: ["ja-JP", "de-DE"]), .english, "Follow System falls back to English for unsupported locales")
@@ -915,12 +1173,5 @@ enum MakiDuoTestRunner {
         expect(zhLint.diagnostics.first?.message.contains("缺少空格") == true, "Linter diagnostics localized in Chinese")
         let zhFmt = MarkdownFormatter.format("#Title\n")
         expect(zhFmt.summary.hasPrefix("已格式化："), "Formatter summary localized in Chinese")
-
-        if failures > 0 {
-            fputs("FAILED: \(failures) assertion(s) failed.\n", stderr)
-            Foundation.exit(1)
-        } else {
-            print("✅ ALL \(passed) MakiDuoCore unit assertions passed!")
-        }
     }
 }

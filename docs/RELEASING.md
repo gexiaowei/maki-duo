@@ -25,7 +25,7 @@ base64 -i AuthKey_XXXXXXXXXX.p8 | pbcopy
 
 ## 发布新版本
 
-1. 确认 `main` 上的 CI 构建通过，并本地运行 `swift run MakiDuoTestRunner`。
+1. 确认 `main` 上的 CI 构建通过，并本地运行 `swift test`。
 2. 打 tag 并推送（版本号必须是 `v` + 三段数字）：
 
    ```bash

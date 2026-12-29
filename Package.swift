@@ -1,5 +1,20 @@
-// swift-tools-version: 5.10
+// swift-tools-version: 6.0
+import Foundation
 import PackageDescription
+
+let devDirEnv = ProcessInfo.processInfo.environment["DEVELOPER_DIR"]
+let selectedDevDir = try? FileManager.default.destinationOfSymbolicLink(atPath: "/var/select/developer_dir")
+let activeDevDir = devDirEnv ?? selectedDevDir ?? (
+    FileManager.default.fileExists(atPath: "/Applications/Xcode.app/Contents/Developer")
+        ? "/Applications/Xcode.app/Contents/Developer"
+        : "/Library/Developer/CommandLineTools"
+)
+let cltTestingPlugin = "/Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing"
+var testSwiftSettings: [SwiftSetting] = []
+if activeDevDir.hasPrefix("/Library/Developer/CommandLineTools"),
+   FileManager.default.fileExists(atPath: cltTestingPlugin) {
+    testSwiftSettings.append(.unsafeFlags(["-plugin-path", cltTestingPlugin]))
+}
 
 let package = Package(
     name: "MakiDuo",
@@ -9,8 +24,7 @@ let package = Package(
     ],
     products: [
         .library(name: "MakiDuoCore", targets: ["MakiDuoCore"]),
-        .executable(name: "MakiDuo", targets: ["MakiDuo"]),
-        .executable(name: "MakiDuoTestRunner", targets: ["MakiDuoTestRunner"])
+        .executable(name: "MakiDuo", targets: ["MakiDuo"])
     ],
     targets: [
         .target(
@@ -30,10 +44,12 @@ let package = Package(
                 .copy("Resources/AppIcon.icns")
             ]
         ),
-        .executableTarget(
-            name: "MakiDuoTestRunner",
+        .testTarget(
+            name: "MakiDuoTests",
             dependencies: ["MakiDuoCore"],
-            path: "Tests/MakiDuoTests"
+            path: "Tests/MakiDuoTests",
+            swiftSettings: testSwiftSettings
         )
-    ]
+    ],
+    swiftLanguageModes: [.v5]
 )

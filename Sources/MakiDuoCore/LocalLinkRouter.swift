@@ -28,7 +28,7 @@ public enum LocalLinkRouter {
             return slug.isEmpty ? .ignore : .scrollToAnchor(slug)
         }
 
-        // 2. External schemes (`http`, `https`, `mailto`)
+        // 2. External schemes (`http`, `https`, `mailto`, `file`); block all other schemes (`javascript:`, `data:`, etc.)
         if let schemeRange = trimmed.range(of: #"^[a-zA-Z][a-zA-Z0-9+.-]*:"#, options: .regularExpression) {
             let scheme = trimmed[schemeRange].dropLast().lowercased()
             if scheme == "http" || scheme == "https" || scheme == "mailto" {
@@ -37,9 +37,10 @@ public enum LocalLinkRouter {
                 }
                 return .ignore
             }
-            if scheme == "file", let fileURL = URL(string: trimmed) {
-                return classifyLocalURL(fileURL, anchor: fileURL.fragment)
+            if scheme == "file", let fileURL = URL(string: trimmed), fileURL.isFileURL {
+                return classifyLocalURL(fileURL.standardizedFileURL, anchor: fileURL.fragment)
             }
+            return .ignore
         }
 
         // 3. Relative or absolute local path (possibly with `#anchor` fragment, e.g. `./api.md#auth`)

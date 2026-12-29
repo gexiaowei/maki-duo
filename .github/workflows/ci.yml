@@ -1,0 +1,58 @@
+name: PR checks
+
+on:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-26-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Run Swift Testing suite
+        run: swift test
+
+      - name: Verify app target compiles
+        run: swift build --product MakiDuo
+
+      - name: Run WebKit diagram, security & DOM diff checks
+        run: swift scripts/test-diagrams.swift
+
+      - name: Validate Preview & Site JavaScript syntax
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, subprocess, tempfile
+
+          for js_file in [
+              pathlib.Path("Sources/MakiDuo/Resources/PreviewAssets/preview.js"),
+              pathlib.Path("Sources/MakiDuo/Resources/PreviewAssets/diagram-theme.js"),
+          ]:
+              if js_file.exists():
+                  subprocess.run(["node", "--check", str(js_file)], check=True)
+
+          for html_path in [
+              pathlib.Path("Sources/MakiDuo/Resources/PreviewAssets/preview.html"),
+              pathlib.Path("site/index.html"),
+          ]:
+              text = html_path.read_text(encoding="utf-8")
+              scripts = re.findall(r"<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)</script>", text, flags=re.I)
+              for idx, block in enumerate(scripts):
+                  if not block.strip():
+                      continue
+                  with tempfile.NamedTemporaryFile("w", suffix=f"-{html_path.name}-{idx}.js", delete=True, encoding="utf-8") as tmp:
+                      tmp.write(block)
+                      tmp.flush()
+                      subprocess.run(["node", "--check", tmp.name], check=True)
+          print("Validated JS syntax cleanly.")
+          PY

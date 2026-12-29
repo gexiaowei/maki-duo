@@ -143,7 +143,7 @@ shasum -a 256 -c SHA256SUMS.txt
 git clone https://github.com/gexiaowei/maki-duo.git
 cd maki-duo
 
-swift run MakiDuoTestRunner      # 运行核心层单元测试
+swift test                       # 运行核心层单元测试
 ./scripts/build-app.sh           # 编译 Release 并打包为 dist/Maki Duo.app
 open "dist/Maki Duo.app"
 ```
@@ -159,7 +159,7 @@ open "dist/Maki Duo.app"
 
 ## 反馈与贡献
 
-遇到问题或有想法，欢迎到 [Issues](https://github.com/gexiaowei/maki-duo/issues) 反馈。提交 PR 前请先运行 `swift run MakiDuoTestRunner`，确认测试通过。
+遇到问题或有想法，欢迎到 [Issues](https://github.com/gexiaowei/maki-duo/issues) 反馈。提交 PR 前请先运行 `swift test`，确认测试通过。
 
 ## 许可证
 
