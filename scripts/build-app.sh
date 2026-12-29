@@ -7,30 +7,53 @@ cd "$ROOT_DIR"
 APP_DISPLAY_NAME="Maki Duo"
 EXECUTABLE_NAME="MakiDuo"
 BUNDLE_ID="com.makiduo.editor"
-APP_BUNDLE="$ROOT_DIR/dist/${APP_DISPLAY_NAME}.app"
+OUT_DIR="${OUT_DIR:-$ROOT_DIR/dist}"
+APP_BUNDLE="${APP_BUNDLE:-$OUT_DIR/${APP_DISPLAY_NAME}.app}"
 VERSION="${VERSION:-1.0.0}"
 BUILD_NUMBER="${BUILD_NUMBER:-1}"
+ARCH="${ARCH:-}"
+if [[ -z "$ARCH" && "${UNIVERSAL:-0}" == 1 ]]; then
+  ARCH="universal"
+fi
 if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
   echo "Expected VERSION=x.y.z and a positive integer BUILD_NUMBER" >&2
   exit 1
 fi
-
-echo "==> 1. Running MakiDuoCore automated unit tests..."
-swift run MakiDuoTestRunner
-
-echo "==> 2. Building Release binary ($EXECUTABLE_NAME)..."
-build=(swift build -c release)
-if [[ "${UNIVERSAL:-0}" == 1 ]]; then
-  build+=(--arch arm64 --arch x86_64)
+if [[ -n "$ARCH" && "$ARCH" != "arm64" && "$ARCH" != "x86_64" && "$ARCH" != "universal" ]]; then
+  echo "Expected ARCH to be arm64, x86_64, universal, or unset; got '$ARCH'" >&2
+  exit 1
 fi
+
+if [[ "${SKIP_TESTS:-0}" != 1 ]]; then
+  echo "==> 1. Running MakiDuoCore automated unit tests..."
+  swift run MakiDuoTestRunner
+else
+  echo "==> 1. Skipping unit tests (SKIP_TESTS=1)"
+fi
+
+echo "==> 2. Building Release binary ($EXECUTABLE_NAME${ARCH:+, arch=$ARCH})..."
+build=(swift build -c release)
+case "$ARCH" in
+  universal)
+    build+=(--arch arm64 --arch x86_64)
+    ;;
+  arm64|x86_64)
+    build+=(--arch "$ARCH")
+    ;;
+esac
 "${build[@]}" --product "$EXECUTABLE_NAME"
 
 BIN_DIR="$("${build[@]}" --show-bin-path)"
 BIN_PATH="$BIN_DIR/$EXECUTABLE_NAME"
-if [[ "${UNIVERSAL:-0}" == 1 ]]; then
-  archs="$(lipo -archs "$BIN_PATH")"
-  [[ " $archs " == *" arm64 "* && " $archs " == *" x86_64 "* ]] || { echo "Expected universal app, got $archs" >&2; exit 1; }
-fi
+archs="$(lipo -archs "$BIN_PATH")"
+case "$ARCH" in
+  universal)
+    [[ " $archs " == *" arm64 "* && " $archs " == *" x86_64 "* ]] || { echo "Expected universal app, got $archs" >&2; exit 1; }
+    ;;
+  arm64|x86_64)
+    [[ "$archs" == "$ARCH" ]] || { echo "Expected $ARCH app, got $archs" >&2; exit 1; }
+    ;;
+esac
 
 echo "==> 3. Assembling macOS .app bundle at: $APP_BUNDLE"
 rm -rf "$APP_BUNDLE"

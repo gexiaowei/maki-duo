@@ -1,6 +1,6 @@
 # 发布流程
 
-发布完全由 [`.github/workflows/macos.yml`](../.github/workflows/macos.yml) 驱动：推送形如 `vX.Y.Z` 的 tag，就会构建通用二进制（arm64 + x86_64）、签名、公证，并创建 GitHub Release。
+发布完全由 [`.github/workflows/macos.yml`](../.github/workflows/macos.yml) 驱动：推送形如 `vX.Y.Z` 的 tag，就会分别构建 Apple Silicon（`arm64`）和 Intel（`x86_64`）两个版本、签名、公证，并创建 GitHub Release。
 
 ## 一次性准备
 
@@ -35,11 +35,13 @@ base64 -i AuthKey_XXXXXXXXXX.p8 | pbcopy
    ```
 
 3. 在 Actions 页面观察 `macOS build and release`：
-   - `build`：测试并构建通用 `.app`；
-   - `release`：签名、公证、校验，然后发布 Release。
+   - `build`：运行测试并分别构建 `arm64` 与 `x86_64` 两个 `.app`；
+   - `release`：分别签名、公证、校验，然后发布 Release。
 4. 发布产物（在 Release 页面）：
-   - `Maki-Duo-<version>-universal.dmg`
-   - `Maki-Duo-<version>-universal.zip`
+   - `Maki-Duo-<version>-arm64.dmg`
+   - `Maki-Duo-<version>-arm64.zip`
+   - `Maki-Duo-<version>-x86_64.dmg`
+   - `Maki-Duo-<version>-x86_64.zip`
    - `SHA256SUMS.txt`
 5. Release notes 由 GitHub 自动生成，发布后可手动补充亮点说明。
 
@@ -52,9 +54,12 @@ base64 -i AuthKey_XXXXXXXXXX.p8 | pbcopy
 不带证书时可以只验证到 `.app`：
 
 ```bash
-UNIVERSAL=1 VERSION=1.0.0 ./scripts/build-app.sh
-codesign --verify --deep --strict "dist/Maki Duo.app"
-lipo -archs "dist/Maki Duo.app/Contents/MacOS/MakiDuo"   # 期望 x86_64 arm64
+rm -rf dist
+ARCH=arm64 OUT_DIR=dist/arm64 VERSION=1.0.0 ./scripts/build-app.sh
+ARCH=x86_64 OUT_DIR=dist/x86_64 SKIP_TESTS=1 VERSION=1.0.0 ./scripts/build-app.sh
+VERSION=1.0.0 ./scripts/package-release.sh --test
+lipo -archs "dist/arm64/Maki Duo.app/Contents/MacOS/MakiDuo"    # 期望 arm64
+lipo -archs "dist/x86_64/Maki Duo.app/Contents/MacOS/MakiDuo"   # 期望 x86_64
 ```
 
 ## 站点

@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/gexiaowei/maki-duo/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/gexiaowei/maki-duo?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&color=0a84ff"></a>
   <img alt="平台" src="https://img.shields.io/badge/macOS-14%2B-lightgrey">
-  <img alt="架构" src="https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-universal-lightgrey">
+  <img alt="架构" src="https://img.shields.io/badge/macOS-arm64%20%7C%20x86__64-lightgrey">
   <a href="LICENSE"><img alt="许可证" src="https://img.shields.io/badge/license-MIT-green"></a>
 </p>
 
@@ -39,11 +39,13 @@
 
 ## 下载与安装
 
-1. 打开 [Releases](https://github.com/gexiaowei/maki-duo/releases/latest)，下载 `Maki-Duo-*-universal.dmg`。
+1. 打开 [Releases](https://github.com/gexiaowei/maki-duo/releases/latest)，按你的 Mac 芯片下载对应安装包：
+   - **Apple Silicon（M 系列）**：`Maki-Duo-*-arm64.dmg`
+   - **Intel**：`Maki-Duo-*-x86_64.dmg`
 2. 双击打开，把 **Maki Duo** 拖进「应用程序」。
 3. 启动即可使用。正式版已通过 Apple 公证，不会弹出「无法验证开发者」的提示。
 
-> **系统要求**：macOS 14 Sonoma 及以上，同时支持 Apple Silicon 与 Intel。
+> **系统要求**：macOS 14 Sonoma 及以上，提供 Apple Silicon（`arm64`）与 Intel（`x86_64`）独立安装包。
 
 想校验下载文件？Releases 里附带 `SHA256SUMS.txt`：
 

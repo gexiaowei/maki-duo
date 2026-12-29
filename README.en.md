@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/gexiaowei/maki-duo/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/gexiaowei/maki-duo?color=0a84ff"></a>
   <img alt="Platform" src="https://img.shields.io/badge/macOS-14%2B-lightgrey">
-  <img alt="Architecture" src="https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-universal-lightgrey">
+  <img alt="Architecture" src="https://img.shields.io/badge/macOS-arm64%20%7C%20x86__64-lightgrey">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-green"></a>
 </p>
 
@@ -43,10 +43,12 @@
 
 ## Install
 
-1. Download `Maki-Duo-*-universal.dmg` from [Releases](https://github.com/gexiaowei/maki-duo/releases/latest).
+1. Download the matching installer from [Releases](https://github.com/gexiaowei/maki-duo/releases/latest):
+   - **Apple Silicon (M-series)**: `Maki-Duo-*-arm64.dmg`
+   - **Intel**: `Maki-Duo-*-x86_64.dmg`
 2. Open it and drag **Maki Duo** into Applications.
 
-Requires macOS 14 Sonoma or later. Release builds are universal (Apple Silicon + Intel), signed and notarized by Apple. Verify downloads with `shasum -a 256 -c SHA256SUMS.txt`.
+Requires macOS 14 Sonoma or later. Separate Apple Silicon (`arm64`) and Intel (`x86_64`) builds are signed and notarized by Apple. Verify downloads with `shasum -a 256 -c SHA256SUMS.txt`.
 
 ## Build from source
 
