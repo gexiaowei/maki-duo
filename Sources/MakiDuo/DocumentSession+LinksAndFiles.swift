@@ -539,13 +539,20 @@ extension DocumentSession {
         if panel.runModal() == .OK, let folder = panel.url {
             let destURL = folder.appendingPathComponent(oldURL.lastPathComponent)
             let oldRecoveryKey = currentRecoveryKey
+            let priorDiskBaseline = lastKnownDiskContent
             do {
                 suppressFileWatcherUntilUptime = ProcessInfo.processInfo.systemUptime + 0.5
                 try FileManager.default.moveItem(at: oldURL, to: destURL)
-                DraftRecoveryStore.shared.removeDraft(forKey: oldRecoveryKey)
                 MarkdownLinter.invalidateFileExistenceCache()
                 fileURL = destURL
-                recordDiskBaseline(for: destURL, content: markdownText)
+                let movedDiskContent = (try? String(contentsOf: destURL, encoding: .utf8)) ?? priorDiskBaseline ?? markdownText
+                recordDiskBaseline(for: destURL, content: movedDiskContent)
+                if isDirty {
+                    persistCurrentDraftSynchronously()
+                }
+                if currentRecoveryKey != oldRecoveryKey {
+                    DraftRecoveryStore.shared.removeDraft(forKey: oldRecoveryKey)
+                }
                 fileWatcher?.watch(url: destURL)
                 showToast(L10n.tr("toast.moved_file", destURL.deletingLastPathComponent().lastPathComponent))
             } catch {

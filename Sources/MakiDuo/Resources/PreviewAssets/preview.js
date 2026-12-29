@@ -1212,7 +1212,13 @@
       const slotId = card.dataset.slot;
       const cacheKey = engine + ':' + slotId;
       const code = decodeURIComponent(card.dataset.code || '');
-      const contentCacheKey = engine + ':dark=' + (currentConfig.isDark ? '1' : '0') + ':' + code;
+      const diagramThemeSig = [
+        currentConfig.theme || 'typora',
+        currentConfig.isDark ? '1' : '0',
+        currentConfig.diagramAccent || '',
+        currentConfig.diagramCanvas || ''
+      ].join('|');
+      const contentCacheKey = engine + ':' + diagramThemeSig + ':' + code;
       const stage = document.getElementById('stage-' + slotId) || card.querySelector('.maki-diagram-stage');
       const errBox = document.getElementById('err-' + slotId) || card.querySelector('.maki-syntax-banner');
       const errMsg = document.getElementById('errmsg-' + slotId) || (errBox && errBox.querySelector('span span'));
@@ -1460,9 +1466,16 @@
     return frag;
   }
 
-  // Block-level DOM Diffing Helpers (preserves unchanged diagrams, KaTeX formulas, and images across keystrokes)
-  function computeBlockSignature(el) {
-    if (!el || el.nodeType !== Node.ELEMENT_NODE) return '';
+  // Block-level DOM Diffing Helpers (preserves unchanged diagrams, KaTeX formulas, images, and top-level text nodes)
+  function computeBlockSignature(node) {
+    if (!node) return '';
+    if (node.nodeType === Node.TEXT_NODE) {
+      return 'TXT|' + (node.nodeValue || '');
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) {
+      return 'NODE|' + node.nodeType + '|' + (node.nodeValue || '');
+    }
+    const el = node;
     if (el.classList.contains('maki-diagram-card')) {
       return 'DIAG|' + (el.dataset.engine || '') + '|' + (el.dataset.code || '');
     }
@@ -1478,6 +1491,7 @@
 
   function updateBlockLineMetadata(existing, incoming) {
     if (!existing || !incoming) return;
+    if (existing.nodeType !== Node.ELEMENT_NODE || incoming.nodeType !== Node.ELEMENT_NODE) return;
     const oldStart = existing.dataset.lineStart ? parseInt(existing.dataset.lineStart, 10) : NaN;
     const newStart = incoming.dataset.lineStart ? parseInt(incoming.dataset.lineStart, 10) : NaN;
     const lineDelta = (!Number.isNaN(oldStart) && !Number.isNaN(newStart)) ? (newStart - oldStart) : 0;
@@ -1549,16 +1563,19 @@
   }
 
   function reconcilePreviewBlocks(container, cleanFragment, forceFullReplace) {
-    const incoming = Array.from(cleanFragment.children);
+    const incoming = Array.from(cleanFragment.childNodes);
     for (const inc of incoming) {
       inc._makiSig = computeBlockSignature(inc);
     }
 
-    const existing = Array.from(container.children);
-    if (forceFullReplace || existing.length === 0 || existing.some(el => !el._makiSig)) {
+    const existing = Array.from(container.childNodes);
+    if (forceFullReplace || existing.length === 0 || existing.some(n => !n._makiSig)) {
       container.replaceChildren(cleanFragment);
       upgradeCalloutsAndTaskLists(container);
       runKaTeXOnElement(container);
+      Array.from(container.childNodes).forEach((n) => {
+        if (!n._makiSig) n._makiSig = computeBlockSignature(n);
+      });
       return Array.from(container.querySelectorAll('.maki-diagram-card'));
     }
 
@@ -1606,7 +1623,7 @@
         }
         bucket.push(node);
       }
-      if (node.classList.contains('maki-diagram-card')) {
+      if (node.nodeType === Node.ELEMENT_NODE && node.classList.contains('maki-diagram-card')) {
         const eng = node.dataset.engine || '';
         const oldSlot = node.dataset.slot || '';
         const cached = lastValidSVGCache.get(eng + ':' + oldSlot);
@@ -1618,7 +1635,6 @@
 
     const newMidEnd = newLen - suffix;
     const desiredMiddle = [];
-    const newlyCreatedRoots = [];
 
     for (let j = prefix; j < newMidEnd; j++) {
       const inc = incoming[j];
@@ -1627,8 +1643,16 @@
         const reused = bucket.shift();
         updateBlockLineMetadata(reused, inc);
         desiredMiddle.push(reused);
+      } else if (inc.nodeType !== Node.ELEMENT_NODE) {
+        const holder = document.createElement('div');
+        holder.appendChild(inc);
+        runKaTeXOnElement(holder);
+        Array.from(holder.childNodes).forEach((child) => {
+          child._makiSig = computeBlockSignature(child);
+          desiredMiddle.push(child);
+        });
       } else {
-        // Prepare new block inside a temporary wrapper so callout / table upgrades can replace it cleanly
+        // Prepare new element block inside a temporary wrapper so callout / table upgrades can replace it cleanly
         const holder = document.createElement('div');
         holder.appendChild(inc);
         upgradeCalloutsAndTaskLists(holder);
@@ -1636,7 +1660,7 @@
         upgraded._makiSig = inc._makiSig;
         runKaTeXOnElement(upgraded);
 
-        if (upgraded.classList.contains('maki-diagram-card')) {
+        if (upgraded.classList && upgraded.classList.contains('maki-diagram-card')) {
           const eng = upgraded.dataset.engine || '';
           const newSlot = upgraded.dataset.slot || '';
           const fallbackSVG = evictedDiagramSVGByEngine.get(eng);
@@ -1645,7 +1669,6 @@
           }
         }
         desiredMiddle.push(upgraded);
-        newlyCreatedRoots.push(upgraded);
       }
     }
 

@@ -296,6 +296,37 @@ try {
   window.mermaid.render = origMermaidRender;
 }
 
+// Regression 3: Switching custom themes with identical isDark but different diagramAccent invalidates diagram SVG cache
+const sameDiagramMD = '# Theme Cache\n\n~~~dot\ndigraph G { NodeA -> NodeB; }\n~~~';
+await renderMakiDocument({
+  markdown: sameDiagramMD,
+  config: {theme: 'custom:green', isDark: false, diagramAccent: '#0f9d58', diagramCanvas: '#f5fbf7'}
+});
+const greenStroke = document.querySelector('#doc-container .maki-diagram-stage svg g.node path, #doc-container .maki-diagram-stage svg g.node polygon, #doc-container .maki-diagram-stage svg g.node ellipse')?.getAttribute('stroke')?.toLowerCase();
+check(greenStroke === '#0f9d58', 'Expected green stroke #0f9d58, got ' + greenStroke);
+
+await renderMakiDocument({
+  markdown: sameDiagramMD,
+  config: {theme: 'custom:crimson', isDark: false, diagramAccent: '#dc2626', diagramCanvas: '#fff8f8'}
+});
+const crimsonStroke = document.querySelector('#doc-container .maki-diagram-stage svg g.node path, #doc-container .maki-diagram-stage svg g.node polygon, #doc-container .maki-diagram-stage svg g.node ellipse')?.getAttribute('stroke')?.toLowerCase();
+check(crimsonStroke === '#dc2626', 'Expected crimson stroke #dc2626 after theme override change, got ' + crimsonStroke);
+
+// Regression 4: Top-level text nodes alongside raw HTML blocks reconcile cleanly
+await renderMakiDocument({
+  markdown: '<div>raw block</div>\nhello\n',
+  config: {theme: 'typora', isDark: false}
+});
+const keptRawDiv = document.querySelector('#doc-container > div');
+check(document.getElementById('doc-container').textContent.includes('hello'), 'Initial top-level text node rendered');
+
+await renderMakiDocument({
+  markdown: '<div>raw block</div>\nworld\n',
+  config: {theme: 'typora', isDark: false}
+});
+check(document.querySelector('#doc-container > div') === keptRawDiv, 'Unchanged raw HTML div preserved');
+check(document.getElementById('doc-container').textContent.includes('world') && !document.getElementById('doc-container').textContent.includes('hello'), 'Top-level text node updated from hello to world');
+
 return 'Passed diagram, custom theme, preview security, and incremental DOM diff checks';
 """#
 
