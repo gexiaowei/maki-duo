@@ -648,20 +648,20 @@
           <svg class="maki-ico" viewBox="0 0 16 16"><rect x="2.2" y="3" width="11.6" height="10" rx="2"/><circle cx="5.6" cy="6.2" r="1.1"/><path d="M2.6 11.2l3.1-2.8a1 1 0 0 1 1.35 0l2.1 1.9 1.65-1.5a1 1 0 0 1 1.35 0l1.35 1.3"/></svg>
           <span>PNG</span>
         </button>
-        <button class="maki-mini-btn" onclick="closeLightbox()">
+        <button class="maki-mini-btn" id="lb-close-btn" onclick="closeLightbox()">
           <svg class="maki-ico" viewBox="0 0 16 16"><path d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6"/></svg>
-          <span>关闭</span>
+          <span id="lb-close-label">关闭</span>
         </button>
       </div>
     </div>
     <div class="lb-canvas" id="lb-viewport">
       <div id="lb-transform-box"></div>
       <div class="lb-hud">
-        <button class="maki-mini-btn icon-only" onclick="zoomLightboxBy(-0.2)" title="缩小">
+        <button class="maki-mini-btn icon-only" id="lb-zoom-out-btn" onclick="zoomLightboxBy(-0.2)" title="缩小">
           <svg class="maki-ico" viewBox="0 0 16 16"><path d="M3.5 8h9"/></svg>
         </button>
         <span id="lb-zoom-label" style="font-family:var(--font-mono);width:48px;text-align:center;">100%</span>
-        <button class="maki-mini-btn icon-only" onclick="zoomLightboxBy(0.2)" title="放大">
+        <button class="maki-mini-btn icon-only" id="lb-zoom-in-btn" onclick="zoomLightboxBy(0.2)" title="放大">
           <svg class="maki-ico" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></svg>
         </button>
         <button class="maki-mini-btn" onclick="resetLightboxTransform()">
@@ -682,6 +682,63 @@
 <script src="maki://bundle/nomnoml.min.js"></script>
 <script src="maki://bundle/diagram-theme.js"></script>
 <script>
+  // Localized UI strings (overridden by Swift via config.i18n)
+  const DEFAULT_I18N = {
+    lightboxTitle: 'Diagram Preview',
+    close: 'Close',
+    zoomOut: 'Zoom Out',
+    zoomIn: 'Zoom In',
+    fullscreen: 'Expand',
+    source: 'Source',
+    locate: 'Locate',
+    copy: 'Copy',
+    copied: 'Copied',
+    addRow: '+ Row',
+    addRowTip: 'Insert row below',
+    delRow: '− Row',
+    delRowTip: 'Delete current row',
+    moveUpTip: 'Move row up',
+    moveDownTip: 'Move row down',
+    addCol: '+ Col',
+    addColTip: 'Insert column right',
+    colPrefix: 'Col ',
+    delCol: '− Col',
+    delColTip: 'Delete current column',
+    alignLeft: 'L',
+    alignLeftTip: 'Align column left',
+    alignCenter: 'C',
+    alignCenterTip: 'Align column center',
+    alignRight: 'R',
+    alignRightTip: 'Align column right',
+    editModal: 'Table Editor',
+    editModalTip: 'Edit this table in the visual editor',
+    sourceTip: 'Jump to table source',
+    markmapRoot: 'Architecture',
+    plantumlRendering: 'Rendering PlantUML (Privacy mode: %@)...',
+    diagramStalePrefix: 'Syntax incomplete (showing last valid diagram): ',
+    diagramWaiting: 'Waiting for valid diagram syntax...',
+    diagramSyntaxPrefix: 'Syntax hint: ',
+    plantumlNotFound: 'Local plantuml command not found',
+    invalidRegex: 'Invalid regular expression'
+  };
+
+  function t(key) {
+    return (currentConfig && currentConfig.i18n && currentConfig.i18n[key]) || DEFAULT_I18N[key] || key;
+  }
+
+  function applyStaticLocalizedLabels() {
+    const lbTitle = document.getElementById('lb-title');
+    if (lbTitle && !document.getElementById('maki-lightbox').classList.contains('open')) {
+      lbTitle.textContent = t('lightboxTitle');
+    }
+    const lbClose = document.getElementById('lb-close-label');
+    if (lbClose) lbClose.textContent = t('close');
+    const zOut = document.getElementById('lb-zoom-out-btn');
+    if (zOut) zOut.title = t('zoomOut');
+    const zIn = document.getElementById('lb-zoom-in-btn');
+    if (zIn) zIn.title = t('zoomIn');
+  }
+
   // Maki Duo "Optical Duotone" Vector Icon System (Indigo structure + Cyan-Teal optical accent, matching Nano Banana toolbar icons!)
   const MAKI_ICONS = {
     expand:   `<svg class="maki-ico" viewBox="0 0 16 16"><path d="M6 2.5H3.5a1 1 0 0 0-1 1V6M13.5 10v2.5a1 1 0 0 1-1 1H10"/><path class="accent" d="M10 2.5h2.5a1 1 0 0 1 1 1V6M2.5 10v2.5a1 1 0 0 0 1 1H6"/></svg>`,
@@ -843,16 +900,16 @@
           <div class="maki-diagram-bar">
             <span class="maki-engine-tag"><span class="maki-dot" id="dot-${slotId}"></span>${diagramMap[lang].label}</span>
             <div class="maki-diagram-actions">
-              <button class="maki-mini-btn" onclick="openDiagramLightbox('${slotId}', '${diagramMap[lang].label}')">${MAKI_ICONS.expand}<span>全屏</span></button>
+              <button class="maki-mini-btn" onclick="openDiagramLightbox('${slotId}', '${diagramMap[lang].label}')">${MAKI_ICONS.expand}<span>${escapeHTML(t('fullscreen'))}</span></button>
               <button class="maki-mini-btn" onclick="copyDiagramPNG('${slotId}', this)">${MAKI_ICONS.image}<span>PNG</span></button>
               <button class="maki-mini-btn" onclick="copyDiagramSVG('${slotId}', this)">${MAKI_ICONS.code}<span>SVG</span></button>
-              <button class="maki-mini-btn" onclick="jumpToSource(${startLine})">${MAKI_ICONS.locate}<span>源码</span></button>
+              <button class="maki-mini-btn" onclick="jumpToSource(${startLine})">${MAKI_ICONS.locate}<span>${escapeHTML(t('source'))}</span></button>
             </div>
           </div>
           <div class="maki-diagram-stage" id="stage-${slotId}" ondblclick="openDiagramLightbox('${slotId}', '${diagramMap[lang].label}')"></div>
           <div class="maki-syntax-banner" id="err-${slotId}">
             <span style="display:inline-flex;align-items:center;gap:6px;">${MAKI_ICONS.warning}<span id="errmsg-${slotId}"></span></span>
-            <button class="maki-mini-btn" onclick="jumpToSource(${startLine})">${MAKI_ICONS.locate}<span>定位</span></button>
+            <button class="maki-mini-btn" onclick="jumpToSource(${startLine})">${MAKI_ICONS.locate}<span>${escapeHTML(t('locate'))}</span></button>
           </div>
         </div>`;
     }
@@ -883,7 +940,7 @@
       <div class="maki-code-card" data-line-start="${startLine}" data-line-end="${endLine}">
         <div class="maki-code-header">
           <span class="maki-code-lang">${escapeHTML(langDisplay)} ${pathChip}</span>
-          <button class="maki-mini-btn" data-raw="${encodedRaw}" onclick="copyRawCode(this)">${MAKI_ICONS.copy}<span>复制</span></button>
+          <button class="maki-mini-btn" data-raw="${encodedRaw}" onclick="copyRawCode(this)">${MAKI_ICONS.copy}<span>${escapeHTML(t('copy'))}</span></button>
         </div>
         <pre><code class="hljs">${highlighted}</code></pre>
       </div>`;
@@ -1048,7 +1105,7 @@
       return s;
     };
 
-    leftGroup.appendChild(mkBtn('+ 行', '在当前行下方插入一行', () => {
+    leftGroup.appendChild(mkBtn(t('addRow'), t('addRowTip'), () => {
       let tbody = tbl.querySelector('tbody');
       if (!tbody) {
         tbody = document.createElement('tbody');
@@ -1069,7 +1126,7 @@
       commitTable();
     }));
 
-    leftGroup.appendChild(mkBtn('− 行', '删除当前行', () => {
+    leftGroup.appendChild(mkBtn(t('delRow'), t('delRowTip'), () => {
       const tbody = tbl.querySelector('tbody');
       if (!tbody || tbody.children.length <= 1) return;
       const targetIdx = (activeRowIdx >= 0 && activeRowIdx < tbody.children.length) ? activeRowIdx : tbody.children.length - 1;
@@ -1078,7 +1135,7 @@
       commitTable();
     }));
 
-    leftGroup.appendChild(mkBtn('↑', '上移当前行', () => {
+    leftGroup.appendChild(mkBtn('↑', t('moveUpTip'), () => {
       const tbody = tbl.querySelector('tbody');
       if (!tbody || activeRowIdx <= 0 || activeRowIdx >= tbody.children.length) return;
       const row = tbody.children[activeRowIdx];
@@ -1087,7 +1144,7 @@
       commitTable();
     }));
 
-    leftGroup.appendChild(mkBtn('↓', '下移当前行', () => {
+    leftGroup.appendChild(mkBtn('↓', t('moveDownTip'), () => {
       const tbody = tbl.querySelector('tbody');
       if (!tbody || activeRowIdx < 0 || activeRowIdx >= tbody.children.length - 1) return;
       const row = tbody.children[activeRowIdx];
@@ -1098,12 +1155,12 @@
 
     leftGroup.appendChild(mkSep());
 
-    leftGroup.appendChild(mkBtn('+ 列', '在当前列右侧插入一列', () => {
+    leftGroup.appendChild(mkBtn(t('addCol'), t('addColTip'), () => {
       const headTr = tbl.querySelector('thead tr');
       if (!headTr) return;
       const insertCol = Math.min(headTr.children.length, activeColIdx + 1);
       const th = document.createElement('th');
-      th.textContent = '列 ' + (headTr.children.length + 1);
+      th.textContent = t('colPrefix') + (headTr.children.length + 1);
       bindEditableCell(th);
       headTr.insertBefore(th, headTr.children[insertCol] || null);
       tbl.querySelectorAll('tbody tr').forEach(tr => {
@@ -1114,7 +1171,7 @@
       commitTable();
     }));
 
-    leftGroup.appendChild(mkBtn('− 列', '删除当前列', () => {
+    leftGroup.appendChild(mkBtn(t('delCol'), t('delColTip'), () => {
       const headTr = tbl.querySelector('thead tr');
       if (!headTr || headTr.children.length <= 1) return;
       const targetCol = Math.min(headTr.children.length - 1, Math.max(0, activeColIdx));
@@ -1140,9 +1197,9 @@
       commitTable();
     };
 
-    const alignLeftBtn = mkBtn('左', '当前列左对齐', () => setColAlign('left'));
-    const alignCenterBtn = mkBtn('中', '当前列居中', () => setColAlign('center'));
-    const alignRightBtn = mkBtn('右', '当前列右对齐', () => setColAlign('right'));
+    const alignLeftBtn = mkBtn(t('alignLeft'), t('alignLeftTip'), () => setColAlign('left'));
+    const alignCenterBtn = mkBtn(t('alignCenter'), t('alignCenterTip'), () => setColAlign('center'));
+    const alignRightBtn = mkBtn(t('alignRight'), t('alignRightTip'), () => setColAlign('right'));
 
     const updateAlignButtons = () => {
       const headTr = tbl.querySelector('thead tr');
@@ -1160,10 +1217,10 @@
     leftGroup.appendChild(alignCenterBtn);
     leftGroup.appendChild(alignRightBtn);
 
-    rightGroup.appendChild(mkBtn('弹窗编辑', '在可视化弹窗中编辑此表格', () => {
+    rightGroup.appendChild(mkBtn(t('editModal'), t('editModalTip'), () => {
       postBridge({ type: 'openTableEditor', startLine: startLine, endLine: endLine });
     }));
-    rightGroup.appendChild(mkBtn('源码', '跳转到表格源码', () => {
+    rightGroup.appendChild(mkBtn(t('source'), t('sourceTip'), () => {
       jumpToSource(startLine);
     }));
 
@@ -1267,7 +1324,7 @@
   // Built-in Offline Markmap SVG Mindmap Renderer (100% unified with Mermaid / DOT / Nomnoml!)
   function renderOfflineMarkmapSVG(markdownSource, isDark) {
     const lines = markdownSource.split('\n').map(l => l.trimEnd()).filter(l => l.trim().length > 0);
-    const root = { label: '技术方案', children: [] };
+    const root = { label: t('markmapRoot'), children: [] };
     const stack = [{ level: 0, node: root }];
 
     lines.forEach((raw, idx) => {
@@ -1710,7 +1767,8 @@
           svgMarkup = renderOfflineMarkmapSVG(code, currentConfig.isDark);
         } else if (engine === 'plantuml' || engine === 'puml') {
           // Request local CLI or configured PlantUML rendering from Swift host
-          stage.innerHTML = `<div style="font-size:12px;color:var(--fg-sub);padding:12px;">正在渲染 PlantUML（隐私模式：${escapeHTML(currentConfig.plantUMLMode)}）...</div>`;
+          const renderingMsg = t('plantumlRendering').replace('%@', String(currentConfig.plantUMLMode || ''));
+          stage.innerHTML = `<div style="font-size:12px;color:var(--fg-sub);padding:12px;">${escapeHTML(renderingMsg)}</div>`;
           const p = new Promise(resolve => {
             pendingPlantUMLResolvers.set(slotId, resolve);
           });
@@ -1734,10 +1792,10 @@
         if (lastValidSVGCache.has(cacheKey)) {
           stage.innerHTML = lastValidSVGCache.get(cacheKey);
           stage.classList.add('stale');
-          errMsg.textContent = '语法待闭合（已保留上一帧图表）：' + cleanErr;
+          errMsg.textContent = t('diagramStalePrefix') + cleanErr;
         } else {
-          stage.innerHTML = `<div style="font-size:12px;color:var(--fg-sub);padding:14px;">等待图表语法闭合...</div>`;
-          errMsg.textContent = '语法提示：' + cleanErr;
+          stage.innerHTML = `<div style="font-size:12px;color:var(--fg-sub);padding:14px;">${escapeHTML(t('diagramWaiting'))}</div>`;
+          errMsg.textContent = t('diagramSyntaxPrefix') + cleanErr;
         }
         dot.classList.add('warn');
         errBox.classList.add('visible');
@@ -1771,7 +1829,7 @@
         stage.innerHTML = lastValidSVGCache.get(cacheKey);
         stage.classList.add('stale');
       } else {
-        stage.innerHTML = `<div style="font-size:12px;color:var(--fg-sub);padding:12px;">${escapeHTML(errorOrNull || '未检测到本机 plantuml 命令')}</div>`;
+        stage.innerHTML = `<div style="font-size:12px;color:var(--fg-sub);padding:12px;">${escapeHTML(errorOrNull || t('plantumlNotFound'))}</div>`;
       }
       if (errMsg && errorOrNull) errMsg.textContent = errorOrNull;
       if (errBox && errorOrNull) errBox.classList.add('visible');
@@ -1796,6 +1854,10 @@
     }, payload.config || {});
 
     const htmlEl = document.documentElement;
+    if (currentConfig.htmlLang) {
+      htmlEl.setAttribute('lang', currentConfig.htmlLang);
+    }
+    applyStaticLocalizedLabels();
     const effectiveDark = (currentConfig.forceDark || currentConfig.theme === 'nord') ? true : !!currentConfig.isDark;
     currentConfig.isDark = effectiveDark;
 
@@ -1981,7 +2043,7 @@
           type: 'previewFindState',
           total: 0,
           activeIndex: -1,
-          error: (err && err.message) ? err.message : '无效正则表达式'
+          error: (err && err.message) ? err.message : t('invalidRegex')
         });
       }
       return;
@@ -2135,14 +2197,14 @@
   function copyRawCode(btn) {
     const raw = decodeURIComponent(btn.dataset.raw || '');
     postBridge({ type: 'copyText', text: raw });
-    flashButtonSuccess(btn, '已复制');
+    flashButtonSuccess(btn, t('copied'));
   }
 
   function copyDiagramSVG(slotId, btn) {
     const svg = document.querySelector('#stage-' + slotId + ' svg');
     if (!svg) return;
     postBridge({ type: 'copyText', text: new XMLSerializer().serializeToString(svg) });
-    flashButtonSuccess(btn, '已复制');
+    flashButtonSuccess(btn, t('copied'));
   }
 
   // Rasterize SVG at 2x Retina onto offscreen Canvas and send PNG Data to macOS NSPasteboard!
@@ -2151,7 +2213,7 @@
     if (!svg) return;
     rasterizeSVGToPNG(svg, (dataUrl) => {
       postBridge({ type: 'copyPNGDataURL', dataURL: dataUrl });
-      flashButtonSuccess(btn, '已复制');
+      flashButtonSuccess(btn, t('copied'));
     });
   }
 

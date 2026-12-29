@@ -39,7 +39,7 @@ public final class AuxiliaryPreviewWindowManager: NSObject, NSWindowDelegate {
 
         let hostingController = NSHostingController(rootView: rootView)
         let window = NSWindow(contentViewController: hostingController)
-        window.title = "预览 — \(session.displayTitle)"
+        window.title = L10n.tr("aux.window_title", session.displayTitle)
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         window.titlebarAppearsTransparent = false
         window.toolbarStyle = .unifiedCompact
@@ -69,6 +69,14 @@ public final class AuxiliaryPreviewWindowManager: NSObject, NSWindowDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
+    public func refreshWindowTitles() {
+        for (windowNumber, session) in sessionsByWindowNumber {
+            if let window = windowsBySessionID[session.id], window.windowNumber == windowNumber {
+                window.title = L10n.tr("aux.window_title", session.displayTitle)
+            }
+        }
+    }
+
     public func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
         if let session = sessionsByWindowNumber.removeValue(forKey: window.windowNumber) {
@@ -85,13 +93,15 @@ private struct AuxiliaryPreviewRootView: View {
     var onOpenNewMarkdown: ((URL) -> Void)?
 
     var body: some View {
+        let _ = settings.languageRevision
         MakiPreviewWebView(
             session: session,
             settings: settings,
             onOpenMarkdownInNewWindow: onOpenNewMarkdown
         )
         .frame(minWidth: 460, minHeight: 420)
-        .navigationTitle("预览 — \(session.displayTitle)")
+        .navigationTitle(L10n.tr("aux.window_title", session.displayTitle))
+        .environment(\.locale, settings.effectiveLocale)
         .toolbar {
             if #available(macOS 26.0, *) {
                 ToolbarItem(placement: .primaryAction) {
@@ -110,14 +120,14 @@ private struct AuxiliaryPreviewRootView: View {
         MakiToolbarCapsule {
             MakiToolbarIconButton(
                 icon: .tabLinks,
-                help: "同步滚动",
+                help: L10n.tr("toolbar.sync_scroll"),
                 isSelected: settings.syncScrollEnabled
             ) {
                 settings.syncScrollEnabled.toggle()
             }
             MakiToolbarIconButton(
                 icon: .actionAuxDock,
-                help: "归位"
+                help: L10n.tr("aux.dock_back")
             ) {
                 onDockBack()
             }

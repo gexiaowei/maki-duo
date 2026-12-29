@@ -21,9 +21,9 @@ public enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
 
     public var subtitle: String {
         switch self {
-        case .pdf: return "矢量文档"
-        case .html: return "离线单文件"
-        case .png: return "2x Retina"
+        case .pdf: return L10n.tr("export.format.pdf.subtitle")
+        case .html: return L10n.tr("export.format.html.subtitle")
+        case .png: return L10n.tr("export.format.png.subtitle")
         }
     }
 
@@ -54,8 +54,8 @@ public enum PDFPaginationStyle: String, CaseIterable, Identifiable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .continuousSinglePage: return "连续长页（无分页）"
-        case .paginatedA4: return "A4 分页"
+        case .continuousSinglePage: return L10n.tr("export.pagination.continuous")
+        case .paginatedA4: return L10n.tr("export.pagination.a4")
         }
     }
 }
@@ -68,8 +68,8 @@ public enum ExportColorAppearance: String, CaseIterable, Identifiable, Sendable 
 
     public var displayName: String {
         switch self {
-        case .forceLightPaper: return "浅色白底"
-        case .matchCurrentWindow: return "当前主题"
+        case .forceLightPaper: return L10n.tr("export.appearance.light")
+        case .matchCurrentWindow: return L10n.tr("export.appearance.current")
         }
     }
 }
@@ -174,7 +174,7 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
         completeReady(with: .failure(NSError(
             domain: "MakiDuoExport",
             code: 4,
-            userInfo: [NSLocalizedDescriptionKey: "导出渲染进程意外终止，请重试"]
+            userInfo: [NSLocalizedDescriptionKey: L10n.tr("export.error.process_terminated")]
         )))
     }
 
@@ -198,7 +198,7 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
         panel.canCreateDirectories = true
         panel.nameFieldStringValue = "\(cleanBase).\(options.format.fileExtension)"
         panel.allowedContentTypes = [options.format.utType]
-        panel.prompt = "导出 \(options.format.title)"
+        panel.prompt = L10n.tr("export.panel.prompt", options.format.title)
 
         guard panel.runModal() == .OK else {
             return nil
@@ -221,13 +221,13 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
                 options: options,
                 destinationURL: destinationURL
             )
-            session.showToast("✓ 已导出 \(destinationURL.lastPathComponent)")
+            session.showToast(L10n.tr("export.toast.success", destinationURL.lastPathComponent))
             if options.openAfterExport {
                 NSWorkspace.shared.open(destinationURL)
             }
             return nil
         } catch {
-            session.showToast("⚠ 导出失败：\(error.localizedDescription)")
+            session.showToast(L10n.tr("export.toast.failed", error.localizedDescription))
             return error
         }
     }
@@ -241,7 +241,7 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
         guard let destURL = chooseDestinationURL(session: session, options: options) else {
             return false
         }
-        session.showToast("正在导出 \(options.format.title)…")
+        session.showToast(L10n.tr("export.toast.exporting", options.format.title))
         let error = await exportToDestination(
             session: session,
             settings: settings,
@@ -294,7 +294,7 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
                 exporter.teardown()
             }
         } catch {
-            session.showToast("⚠ 打印准备失败：\(error.localizedDescription)")
+            session.showToast(L10n.tr("export.toast.print_failed", error.localizedDescription))
             exporter.teardown()
         }
     }
@@ -384,7 +384,7 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
                 self?.completeReady(with: .failure(NSError(
                     domain: "MakiDuoExport",
                     code: 5,
-                    userInfo: [NSLocalizedDescriptionKey: "导出引擎初始化超时，请检查应用资源完整性"]
+                    userInfo: [NSLocalizedDescriptionKey: L10n.tr("export.error.init_timeout")]
                 )))
             }
             if let url = URL(string: "maki://bundle/preview.html") {
@@ -393,7 +393,7 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
                 self.completeReady(with: .failure(NSError(
                     domain: "MakiDuoExport",
                     code: 6,
-                    userInfo: [NSLocalizedDescriptionKey: "无效的预览模板地址"]
+                    userInfo: [NSLocalizedDescriptionKey: L10n.tr("export.error.invalid_template_url")]
                 )))
             }
         }
@@ -404,7 +404,7 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
                 let indent = String(repeating: "  ", count: max(0, item.level - 1))
                 return "\(indent)- [\(item.title)](#\(item.slug))"
             }.joined(separator: "\n")
-            finalMarkdown = "## 目录\n\n\(tocLines)\n\n---\n\n\(session.markdownText)"
+            finalMarkdown = "## \(L10n.tr("export.toc_heading"))\n\n\(tocLines)\n\n---\n\n\(session.markdownText)"
         } else {
             finalMarkdown = session.markdownText
         }
@@ -424,7 +424,8 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
             "enableMarkmap": settings.enableMarkmap,
             "enableNomnoml": settings.enableNomnoml,
             "plantUMLMode": settings.plantUMLMode.displayName,
-            "plantUMLServer": settings.plantUMLCustomServerURL
+            "plantUMLServer": settings.plantUMLCustomServerURL,
+            "i18n": MakiPreviewWebView.localizedPreviewStrings()
         ]
         if let accent = resolvedTheme.accentHex(isDark: exportDark) {
             exportConfig["diagramAccent"] = accent
@@ -450,7 +451,7 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
         }
 
         guard let dict = rawResult as? [String: Any] else {
-            throw NSError(domain: "MakiDuoExport", code: 1, userInfo: [NSLocalizedDescriptionKey: "无法获取渲染快照尺寸"])
+            throw NSError(domain: "MakiDuoExport", code: 1, userInfo: [NSLocalizedDescriptionKey: L10n.tr("export.error.snapshot_size")])
         }
 
         let measuredWidth = CGFloat((dict["width"] as? Double) ?? Double(exportWidth))
@@ -618,10 +619,11 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
 
         let cleanTitle = title.replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
         let darkStr = meta.isDark ? "true" : "false"
+        let htmlLang = settings.resolvedLanguage.htmlLang
 
         return """
         <!DOCTYPE html>
-        <html lang="zh-CN" class="maki-export-clean" data-theme="\(meta.themeAttr)" data-dark="\(darkStr)" style="--base-size:\(Int(settings.editorFontSize))px;--line-height:\(settings.lineHeightMultiple);--max-width:\(Int(settings.maxContentWidth))px;">
+        <html lang="\(htmlLang)" class="maki-export-clean" data-theme="\(meta.themeAttr)" data-dark="\(darkStr)" style="--base-size:\(Int(settings.editorFontSize))px;--line-height:\(settings.lineHeightMultiple);--max-width:\(Int(settings.maxContentWidth))px;">
         <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -691,7 +693,7 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
             bytesPerRow: 0,
             bitsPerPixel: 0
         ) else {
-            throw NSError(domain: "MakiDuoExport", code: 2, userInfo: [NSLocalizedDescriptionKey: "无法创建长图画布"])
+            throw NSError(domain: "MakiDuoExport", code: 2, userInfo: [NSLocalizedDescriptionKey: L10n.tr("export.error.png_canvas")])
         }
 
         // Capture in 2400pt vertical tiles so ultra-long 15,000px documents never hit GPU texture size caps
@@ -726,7 +728,7 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
         NSGraphicsContext.restoreGraphicsState()
 
         guard let pngData = combinedRep.representation(using: .png, properties: [:]) else {
-            throw NSError(domain: "MakiDuoExport", code: 3, userInfo: [NSLocalizedDescriptionKey: "PNG 编码失败"])
+            throw NSError(domain: "MakiDuoExport", code: 3, userInfo: [NSLocalizedDescriptionKey: L10n.tr("export.error.png_encode")])
         }
         return pngData
     }

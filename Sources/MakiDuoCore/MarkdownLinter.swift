@@ -19,9 +19,9 @@ public enum DiagnosticSeverity: String, CaseIterable, Codable, Comparable, Senda
 
     public var displayName: String {
         switch self {
-        case .error: return "错误"
-        case .warning: return "警告"
-        case .info: return "提示"
+        case .error: return L10n.tr("lint.severity.error")
+        case .warning: return L10n.tr("lint.severity.warning")
+        case .info: return L10n.tr("lint.severity.info")
         }
     }
 }
@@ -48,22 +48,22 @@ public enum MarkdownLintRuleID: String, CaseIterable, Codable, Identifiable, Sen
 
     public var displayName: String {
         switch self {
-        case .unclosedCodeFence: return "未闭合代码块"
-        case .unclosedMathBlock: return "未闭合数学公式块"
-        case .unclosedInlineCode: return "未闭合行内代码"
-        case .brokenLinkSyntax: return "链接语法残缺"
-        case .brokenLocalLink: return "本地链接失效"
-        case .tableColumnMismatch: return "表格列数不一致"
-        case .headingMissingSpace: return "标题缺少空格"
-        case .headingLevelSkip: return "标题层级跳跃"
-        case .duplicateHeading: return "重复标题"
-        case .multipleH1: return "多个一级标题"
-        case .emptyImageAlt: return "图片缺少说明"
-        case .inconsistentListMarker: return "列表符号不统一"
-        case .trailingWhitespace: return "行尾多余空白"
-        case .multipleBlankLines: return "连续多余空行"
-        case .emptyCodeFenceLanguage: return "代码块未指定语言"
-        case .diagramSyntaxIssue: return "图表语法异常"
+        case .unclosedCodeFence: return L10n.tr("lint.rule.unclosed_code_fence")
+        case .unclosedMathBlock: return L10n.tr("lint.rule.unclosed_math_block")
+        case .unclosedInlineCode: return L10n.tr("lint.rule.unclosed_inline_code")
+        case .brokenLinkSyntax: return L10n.tr("lint.rule.broken_link_syntax")
+        case .brokenLocalLink: return L10n.tr("lint.rule.broken_local_link")
+        case .tableColumnMismatch: return L10n.tr("lint.rule.table_column_mismatch")
+        case .headingMissingSpace: return L10n.tr("lint.rule.heading_missing_space")
+        case .headingLevelSkip: return L10n.tr("lint.rule.heading_level_skip")
+        case .duplicateHeading: return L10n.tr("lint.rule.duplicate_heading")
+        case .multipleH1: return L10n.tr("lint.rule.multiple_h1")
+        case .emptyImageAlt: return L10n.tr("lint.rule.empty_image_alt")
+        case .inconsistentListMarker: return L10n.tr("lint.rule.inconsistent_list_marker")
+        case .trailingWhitespace: return L10n.tr("lint.rule.trailing_whitespace")
+        case .multipleBlankLines: return L10n.tr("lint.rule.multiple_blank_lines")
+        case .emptyCodeFenceLanguage: return L10n.tr("lint.rule.empty_code_fence_language")
+        case .diagramSyntaxIssue: return L10n.tr("lint.rule.diagram_syntax_issue")
         }
     }
 }
@@ -272,7 +272,7 @@ public enum MarkdownLinter {
                         diagnostics.append(MarkdownDiagnostic(
                             ruleID: .emptyCodeFenceLanguage,
                             severity: .info,
-                            message: "代码块未指定语言标识（如 ```swift、```json），建议补充以启用语法高亮",
+                            message: L10n.tr("lint.msg.empty_code_fence_language"),
                             line: line.number,
                             column: 1,
                             range: line.contentRange
@@ -331,7 +331,7 @@ public enum MarkdownLinter {
                     diagnostics.append(MarkdownDiagnostic(
                         ruleID: .multipleBlankLines,
                         severity: .warning,
-                        message: "存在连续多余空行",
+                        message: L10n.tr("lint.msg.multiple_blank_lines"),
                         line: line.number,
                         column: 1,
                         range: line.fullRange,
@@ -340,7 +340,7 @@ public enum MarkdownLinter {
                             replacementText: "",
                             newSelectedRange: NSRange(location: line.fullRange.location, length: 0)
                         ),
-                        fixTitle: "删除多余空行"
+                        fixTitle: L10n.tr("lint.fix.multiple_blank_lines")
                     ))
                 }
                 idx += 1
@@ -380,7 +380,7 @@ public enum MarkdownLinter {
                     diagnostics.append(MarkdownDiagnostic(
                         ruleID: .trailingWhitespace,
                         severity: .warning,
-                        message: "行尾存在 \(trailingLen) 个多余空白字符",
+                        message: L10n.tr("lint.msg.trailing_whitespace", trailingLen),
                         line: line.number,
                         column: nsLine.length - trailingLen + 1,
                         range: trailRange,
@@ -389,7 +389,7 @@ public enum MarkdownLinter {
                             replacementText: preserveTwo ? "  " : "",
                             newSelectedRange: NSRange(location: trailRange.location + (preserveTwo ? 2 : 0), length: 0)
                         ),
-                        fixTitle: preserveTwo ? "规范为硬换行(2空格)" : "清除行尾空白"
+                        fixTitle: preserveTwo ? L10n.tr("lint.fix.trailing_whitespace_hard_break") : L10n.tr("lint.fix.trailing_whitespace_clear")
                     ))
                 }
             }
@@ -411,7 +411,7 @@ public enum MarkdownLinter {
                     diagnostics.append(MarkdownDiagnostic(
                         ruleID: .tableColumnMismatch,
                         severity: .error,
-                        message: "表格分隔行列数（\(sepCols)）与表头列数（\(headerCols)）不一致",
+                        message: L10n.tr("lint.msg.table_sep_mismatch", sepCols, headerCols),
                         line: lines[idx + 1].number,
                         column: 1,
                         range: lines[idx + 1].contentRange
@@ -425,7 +425,7 @@ public enum MarkdownLinter {
                         diagnostics.append(MarkdownDiagnostic(
                             ruleID: .tableColumnMismatch,
                             severity: .error,
-                            message: "表格当前行列数（\(rowCols)）与表头列数（\(expectedCols)）不一致",
+                            message: L10n.tr("lint.msg.table_row_mismatch", rowCols, expectedCols),
                             line: line.number,
                             column: 1,
                             range: line.contentRange
@@ -444,7 +444,7 @@ public enum MarkdownLinter {
                 diagnostics.append(MarkdownDiagnostic(
                     ruleID: .headingMissingSpace,
                     severity: .warning,
-                    message: "标题符号「\(nsLine.substring(with: hashesRange))」后缺少空格",
+                    message: L10n.tr("lint.msg.heading_missing_space", nsLine.substring(with: hashesRange)),
                     line: line.number,
                     column: NSMaxRange(hashesRange) + 1,
                     range: line.contentRange,
@@ -453,7 +453,7 @@ public enum MarkdownLinter {
                         replacementText: " ",
                         newSelectedRange: NSRange(location: insertOffset + 1, length: 0)
                     ),
-                    fixTitle: "补充空格"
+                    fixTitle: L10n.tr("lint.fix.heading_missing_space")
                 ))
             } else if let m = validHeadingRegex.firstMatch(in: line.text, range: localFull) {
                 let level = m.range(at: 2).length
@@ -468,7 +468,7 @@ public enum MarkdownLinter {
                             diagnostics.append(MarkdownDiagnostic(
                                 ruleID: .multipleH1,
                                 severity: .warning,
-                                message: "文稿中存在多个一级标题（#），建议仅保留一个主标题",
+                                message: L10n.tr("lint.msg.multiple_h1"),
                                 line: line.number,
                                 column: 1,
                                 range: line.contentRange
@@ -480,7 +480,7 @@ public enum MarkdownLinter {
                         diagnostics.append(MarkdownDiagnostic(
                             ruleID: .headingLevelSkip,
                             severity: .warning,
-                            message: "标题层级从 H\(prev) 直接跳至 H\(level)，建议按顺序递增",
+                            message: L10n.tr("lint.msg.heading_level_skip", prev, level),
                             line: line.number,
                             column: 1,
                             range: line.contentRange
@@ -493,7 +493,7 @@ public enum MarkdownLinter {
                         diagnostics.append(MarkdownDiagnostic(
                             ruleID: .duplicateHeading,
                             severity: .warning,
-                            message: "标题「\(title)」与第 \(firstLine) 行重复，可能导致目录锚点冲突",
+                            message: L10n.tr("lint.msg.duplicate_heading", title, firstLine),
                             line: line.number,
                             column: 1,
                             range: line.contentRange
@@ -516,7 +516,7 @@ public enum MarkdownLinter {
                     diagnostics.append(MarkdownDiagnostic(
                         ruleID: .inconsistentListMarker,
                         severity: .warning,
-                        message: "无序列表使用了「\(marker)」，建议统一为「\(preferred)」",
+                        message: L10n.tr("lint.msg.inconsistent_list_marker", marker, preferred),
                         line: line.number,
                         column: markerLocal.location + 1,
                         range: absRange,
@@ -525,7 +525,7 @@ public enum MarkdownLinter {
                             replacementText: preferred,
                             newSelectedRange: NSRange(location: absRange.location + 1, length: 0)
                         ),
-                        fixTitle: "改为「\(preferred)」"
+                        fixTitle: L10n.tr("lint.fix.inconsistent_list_marker", preferred)
                     ))
                 }
             }
@@ -546,7 +546,7 @@ public enum MarkdownLinter {
             diagnostics.append(MarkdownDiagnostic(
                 ruleID: .unclosedCodeFence,
                 severity: .error,
-                message: "第 \(openLine.number) 行开启的代码块未闭合（缺少对应的 \(String(repeating: fenceChar, count: fenceLen))）",
+                message: L10n.tr("lint.msg.unclosed_code_fence", openLine.number, String(repeating: fenceChar, count: fenceLen)),
                 line: openLine.number,
                 column: 1,
                 range: openLine.contentRange
@@ -557,7 +557,7 @@ public enum MarkdownLinter {
             diagnostics.append(MarkdownDiagnostic(
                 ruleID: .unclosedMathBlock,
                 severity: .error,
-                message: "第 \(openLine.number) 行开启的数学公式块（$$）未闭合",
+                message: L10n.tr("lint.msg.unclosed_math_block", openLine.number),
                 line: openLine.number,
                 column: 1,
                 range: openLine.contentRange
@@ -640,7 +640,7 @@ public enum MarkdownLinter {
                         diagnostics.append(MarkdownDiagnostic(
                             ruleID: .unclosedInlineCode,
                             severity: .warning,
-                            message: "存在未成对闭合的反引号（`）",
+                            message: L10n.tr("lint.msg.unclosed_inline_code"),
                             line: line.number,
                             column: idx + 1,
                             range: absRange
@@ -665,7 +665,7 @@ public enum MarkdownLinter {
                 diagnostics.append(MarkdownDiagnostic(
                     ruleID: .brokenLinkSyntax,
                     severity: .error,
-                    message: isImage ? "图片地址为空" : "链接目标地址为空",
+                    message: isImage ? L10n.tr("lint.msg.empty_image_dest") : L10n.tr("lint.msg.empty_link_dest"),
                     line: line.number,
                     column: m.range.location + 1,
                     range: absRange
@@ -677,7 +677,7 @@ public enum MarkdownLinter {
                 diagnostics.append(MarkdownDiagnostic(
                     ruleID: .emptyImageAlt,
                     severity: .info,
-                    message: "图片缺少替代文本（alt），建议补充简短描述",
+                    message: L10n.tr("lint.msg.empty_image_alt"),
                     line: line.number,
                     column: m.range.location + 1,
                     range: absRange
@@ -710,8 +710,8 @@ public enum MarkdownLinter {
                                 ruleID: .brokenLocalLink,
                                 severity: .warning,
                                 message: isImage
-                                    ? "本地图片文件不存在：\(decoded)"
-                                    : "本地关联文件不存在：\(decoded)",
+                                    ? L10n.tr("lint.msg.missing_local_image", decoded)
+                                    : L10n.tr("lint.msg.missing_local_file", decoded),
                                 line: line.number,
                                 column: m.range.location + 1,
                                 range: absRange
@@ -730,7 +730,7 @@ public enum MarkdownLinter {
                 diagnostics.append(MarkdownDiagnostic(
                     ruleID: .brokenLinkSyntax,
                     severity: .error,
-                    message: "链接语法未闭合（缺少右括号 ））",
+                    message: L10n.tr("lint.msg.unclosed_link"),
                     line: line.number,
                     column: m.range.location + 1,
                     range: absRange
@@ -753,7 +753,7 @@ public enum MarkdownLinter {
             diagnostics.append(MarkdownDiagnostic(
                 ruleID: .diagramSyntaxIssue,
                 severity: .warning,
-                message: "\(lang.uppercased()) 图表代码块内容为空",
+                message: L10n.tr("lint.msg.empty_diagram_block", lang.uppercased()),
                 line: openLine.number,
                 column: 1,
                 range: openLine.contentRange
@@ -784,7 +784,7 @@ public enum MarkdownLinter {
                     diagnostics.append(MarkdownDiagnostic(
                         ruleID: .diagramSyntaxIssue,
                         severity: .warning,
-                        message: "Mermaid 图表首行「\(firstStmt.prefix(24))」未识别为标准图表类型声明",
+                        message: L10n.tr("lint.msg.invalid_mermaid_header", String(firstStmt.prefix(24))),
                         line: openLine.number,
                         column: 1,
                         range: openLine.contentRange
@@ -810,7 +810,7 @@ public enum MarkdownLinter {
                 diagnostics.append(MarkdownDiagnostic(
                     ruleID: .diagramSyntaxIssue,
                     severity: .error,
-                    message: "Graphviz (DOT) 图表花括号 `{}` 未成对闭合",
+                    message: L10n.tr("lint.msg.unbalanced_dot_braces"),
                     line: openLine.number,
                     column: 1,
                     range: openLine.contentRange
@@ -825,7 +825,7 @@ public enum MarkdownLinter {
                 diagnostics.append(MarkdownDiagnostic(
                     ruleID: .diagramSyntaxIssue,
                     severity: .error,
-                    message: "PlantUML 代码块的 @start 与 @end 声明不成对",
+                    message: L10n.tr("lint.msg.unbalanced_plantuml"),
                     line: openLine.number,
                     column: 1,
                     range: openLine.contentRange

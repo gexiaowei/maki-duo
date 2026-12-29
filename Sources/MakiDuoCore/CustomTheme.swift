@@ -9,9 +9,9 @@ public enum ThemeFontFamily: String, Codable, CaseIterable, Identifiable, Sendab
 
     public var displayName: String {
         switch self {
-        case .system: return "系统无衬线"
-        case .serif: return "优雅衬线"
-        case .mono: return "等宽字体"
+        case .system: return L10n.tr("theme.font.system")
+        case .serif: return L10n.tr("theme.font.serif")
+        case .mono: return L10n.tr("theme.font.mono")
         }
     }
 
@@ -103,7 +103,7 @@ public struct CustomThemeDefinition: Codable, Identifiable, Equatable, Hashable,
     ) {
         self.id = Self.sanitizeID(id)
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.name = trimmedName.isEmpty ? "未命名主题" : trimmedName
+        self.name = trimmedName.isEmpty ? L10n.tr("theme.untitled") : trimmedName
         self.font = font
         self.forceDark = forceDark
         self.light = light
@@ -238,7 +238,7 @@ public struct CustomThemeDefinition: Codable, Identifiable, Equatable, Hashable,
 
     public static func duplicatedFromBuiltin(_ theme: PreviewTheme, name: String? = nil) -> CustomThemeDefinition {
         let spec = paletteForBuiltin(theme)
-        let title = name ?? "\(theme.displayName) 自定义"
+        let title = name ?? L10n.tr("common.custom_suffix", theme.displayName)
         return CustomThemeDefinition(
             id: makeID(from: theme.rawValue),
             name: title,
@@ -250,48 +250,50 @@ public struct CustomThemeDefinition: Codable, Identifiable, Equatable, Hashable,
         )
     }
 
-    public static let inspirationPresets: [CustomThemeDefinition] = [
-        CustomThemeDefinition(
-            id: "preset-solarized",
-            name: "Solarized",
-            font: .system,
-            forceDark: false,
-            light: ThemeColorPalette(background: "#FDF6E3", text: "#586E75", accent: "#268BD2", codeBackground: "#EEE8D5"),
-            dark: ThemeColorPalette(background: "#002B36", text: "#93A1A1", accent: "#2AA198", codeBackground: "#073642")
-        ),
-        CustomThemeDefinition(
-            id: "preset-catppuccin",
-            name: "Catppuccin",
-            font: .system,
-            forceDark: false,
-            light: ThemeColorPalette(background: "#EFF1F5", text: "#4C4F69", accent: "#8839EF", codeBackground: "#E6E9EF"),
-            dark: ThemeColorPalette(background: "#1E1E2E", text: "#CDD6F4", accent: "#CBA6F7", codeBackground: "#313244")
-        ),
-        CustomThemeDefinition(
-            id: "preset-rose-pine",
-            name: "Rosé Pine",
-            font: .serif,
-            forceDark: false,
-            light: ThemeColorPalette(background: "#FAF4ED", text: "#575279", accent: "#B4637A", codeBackground: "#F2E9E1"),
-            dark: ThemeColorPalette(background: "#191724", text: "#E0DEF4", accent: "#EBBCBA", codeBackground: "#26233A")
-        ),
-        CustomThemeDefinition(
-            id: "preset-forest-ink",
-            name: "青墨竹笺",
-            font: .serif,
-            forceDark: false,
-            light: ThemeColorPalette(background: "#F5F8F4", text: "#1F2E26", accent: "#2B7A5B", codeBackground: "#EAF0E8"),
-            dark: ThemeColorPalette(background: "#141D19", text: "#DCE7E0", accent: "#52B788", codeBackground: "#1C2923")
-        ),
-        CustomThemeDefinition(
-            id: "preset-dracula",
-            name: "Dracula",
-            font: .system,
-            forceDark: true,
-            light: ThemeColorPalette(background: "#282A36", text: "#F8F8F2", accent: "#BD93F9", codeBackground: "#343746"),
-            dark: ThemeColorPalette(background: "#282A36", text: "#F8F8F2", accent: "#BD93F9", codeBackground: "#343746")
-        )
-    ]
+    public static var inspirationPresets: [CustomThemeDefinition] {
+        [
+            CustomThemeDefinition(
+                id: "preset-solarized",
+                name: "Solarized",
+                font: .system,
+                forceDark: false,
+                light: ThemeColorPalette(background: "#FDF6E3", text: "#586E75", accent: "#268BD2", codeBackground: "#EEE8D5"),
+                dark: ThemeColorPalette(background: "#002B36", text: "#93A1A1", accent: "#2AA198", codeBackground: "#073642")
+            ),
+            CustomThemeDefinition(
+                id: "preset-catppuccin",
+                name: "Catppuccin",
+                font: .system,
+                forceDark: false,
+                light: ThemeColorPalette(background: "#EFF1F5", text: "#4C4F69", accent: "#8839EF", codeBackground: "#E6E9EF"),
+                dark: ThemeColorPalette(background: "#1E1E2E", text: "#CDD6F4", accent: "#CBA6F7", codeBackground: "#313244")
+            ),
+            CustomThemeDefinition(
+                id: "preset-rose-pine",
+                name: "Rosé Pine",
+                font: .serif,
+                forceDark: false,
+                light: ThemeColorPalette(background: "#FAF4ED", text: "#575279", accent: "#B4637A", codeBackground: "#F2E9E1"),
+                dark: ThemeColorPalette(background: "#191724", text: "#E0DEF4", accent: "#EBBCBA", codeBackground: "#26233A")
+            ),
+            CustomThemeDefinition(
+                id: "preset-forest-ink",
+                name: L10n.tr("theme.preset.forest_ink"),
+                font: .serif,
+                forceDark: false,
+                light: ThemeColorPalette(background: "#F5F8F4", text: "#1F2E26", accent: "#2B7A5B", codeBackground: "#EAF0E8"),
+                dark: ThemeColorPalette(background: "#141D19", text: "#DCE7E0", accent: "#52B788", codeBackground: "#1C2923")
+            ),
+            CustomThemeDefinition(
+                id: "preset-dracula",
+                name: "Dracula",
+                font: .system,
+                forceDark: true,
+                light: ThemeColorPalette(background: "#282A36", text: "#F8F8F2", accent: "#BD93F9", codeBackground: "#343746"),
+                dark: ThemeColorPalette(background: "#282A36", text: "#F8F8F2", accent: "#BD93F9", codeBackground: "#343746")
+            )
+        ]
+    }
 }
 
 public struct CSSThemeFile: Identifiable, Equatable, Hashable, Sendable {
@@ -475,11 +477,11 @@ public enum CustomThemeError: LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
         switch self {
         case .unsupportedFileType(let ext):
-            return "不支持的主题文件格式（.\(ext)），请选择 .json 或 .css 文件"
+            return L10n.tr("theme.error.unsupported_ext", ext)
         case .invalidJSON(let detail):
-            return "主题 JSON 格式无效：\(detail)"
+            return L10n.tr("theme.error.invalid_json", detail)
         case .emptyCSSFile:
-            return "CSS 主题文件内容为空"
+            return L10n.tr("theme.error.empty_css")
         }
     }
 }
@@ -604,7 +606,7 @@ public struct CustomThemeStore: Sendable {
             } else if let list = try? decoder.decode([CustomThemeDefinition].self, from: data), !list.isEmpty {
                 imported = list
             } else {
-                throw CustomThemeError.invalidJSON("请提供有效的 Maki Duo 主题 JSON 文件")
+                throw CustomThemeError.invalidJSON(L10n.tr("theme.error.invalid_json_file"))
             }
 
             var merged = existingCustomThemes
@@ -679,31 +681,20 @@ public struct CustomThemeStore: Sendable {
     public func ensureBaseUserCSSExists() throws -> URL {
         try ensureDirectoryExists()
         if !FileManager.default.fileExists(atPath: baseUserCSSURL.path) {
-            let template = """
-            /* Maki Duo 全局样式覆盖 (base.user.css)
-             * 此文件中的样式会叠加在所有内置与自定义主题之上，类似 Typora 的 base.user.css。
-             * 修改并保存后，Maki Duo 预览窗口会自动刷新。
-             */
-
-            /* 示例：调整一级标题底部分割线与间距
-            #doc-container h1 {
-              border-bottom-width: 2px;
-            }
-            */
-            """
+            let template = L10n.tr("theme.template.base_user_css_comment")
             try template.write(to: baseUserCSSURL, atomically: true, encoding: .utf8)
         }
         return baseUserCSSURL
     }
 
     public static func starterCSSContent(title: String) -> String {
-        """
+        let headerComment = L10n.tr("theme.template.starter_css_header")
+        let detailComment = L10n.tr("theme.template.starter_css_detail")
+        return """
         /* maki-theme-name: \(title) */
         /* maki-theme-force-dark: false */
         /*
-         * Maki Duo 自定义 CSS 主题模板
-         * 可直接修改 CSS 变量或任意选择器（#doc-container, h1-h6, blockquote, .maki-code-card, .maki-table-wrap, .maki-callout 等）。
-         * 保存后 Maki Duo 预览窗口将自动实时生效。
+        \(headerComment)
          */
 
         :root, html[data-dark="false"] {
@@ -727,7 +718,7 @@ public struct CustomThemeStore: Sendable {
           --code-bg: #20252E;
         }
 
-        /* 自定义排版细节示例 */
+        \(detailComment)
         #doc-container h1 {
           letter-spacing: -0.02em;
         }

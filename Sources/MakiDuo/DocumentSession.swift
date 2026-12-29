@@ -46,8 +46,8 @@ public final class DocumentSession: Identifiable {
 
         public var displayName: String {
             switch self {
-            case .outline: return "大纲"
-            case .diagnostics: return "检查"
+            case .outline: return L10n.tr("sidebar.tab.outline")
+            case .diagnostics: return L10n.tr("sidebar.tab.diagnostics")
             }
         }
     }
@@ -192,12 +192,12 @@ public final class DocumentSession: Identifiable {
     }
 
     public var displayTitle: String {
-        fileURL?.lastPathComponent ?? "未命名.md"
+        fileURL?.lastPathComponent ?? L10n.tr("common.untitled_md")
     }
 
     public var parentFolderDisplayPath: String {
         guard let dir = fileURL?.deletingLastPathComponent().path else {
-            return "未保存"
+            return L10n.tr("common.unsaved")
         }
         return (dir as NSString).abbreviatingWithTildeInPath
     }
@@ -261,11 +261,11 @@ public final class DocumentSession: Identifiable {
         lintReport = report
         if announceResult {
             if !lintOptions.enabled {
-                showToast("⚠ 语法检查已在设置中关闭")
+                showToast(L10n.tr("toast.lint_disabled"))
             } else if report.isEmpty {
-                showToast("✓ 语法检查通过，未发现问题")
+                showToast(L10n.tr("toast.lint_passed"))
             } else {
-                showToast("⚠ 发现 \(report.diagnostics.count) 处语法问题（\(report.errorCount) 错误，\(report.warningCount) 警告）")
+                showToast(L10n.tr("toast.lint_found", report.diagnostics.count, report.errorCount, report.warningCount))
             }
         }
     }
@@ -305,7 +305,7 @@ public final class DocumentSession: Identifiable {
         let options = AppSettingsStore.shared.formatOptions
         let result = MarkdownFormatter.format(slice, options: options, isSelectionFragment: true)
         guard result.didChange else {
-            showToast("✓ 选中内容格式已规范")
+            showToast(L10n.tr("toast.selection_formatted_clean"))
             return
         }
         let rep = TextReplacement(
@@ -344,7 +344,7 @@ public final class DocumentSession: Identifiable {
         guard let fix = diagnostic.fix else { return }
         applyProgrammaticReplacement(fix)
         runLintNow()
-        showToast("✓ 已修复：\(diagnostic.fixTitle ?? diagnostic.ruleID.displayName)")
+        showToast(L10n.tr("toast.fixed_single", diagnostic.fixTitle ?? diagnostic.ruleID.displayName))
     }
 
     public func fixAllDiagnostics() {
@@ -354,7 +354,7 @@ public final class DocumentSession: Identifiable {
             diagnostics: lintReport.diagnostics
         )
         guard fixedCount > 0, updated != markdownText else {
-            showToast("当前没有可自动修复的语法问题")
+            showToast(L10n.tr("toast.no_fixable_lint"))
             return
         }
         let fullRange = NSRange(location: 0, length: (markdownText as NSString).length)
@@ -365,7 +365,7 @@ public final class DocumentSession: Identifiable {
             newSelectedRange: NSRange(location: safeCursor, length: 0)
         ))
         runLintNow()
-        showToast("✓ 已自动修复 \(fixedCount) 处语法问题")
+        showToast(L10n.tr("toast.fixed_all", fixedCount))
     }
 
     public func applyProgrammaticReplacement(_ replacement: TextReplacement) {
@@ -391,7 +391,7 @@ public final class DocumentSession: Identifiable {
 
     public func executeCustomCommand(_ command: CustomCommand) {
         if let validationError = command.validationError {
-            showToast("⚠ 命令配置无效：\(validationError)")
+            showToast(L10n.tr("toast.invalid_command_config", validationError))
             return
         }
 
@@ -411,24 +411,24 @@ public final class DocumentSession: Identifiable {
             let rep = CustomCommandEngine.renderSnippet(command.snippetTemplate, context: ctx)
             if viewMode == .previewOnly { viewMode = .split }
             applyProgrammaticReplacement(rep)
-            showToast("✓ 已执行：\(command.name)")
+            showToast(L10n.tr("toast.command_executed", command.name))
 
         case .transformText:
             do {
                 let res = try CustomCommandEngine.applyTextTransform(command: command, context: ctx)
                 guard res.didChange else {
-                    showToast("「\(command.name)」未匹配到需要替换的内容")
+                    showToast(L10n.tr("toast.command_no_match", command.name))
                     return
                 }
                 applyProgrammaticReplacement(res.replacement)
-                showToast("✓ 「\(command.name)」已替换 \(res.matchCount) 处")
+                showToast(L10n.tr("toast.command_replaced", command.name, res.matchCount))
             } catch {
                 showToast("⚠ \(error.localizedDescription)")
             }
 
         case .shellCommand:
             guard !isRunningShellCommand else {
-                showToast("⚠ 已有 Shell 命令正在执行，请稍候")
+                showToast(L10n.tr("toast.shell_already_running"))
                 return
             }
             isRunningShellCommand = true
@@ -449,7 +449,7 @@ public final class DocumentSession: Identifiable {
                         stderr: result.stderr,
                         timedOut: result.timedOut
                     )
-                    self.showToast("⚠ 「\(command.name)」执行失败（退出码 \(result.exitCode)）")
+                    self.showToast(L10n.tr("toast.command_failed", command.name, Int(result.exitCode)))
                     return
                 }
 
@@ -462,7 +462,7 @@ public final class DocumentSession: Identifiable {
                 switch command.shellOutputMode {
                 case .replaceSelectionOrDocument:
                     if documentChanged {
-                        let notice = "文稿在命令执行期间已修改或切换，为避免覆盖最新内容，请手动查看、复制或插入输出。"
+                        let notice = L10n.tr("toast.doc_changed_notice")
                         let combinedStderr = result.stderr.isEmpty ? notice : "\(result.stderr)\n\n\(notice)"
                         self.commandOutputPresentation = CommandOutputPresentation(
                             commandName: command.name,
@@ -471,7 +471,7 @@ public final class DocumentSession: Identifiable {
                             stderr: combinedStderr,
                             timedOut: false
                         )
-                        self.showToast("⚠ 文稿已变更，已改为弹窗展示「\(command.name)」输出")
+                        self.showToast(L10n.tr("toast.doc_changed_toast", command.name))
                         return
                     }
                     let targetRange: NSRange
@@ -489,11 +489,11 @@ public final class DocumentSession: Identifiable {
                         replacementText: outputText,
                         newSelectedRange: newSel
                     ))
-                    self.showToast("✓ 已执行：\(command.name)")
+                    self.showToast(L10n.tr("toast.command_executed", command.name))
 
                 case .insertAtCursor:
                     if self.fileURL != capturedFileURL {
-                        let notice = "当前已切换至其他文稿，为避免误插入，请手动查看或复制输出。"
+                        let notice = L10n.tr("toast.doc_switched_notice")
                         let combinedStderr = result.stderr.isEmpty ? notice : "\(result.stderr)\n\n\(notice)"
                         self.commandOutputPresentation = CommandOutputPresentation(
                             commandName: command.name,
@@ -502,7 +502,7 @@ public final class DocumentSession: Identifiable {
                             stderr: combinedStderr,
                             timedOut: false
                         )
-                        self.showToast("⚠ 文稿已切换，已改为弹窗展示「\(command.name)」输出")
+                        self.showToast(L10n.tr("toast.doc_switched_toast", command.name))
                         return
                     }
                     let ns = self.markdownText as NSString
@@ -514,12 +514,12 @@ public final class DocumentSession: Identifiable {
                         newSelectedRange: NSRange(location: loc + (result.stdout as NSString).length, length: 0)
                     )
                     self.applyProgrammaticReplacement(rep)
-                    self.showToast("✓ 已插入命令输出：\(command.name)")
+                    self.showToast(L10n.tr("toast.command_inserted", command.name))
 
                 case .copyToClipboard:
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(result.stdout, forType: .string)
-                    self.showToast("✓ 已复制「\(command.name)」的输出到剪贴板")
+                    self.showToast(L10n.tr("toast.command_copied", command.name))
 
                 case .showOutput:
                     self.commandOutputPresentation = CommandOutputPresentation(
@@ -533,7 +533,7 @@ public final class DocumentSession: Identifiable {
                 case .toastOnly:
                     let preview = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
                     if preview.isEmpty {
-                        self.showToast("✓ 「\(command.name)」执行完成")
+                        self.showToast(L10n.tr("toast.command_completed", command.name))
                     } else {
                         self.showToast("✓ \(String(preview.prefix(64)))")
                     }
@@ -665,7 +665,7 @@ public final class DocumentSession: Identifiable {
             }
         case .selectTheme(let theme):
             settings.previewTheme = theme
-            showToast("✓ 已切换主题：\(theme.displayName)")
+            showToast(L10n.tr("toast.theme_switched", theme.displayName))
         }
     }
 
@@ -942,13 +942,13 @@ public final class DocumentSession: Identifiable {
             replacement: replaceText,
             options: findOptions
         ) else {
-            showToast("未找到可替换的匹配项")
+            showToast(L10n.tr("toast.replace_no_match"))
             return
         }
         pendingFindLocationAfterEdit = res.replacement.newSelectedRange.location
         pendingFindScrollAfterEdit = false
         applyProgrammaticReplacement(res.replacement)
-        showToast("✓ 已替换 \(res.count) 处匹配")
+        showToast(L10n.tr("toast.replace_all_done", res.count))
     }
 
     public func willOpenAuxiliaryPreview() {
@@ -1054,10 +1054,10 @@ public final class DocumentSession: Identifiable {
                 newSelectedRange: NSRange(location: range.location + (serialized as NSString).length, length: 0)
             )
             applyProgrammaticReplacement(rep)
-            showToast("✓ 已更新表格")
+            showToast(L10n.tr("toast.table_updated"))
         } else {
             dispatchEditorAction(.insertSnippet(serialized))
-            showToast("✓ 已插入表格")
+            showToast(L10n.tr("toast.table_inserted"))
         }
         tableEditorContext = nil
     }
@@ -1093,7 +1093,7 @@ public final class DocumentSession: Identifiable {
         let plain = EditorCommands.stripMarkdownToPlainText(source)
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(plain, forType: .string)
-        showToast("✓ 已拷贝为纯文本")
+        showToast(L10n.tr("toast.copied_plain"))
     }
 
     public func copySelectionAsHTML() {
@@ -1103,7 +1103,7 @@ public final class DocumentSession: Identifiable {
         pb.clearContents()
         pb.setString(html, forType: .html)
         pb.setString(html, forType: .string)
-        showToast("✓ 已拷贝为 HTML")
+        showToast(L10n.tr("toast.copied_html"))
     }
 
     private func activeSelectionOrDocumentText() -> String {
@@ -1118,25 +1118,25 @@ public final class DocumentSession: Identifiable {
 
     // MARK: - Clipboard / Drag-Drop Image Saving & Image Host Upload
 
-    public func savePastedImageData(_ pngData: Data, fileExtension: String = "png", altText: String = "截图") -> String? {
+    public func savePastedImageData(_ pngData: Data, fileExtension: String = "png", altText: String? = nil) -> String? {
         do {
             let saved = try assetManager.saveImageData(
                 pngData,
                 fileExtension: fileExtension,
                 documentURL: fileURL,
                 policy: AppSettingsStore.shared.assetFolderPolicy,
-                altText: altText
+                altText: altText ?? L10n.tr("asset_policy.screenshot_alt")
             )
             let uploadConfig = AppSettingsStore.shared.imageUploadConfig
             if uploadConfig.isUploadEnabled {
-                showToast("✓ 已落盘本地，正在上传至图床…")
+                showToast(L10n.tr("toast.image_saved_uploading"))
                 scheduleImageUpload(for: saved, config: uploadConfig)
             } else {
-                showToast("✓ 图片已保存至 \(saved.relativeMarkdownPath)")
+                showToast(L10n.tr("toast.image_saved", saved.relativeMarkdownPath))
             }
             return saved.markdownSnippet
         } catch {
-            showToast("⚠ 图片保存失败：\(error.localizedDescription)")
+            showToast(L10n.tr("toast.image_save_failed", error.localizedDescription))
             return nil
         }
     }
@@ -1150,14 +1150,14 @@ public final class DocumentSession: Identifiable {
             )
             let uploadConfig = AppSettingsStore.shared.imageUploadConfig
             if uploadConfig.isUploadEnabled {
-                showToast("✓ 已导入图片，正在上传至图床…")
+                showToast(L10n.tr("toast.image_imported_uploading"))
                 scheduleImageUpload(for: saved, config: uploadConfig)
             } else {
-                showToast("✓ 已导入图片 \(saved.relativeMarkdownPath)")
+                showToast(L10n.tr("toast.image_imported", saved.relativeMarkdownPath))
             }
             return saved.markdownSnippet
         } catch {
-            showToast("⚠ 导入图片失败：\(error.localizedDescription)")
+            showToast(L10n.tr("toast.image_import_failed", error.localizedDescription))
             return nil
         }
     }
@@ -1168,7 +1168,7 @@ public final class DocumentSession: Identifiable {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
         panel.allowedContentTypes = [.image]
-        panel.prompt = "插入图像"
+        panel.prompt = L10n.tr("panel.insert_image_prompt")
         guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
         let snippets = panel.urls.compactMap { importDroppedImageFile($0) }
         guard !snippets.isEmpty else { return }
@@ -1188,9 +1188,9 @@ public final class DocumentSession: Identifiable {
                 if !config.keepLocalCopyOnUpload {
                     try? FileManager.default.removeItem(at: localURL)
                 }
-                self.showToast("✓ 已上传图床并替换链接")
+                self.showToast(L10n.tr("toast.image_uploaded"))
             } catch {
-                self?.showToast("⚠ 图床上传失败（已保留本地图）：\(error.localizedDescription)")
+                self?.showToast(L10n.tr("toast.image_upload_failed", error.localizedDescription))
             }
         }
     }
@@ -1230,7 +1230,7 @@ public final class DocumentSession: Identifiable {
                 }
             }
             if localizedCount > 0 {
-                self.showToast("✓ 已自动转存 \(localizedCount) 张网页图片")
+                self.showToast(L10n.tr("toast.localized_remote_images", localizedCount))
             }
         }
     }
@@ -1238,18 +1238,18 @@ public final class DocumentSession: Identifiable {
     public func uploadAllLocalImagesToImageHost() {
         let config = AppSettingsStore.shared.imageUploadConfig
         guard config.isUploadEnabled else {
-            showToast("⚠ 请先在「设置 → 文件与链接」中启用并配置图床")
+            showToast(L10n.tr("toast.configure_image_host_first"))
             return
         }
         let refs = ImageUploadService.findImageReferences(in: markdownText).filter { !$0.isRemote }
         guard !refs.isEmpty else {
-            showToast("文稿中没有需要上传的本地图片")
+            showToast(L10n.tr("toast.no_local_images"))
             return
         }
 
         let baseDir = effectiveBaseDirectoryURL
         isUploadingImage = true
-        showToast("正在上传 \(refs.count) 张本地图片至图床…")
+        showToast(L10n.tr("toast.uploading_local_images", refs.count))
 
         Task { @MainActor [weak self] in
             defer { self?.isUploadingImage = false }
@@ -1288,9 +1288,9 @@ public final class DocumentSession: Identifiable {
             }
 
             if failedCount == 0 {
-                self?.showToast("✓ 已上传 \(uploadedCount) 张图片至图床")
+                self?.showToast(L10n.tr("toast.uploaded_local_images", uploadedCount))
             } else {
-                self?.showToast("⚠ 上传完成：成功 \(uploadedCount) 张，失败 \(failedCount) 张")
+                self?.showToast(L10n.tr("toast.uploaded_local_images_partial", uploadedCount, failedCount))
             }
         }
     }
@@ -1298,11 +1298,11 @@ public final class DocumentSession: Identifiable {
     public func downloadAllRemoteImagesToLocal() {
         let refs = ImageUploadService.findImageReferences(in: markdownText).filter(\.isRemote)
         guard !refs.isEmpty else {
-            showToast("文稿中没有远程图片链接")
+            showToast(L10n.tr("toast.no_remote_images"))
             return
         }
         let uniqueURLs = Array(NSOrderedSet(array: refs.map(\.destination)).compactMap { $0 as? String })
-        showToast("正在下载 \(uniqueURLs.count) 张远程图片到本地…")
+        showToast(L10n.tr("toast.downloading_remote_images", uniqueURLs.count))
         let policy = AppSettingsStore.shared.assetFolderPolicy
 
         Task { @MainActor [weak self] in
@@ -1326,9 +1326,9 @@ public final class DocumentSession: Identifiable {
                 }
             }
             if failCount == 0 {
-                self.showToast("✓ 已将 \(okCount) 张远程图片下载到本地")
+                self.showToast(L10n.tr("toast.downloaded_remote_images", okCount))
             } else {
-                self.showToast("⚠ 本地化完成：成功 \(okCount) 张，失败 \(failCount) 张")
+                self.showToast(L10n.tr("toast.downloaded_remote_images_partial", okCount, failCount))
             }
         }
     }
@@ -1391,9 +1391,9 @@ public final class DocumentSession: Identifiable {
             try initial.write(to: targetURL, atomically: true, encoding: .utf8)
             missingMarkdownCandidateURL = nil
             navigateToMarkdownFile(targetURL, anchor: nil, pushBackHistory: true)
-            showToast("✓ 已创建并打开 \(targetURL.lastPathComponent)")
+            showToast(L10n.tr("toast.created_and_opened", targetURL.lastPathComponent))
         } catch {
-            showToast("⚠ 创建文件失败：\(error.localizedDescription)")
+            showToast(L10n.tr("toast.create_file_failed", error.localizedDescription))
         }
     }
 
@@ -1427,7 +1427,7 @@ public final class DocumentSession: Identifiable {
             }
             NSDocumentController.shared.noteNewRecentDocumentURL(targetURL)
         } catch {
-            showToast("⚠ 无法读取文件：\(error.localizedDescription)")
+            showToast(L10n.tr("toast.read_file_failed", error.localizedDescription))
         }
     }
 
@@ -1507,10 +1507,10 @@ public final class DocumentSession: Identifiable {
                 options: AppSettingsStore.shared.lintOptions
             )
             NSDocumentController.shared.noteNewRecentDocumentURL(url)
-            showToast("✓ 已保存 \(url.lastPathComponent)")
+            showToast(L10n.tr("toast.saved_file", url.lastPathComponent))
             return true
         } catch {
-            showToast("⚠ 保存失败：\(error.localizedDescription)")
+            showToast(L10n.tr("toast.save_failed", error.localizedDescription))
             return false
         }
     }
@@ -1542,9 +1542,9 @@ public final class DocumentSession: Identifiable {
             }
             try FileManager.default.moveItem(at: oldURL, to: newURL)
             fileURL = newURL
-            showToast("✓ 已重命名为 \(finalName)")
+            showToast(L10n.tr("toast.renamed_file", finalName))
         } catch {
-            showToast("⚠ 重命名失败：\(error.localizedDescription)")
+            showToast(L10n.tr("toast.rename_failed", error.localizedDescription))
         }
     }
 
@@ -1557,15 +1557,15 @@ public final class DocumentSession: Identifiable {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
-        panel.prompt = "移至此文件夹"
+        panel.prompt = L10n.tr("panel.move_prompt")
         if panel.runModal() == .OK, let folder = panel.url {
             let destURL = folder.appendingPathComponent(oldURL.lastPathComponent)
             do {
                 try FileManager.default.moveItem(at: oldURL, to: destURL)
                 fileURL = destURL
-                showToast("✓ 已移动至 \(destURL.deletingLastPathComponent().lastPathComponent)")
+                showToast(L10n.tr("toast.moved_file", destURL.deletingLastPathComponent().lastPathComponent))
             } catch {
-                showToast("⚠ 移动失败：\(error.localizedDescription)")
+                showToast(L10n.tr("toast.move_failed", error.localizedDescription))
             }
         }
     }
@@ -1582,7 +1582,7 @@ public final class DocumentSession: Identifiable {
         let path = fileURL?.path ?? effectiveBaseDirectoryURL.path
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(path, forType: .string)
-        showToast("✓ 已拷贝路径")
+        showToast(L10n.tr("toast.copied_path"))
     }
 
     public func presentExportSheet(format: ExportFormat = .pdf) {
@@ -1611,7 +1611,112 @@ public final class DocumentSession: Identifiable {
 
     // MARK: - Default Engineering Showcase Sample
 
-    public static let welcomeSampleMarkdown = #"""
+    public static var welcomeSampleMarkdown: String {
+        L10n.currentLanguage == .simplifiedChinese ? welcomeSampleMarkdownZH : welcomeSampleMarkdownEN
+    }
+
+    public static let welcomeSampleMarkdownEN = #"""
+    # Maki Duo Architecture Design Showcase
+
+    Welcome to **Maki Duo** — a native macOS dual-screen Markdown editor built for engineers and architects. Use `⌘1` for focused Source mode, `⌘2` for live Split comparison, `⌘3` for clean Preview, or press **`⇧⌘P` to open a dedicated Auxiliary Preview window** on a second display.
+
+    > [!IMPORTANT]
+    > **100% Offline High-Contrast Diagram Stack**: Built-in `Mermaid`, `Graphviz (DOT)`, `Nomnoml`, `Markmap`, and `KaTeX` engines. Double-click any diagram to open the **fullscreen pan & zoom inspector**, or copy a `2x Retina PNG` in one click.
+
+    ## 1. Business Flow Diagram (Mermaid TD)
+
+    ```mermaid
+    flowchart TD
+        A["1. CRM Scheduler Triggers Survey Push<br/>(Generates taskId & binds survey ID)"] --> B{"2. Delivery Channel"}
+        B -->|"Subscribed"| B2["Push Notification<br/>Deep-links into landing screen"]
+        B2 --> C1["Identify signed-in member userId<br/>Check completion status / show reward"]
+        C1 -->|"User taps Start"| D["4. Launch Embedded Survey Sheet<br/>Pass activityId + trace(userId_taskId)"]
+        D --> E["5. User submits answers inside sheet"]
+        E -->|"Sheet dismissed"| F["6. Return to landing screen<br/>Auto-refresh completion status"]
+    ```
+
+    ## 2. Microservice Call Topology (Graphviz DOT)
+
+    ```dot
+    digraph MicroserviceDAG {
+        rankdir=LR;
+        graph [pad="0.2", nodesep="0.45", ranksep="0.7"];
+        node [shape=box, style="rounded,filled", fontname="Helvetica Neue"];
+        edge [fontname="Helvetica Neue", fontsize=11];
+
+        Gateway [label="API Gateway"];
+        Auth    [label="Auth Service"];
+        Order   [label="Order Engine"];
+        Worker  [label="Async Worker"];
+        Redis   [label="Redis Cluster"];
+        Kafka   [label="Kafka Topic"];
+        PG      [label="Primary DB"];
+
+        Gateway -> { Auth Order };
+        Order -> Redis [label="Lua Reserve"];
+        Order -> PG [label="Primary Tx"];
+        Order -> Kafka [label="Outbox"];
+        Kafka -> Worker -> PG;
+    }
+    ```
+
+    ## 3. Domain Model & Mind Map
+
+    ```nomnoml
+    #direction: right
+    [DocumentSession|+fileURL: URL?;+topVisibleLine: Double|+save();+goBack()]
+    [<abstract>DiagramRenderer|+renderSVG(code);+retainLastValidFrame()]
+    [DocumentSession] -> [DiagramRenderer]
+    ```
+
+    ```markmap
+    # Maki Duo Highlights
+    ## Native macOS Experience
+    - Full-height sidebar with Outline & Syntax Check (⌃⌘S)
+    - Instant ⌘V screenshot saving & draft migration
+    - Relative .md link navigation with ◀/▶ history
+    ## Built for Engineers
+    - Last-valid diagram frame retained while editing
+    - Fullscreen pan/zoom lightbox & 2x PNG copy
+    - Privacy-first local PlantUML rendering
+    ```
+
+    ## 4. API Contract Table & Diff
+
+    | Parameter | Type | Required | Default | Semantics & Constraints |
+    | :--- | :--- | :---: | :---: | :--- |
+    | `taskId` | `string` | Yes | — | Unique CRM push task identifier |
+    | `activityId` | `string` | Yes | — | Target survey activity ID |
+    | `traceKey` | `string` | Yes | `userId_taskId` | Pass-through idempotency key for callbacks |
+    | `amount_cents` | `int64` | No | `0` | Reward amount stored in integer minor units |
+    | `retry_limit` | `int32` | No | `3` | Max exponential backoff retries on refresh |
+
+    > [!WARNING]
+    > **Currency Precision Migration**: Never use `double` in downstream settlement services; always read the integer `amount_cents` field.
+
+    ```diff:api/order/v1/order.proto
+     message CreateOrderRequest {
+       string account_id = 1;
+    -  double amount = 2; // Deprecated: floating-point rounding risk
+    +  int64 amount_cents = 2; // Store in minor units (int64)
+    +  string idempotency_key = 3;
+     }
+    ```
+
+    Estimated single-node peak throughput:
+
+    $$
+    QPS_{\max} = \frac{N_{\text{threads}} \times 1000}{T_{\text{db}} + T_{\text{cache}}} \approx 14,200 \text{ req/s}
+    $$
+
+    ## 5. Launch Checklist (Click Checkboxes Directly in Preview)
+
+    - [x] Native `NSTextView` syntax highlighting with Focus & Typewriter modes
+    - [x] `⇧⌘P` auxiliary preview window with line-mapped sync scrolling
+    - [ ] Try pressing `⌘V` to paste a screenshot, or click a linked doc [Next Module Design](./next-module.md)
+    """#
+
+    public static let welcomeSampleMarkdownZH = #"""
     # Maki Duo 系统架构设计示例
 
     欢迎使用 **Maki Duo** —— 专为程序设计打造的原生 macOS 双屏 Markdown 创作工具。支持 `⌘1` 沉浸源码、`⌘2` 双栏同步对照、`⌘3` 纯净阅读，以及 **`⇧⌘P` 弹出独立副屏辅助预览窗口**。

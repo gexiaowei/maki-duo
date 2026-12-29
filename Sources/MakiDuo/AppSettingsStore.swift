@@ -17,6 +17,24 @@ public final class AppSettingsStore {
     private var pendingWatcherReloadTask: Task<Void, Never>?
     private var lastDiskThemeFingerprint: String = ""
 
+    public var appLanguage: AppLanguage {
+        didSet {
+            defaults.set(appLanguage.rawValue, forKey: "maki.appLanguage")
+            applyLanguagePreference()
+            languageRevision &+= 1
+        }
+    }
+
+    public var resolvedLanguage: ResolvedAppLanguage {
+        AppLanguageResolver.resolve(appLanguage)
+    }
+
+    public var effectiveLocale: Locale {
+        resolvedLanguage.locale
+    }
+
+    public var languageRevision: Int = 0
+
     public var appearanceMode: AppearanceMode {
         didSet {
             defaults.set(appearanceMode.rawValue, forKey: "maki.appearanceMode")
@@ -202,6 +220,9 @@ public final class AppSettingsStore {
         let repo = CustomCommandRepository()
         self.customCommandRepository = repo
         self.themeStore = CustomThemeStore()
+        let savedLanguage = AppLanguage(rawValue: d.string(forKey: "maki.appLanguage") ?? "") ?? .system
+        self.appLanguage = savedLanguage
+        L10n.setLanguage(AppLanguageResolver.resolve(savedLanguage))
         self.appearanceMode = AppearanceMode(rawValue: d.string(forKey: "maki.appearanceMode") ?? "") ?? .system
         self.selectedThemeID = d.string(forKey: "maki.previewTheme") ?? PreviewTheme.typoraClean.rawValue
         self.editorFontSize = d.object(forKey: "maki.editorFontSize") as? Double ?? 15.0
@@ -256,6 +277,18 @@ public final class AppSettingsStore {
 
         reloadThemesFromDisk(bumpRevision: false)
         startThemesDirectoryWatcher()
+        applyLanguagePreference()
+    }
+
+    public func applyLanguagePreference() {
+        let resolved = AppLanguageResolver.resolve(appLanguage)
+        L10n.setLanguage(resolved)
+        switch appLanguage {
+        case .system:
+            defaults.removeObject(forKey: "AppleLanguages")
+        case .simplifiedChinese, .english:
+            defaults.set([resolved.rawValue], forKey: "AppleLanguages")
+        }
     }
 
     // MARK: - Custom Theme Management
@@ -333,7 +366,7 @@ public final class AppSettingsStore {
             if let existing = customThemes.first(where: { $0.id == targetID }) {
                 return CustomThemeDefinition(
                     id: CustomThemeDefinition.makeID(from: existing.name),
-                    name: "\(existing.name) 副本",
+                    name: L10n.tr("common.copy_suffix", existing.name),
                     font: existing.font,
                     forceDark: existing.forceDark,
                     light: existing.light,
@@ -347,7 +380,7 @@ public final class AppSettingsStore {
             if let cssFile = cssThemes.first(where: { $0.slug == slug }) {
                 return CustomThemeDefinition(
                     id: CustomThemeDefinition.makeID(from: cssFile.slug),
-                    name: "\(cssFile.name) 自定义",
+                    name: L10n.tr("common.custom_suffix", cssFile.name),
                     font: .system,
                     forceDark: cssFile.forceDark,
                     light: cssFile.previewPalette,
@@ -511,7 +544,7 @@ public final class AppSettingsStore {
         guard let orig = customCommands.first(where: { $0.id == id }) else { return nil }
         var copy = orig
         copy.id = UUID().uuidString.lowercased()
-        copy.name = "\(orig.name) 副本"
+        copy.name = L10n.tr("common.copy_suffix", orig.name)
         customCommands.append(copy)
         return copy
     }

@@ -44,10 +44,16 @@ cp "$ROOT_DIR/Sources/MakiDuo/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Reso
 cp -R "$ROOT_DIR/Sources/MakiDuo/Resources/PreviewAssets" "$APP_BUNDLE/Contents/Resources/PreviewAssets"
 cp -R "$ROOT_DIR/Sources/MakiDuo/Resources/CustomIcons" "$APP_BUNDLE/Contents/Resources/CustomIcons"
 
-# Also copy SwiftPM resource bundle if generated so Bundle.module works seamlessly too
-if [ -d "$BIN_DIR/MakiDuo_MakiDuo.bundle" ]; then
-  cp -R "$BIN_DIR/MakiDuo_MakiDuo.bundle" "$APP_BUNDLE/Contents/Resources/"
-fi
+# Copy localization .lproj folders directly into Contents/Resources so macOS system chrome & L10n pick them up
+cp -R "$ROOT_DIR/Sources/MakiDuoCore/Resources/zh-Hans.lproj" "$APP_BUNDLE/Contents/Resources/zh-Hans.lproj"
+cp -R "$ROOT_DIR/Sources/MakiDuoCore/Resources/en.lproj" "$APP_BUNDLE/Contents/Resources/en.lproj"
+
+# Also copy SwiftPM resource bundles if generated so Bundle.module works seamlessly too
+for res_bundle in "$BIN_DIR"/*.bundle; do
+  if [ -d "$res_bundle" ]; then
+    cp -R "$res_bundle" "$APP_BUNDLE/Contents/Resources/"
+  fi
+done
 
 cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -55,7 +61,12 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key>
-    <string>zh_CN</string>
+    <string>en</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>en</string>
+        <string>zh-Hans</string>
+    </array>
     <key>CFBundleDisplayName</key>
     <string>${APP_DISPLAY_NAME}</string>
     <key>CFBundleExecutable</key>

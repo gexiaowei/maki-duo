@@ -183,6 +183,48 @@ public struct MakiPreviewWebView: NSViewRepresentable {
     private var plantUMLMode: PlantUMLRenderMode { settings.plantUMLMode }
     private var plantUMLServer: String { settings.plantUMLCustomServerURL }
     private var enableTableInlineEdit: Bool { settings.previewTableInlineEditEnabled }
+    private var languageRevision: Int { settings.languageRevision }
+
+    static func localizedPreviewStrings() -> [String: String] {
+        [
+            "lightboxTitle": L10n.tr("preview.lightbox_title"),
+            "close": L10n.tr("preview.close"),
+            "zoomOut": L10n.tr("preview.zoom_out"),
+            "zoomIn": L10n.tr("preview.zoom_in"),
+            "fullscreen": L10n.tr("preview.fullscreen"),
+            "source": L10n.tr("preview.source"),
+            "locate": L10n.tr("preview.locate"),
+            "copy": L10n.tr("preview.copy"),
+            "copied": L10n.tr("preview.copied"),
+            "addRow": L10n.tr("preview.table.add_row"),
+            "addRowTip": L10n.tr("preview.table.add_row_tip"),
+            "delRow": L10n.tr("preview.table.del_row"),
+            "delRowTip": L10n.tr("preview.table.del_row_tip"),
+            "moveUpTip": L10n.tr("preview.table.move_up_tip"),
+            "moveDownTip": L10n.tr("preview.table.move_down_tip"),
+            "addCol": L10n.tr("preview.table.add_col"),
+            "addColTip": L10n.tr("preview.table.add_col_tip"),
+            "colPrefix": L10n.tr("preview.table.col_prefix"),
+            "delCol": L10n.tr("preview.table.del_col"),
+            "delColTip": L10n.tr("preview.table.del_col_tip"),
+            "alignLeft": L10n.tr("preview.table.align_left"),
+            "alignLeftTip": L10n.tr("preview.table.align_left_tip"),
+            "alignCenter": L10n.tr("preview.table.align_center"),
+            "alignCenterTip": L10n.tr("preview.table.align_center_tip"),
+            "alignRight": L10n.tr("preview.table.align_right"),
+            "alignRightTip": L10n.tr("preview.table.align_right_tip"),
+            "editModal": L10n.tr("preview.table.edit_modal"),
+            "editModalTip": L10n.tr("preview.table.edit_modal_tip"),
+            "sourceTip": L10n.tr("preview.table.source_tip"),
+            "markmapRoot": L10n.tr("preview.markmap_default_root"),
+            "plantumlRendering": L10n.tr("preview.plantuml_rendering", "%@"),
+            "diagramStalePrefix": L10n.tr("preview.diagram_stale_prefix"),
+            "diagramWaiting": L10n.tr("preview.diagram_waiting"),
+            "diagramSyntaxPrefix": L10n.tr("preview.diagram_syntax_prefix"),
+            "plantumlNotFound": L10n.tr("preview.plantuml_not_found"),
+            "invalidRegex": L10n.tr("preview.invalid_regex")
+        ]
+    }
 
     private func isDark(in context: Context) -> Bool {
         let resolved = settings.resolvedActiveTheme
@@ -245,7 +287,7 @@ public struct MakiPreviewWebView: NSViewRepresentable {
         coord.onOpenMarkdownInNewWindow = onOpenMarkdownInNewWindow
 
         coord.isDark = isDark(in: context)
-        let renderSignature = "\(markdown.hashValue)|\(baseDirPath)|\(selectedThemeID)|\(themeRevision)|\(coord.isDark)|\(fontSize)|\(lineHeight)|\(maxWidth)|\(enableKaTeX)|\(enableMermaid)|\(enableGraphviz)|\(enableMarkmap)|\(enableNomnoml)|\(plantUMLMode.rawValue)|\(plantUMLServer)|\(enableTableInlineEdit)"
+        let renderSignature = "\(markdown.hashValue)|\(baseDirPath)|\(selectedThemeID)|\(themeRevision)|\(coord.isDark)|\(fontSize)|\(lineHeight)|\(maxWidth)|\(enableKaTeX)|\(enableMermaid)|\(enableGraphviz)|\(enableMarkmap)|\(enableNomnoml)|\(plantUMLMode.rawValue)|\(plantUMLServer)|\(enableTableInlineEdit)|\(languageRevision)"
 
         if renderSignature != coord.lastRenderSignature {
             coord.lastRenderSignature = renderSignature
@@ -373,7 +415,7 @@ public struct MakiPreviewWebView: NSViewRepresentable {
                 if let text = body["text"] as? String {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(text, forType: .string)
-                    session.showToast("✓ 已拷贝至剪贴板")
+                    session.showToast(L10n.tr("toast.copied_clipboard"))
                 }
 
             case "copyPNGDataURL":
@@ -382,7 +424,7 @@ public struct MakiPreviewWebView: NSViewRepresentable {
                    let pngData = Data(base64Encoded: String(dataURL[dataURL.index(after: comma)...])) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setData(pngData, forType: .png)
-                    session.showToast("✓ 已复制 2x 高清图表 PNG")
+                    session.showToast(L10n.tr("toast.copied_diagram_png"))
                 }
 
             case "renderPlantUML":
@@ -426,7 +468,9 @@ public struct MakiPreviewWebView: NSViewRepresentable {
                 "enableNomnoml": settings.enableNomnoml,
                 "plantUMLMode": settings.plantUMLMode.displayName,
                 "plantUMLServer": settings.plantUMLCustomServerURL,
-                "enableTableInlineEdit": settings.previewTableInlineEditEnabled
+                "enableTableInlineEdit": settings.previewTableInlineEditEnabled,
+                "htmlLang": settings.resolvedLanguage.htmlLang,
+                "i18n": MakiPreviewWebView.localizedPreviewStrings()
             ]
             if let accent = resolved.accentHex(isDark: effectiveDark) {
                 configObj["diagramAccent"] = accent
@@ -531,7 +575,7 @@ enum PlantUMLRenderer {
             switch mode {
             case .localCLIOnly:
                 guard let cliPath else {
-                    return (nil, "隐私安全锁开启中（仅本机离线）：未检测到 plantuml 命令，可执行 brew install plantuml 安装")
+                    return (nil, L10n.tr("plantuml.error.cli_missing"))
                 }
                 return runLocalPlantUMLCLI(executablePath: cliPath, source: code)
 
@@ -583,7 +627,7 @@ enum PlantUMLRenderer {
                 return (svg, nil)
             } else {
                 let errStr = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
-                return (nil, errStr?.isEmpty == false ? errStr : "PlantUML 语法解析未闭合")
+                return (nil, errStr?.isEmpty == false ? errStr : L10n.tr("plantuml.error.syntax"))
             }
         } catch {
             return (nil, error.localizedDescription)
@@ -593,7 +637,7 @@ enum PlantUMLRenderer {
     nonisolated private static func fetchRemotePlantUML(serverBase: String, source: String) async -> (String?, String?) {
         let cleanURLStr = serverBase.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: cleanURLStr) else {
-            return (nil, "无效的 PlantUML Server 地址")
+            return (nil, L10n.tr("plantuml.error.invalid_url"))
         }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
@@ -606,9 +650,9 @@ enum PlantUMLRenderer {
                let svg = String(data: data, encoding: .utf8), svg.contains("<svg") {
                 return (svg, nil)
             }
-            return (nil, "PlantUML 服务返回非 200 状态或语法未闭合")
+            return (nil, L10n.tr("plantuml.error.non_200"))
         } catch {
-            return (nil, "PlantUML 服务请求失败：\(error.localizedDescription)")
+            return (nil, L10n.tr("plantuml.error.request_failed", error.localizedDescription))
         }
     }
 }

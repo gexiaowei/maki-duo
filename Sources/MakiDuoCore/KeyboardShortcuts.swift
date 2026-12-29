@@ -73,9 +73,9 @@ public enum ShortcutGroup: String, CaseIterable, Identifiable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .formatAndCommands: return "格式化、语法检查与命令"
-        case .viewAndWindow: return "视图与窗口"
-        case .documentAndEdit: return "文稿与编辑"
+        case .formatAndCommands: return L10n.tr("shortcut.group.format_commands")
+        case .viewAndWindow: return L10n.tr("shortcut.group.view_window")
+        case .documentAndEdit: return L10n.tr("shortcut.group.document_edit")
         }
     }
 }
@@ -149,45 +149,45 @@ public enum ShortcutActionID: String, CaseIterable, Identifiable, Codable, Hasha
 
     public var title: String {
         switch self {
-        case .commandPalette: return "打开命令面板"
-        case .formatDocument: return "格式化文稿"
-        case .formatSelection: return "格式化选区"
-        case .toggleDiagnostics: return "语法检查面板"
-        case .fixAllDiagnostics: return "一键修复语法问题"
-        case .viewSource: return "源码模式"
-        case .viewSplit: return "双栏对照"
-        case .viewPreview: return "纯净预览"
-        case .toggleSourceAndPreview: return "切换源码与预览"
-        case .toggleSidebar: return "显示 / 隐藏侧边栏"
-        case .toggleAuxiliaryPreview: return "副屏预览"
-        case .toggleTypewriter: return "打字机滚动"
-        case .toggleFocusMode: return "专注模式"
-        case .toggleWordCountHUD: return "字数与状态浮层"
-        case .findInDocument: return "查找文稿内容"
-        case .findAndReplace: return "查找与替换"
-        case .findNext: return "查找下一个"
-        case .findPrevious: return "查找上一个"
-        case .quickInsert: return "插入模板"
-        case .exportDocument: return "导出文稿"
-        case .pasteAsPlainText: return "粘贴为纯文本"
-        case .toggleBold: return "粗体"
-        case .toggleItalic: return "斜体"
-        case .toggleUnderline: return "下划线"
-        case .toggleInlineCode: return "行内代码"
-        case .toggleStrikethrough: return "删除线"
-        case .toggleHighlight: return "高亮"
-        case .wrapLink: return "插入链接"
-        case .clearFormatting: return "清除样式"
-        case .toggleBlockquote: return "引用"
-        case .toggleOrderedList: return "有序列表"
-        case .toggleUnorderedList: return "无序列表"
-        case .toggleTaskList: return "任务列表"
-        case .setParagraph: return "还原为段落"
-        case .insertImage: return "插入图像"
-        case .insertCodeBlock: return "插入代码块"
-        case .insertMathBlock: return "插入公式块"
-        case .insertOrEditTable: return "插入 / 编辑表格"
-        case .insertHorizontalRule: return "插入水平分割线"
+        case .commandPalette: return L10n.tr("shortcut.action.command_palette")
+        case .formatDocument: return L10n.tr("shortcut.action.format_document")
+        case .formatSelection: return L10n.tr("shortcut.action.format_selection")
+        case .toggleDiagnostics: return L10n.tr("shortcut.action.toggle_diagnostics")
+        case .fixAllDiagnostics: return L10n.tr("shortcut.action.fix_all_diagnostics")
+        case .viewSource: return L10n.tr("shortcut.action.view_source")
+        case .viewSplit: return L10n.tr("shortcut.action.view_split")
+        case .viewPreview: return L10n.tr("shortcut.action.view_preview")
+        case .toggleSourceAndPreview: return L10n.tr("shortcut.action.toggle_source_preview")
+        case .toggleSidebar: return L10n.tr("shortcut.action.toggle_sidebar")
+        case .toggleAuxiliaryPreview: return L10n.tr("shortcut.action.toggle_auxiliary_preview")
+        case .toggleTypewriter: return L10n.tr("shortcut.action.toggle_typewriter")
+        case .toggleFocusMode: return L10n.tr("shortcut.action.toggle_focus_mode")
+        case .toggleWordCountHUD: return L10n.tr("shortcut.action.toggle_word_count_hud")
+        case .findInDocument: return L10n.tr("shortcut.action.find_in_document")
+        case .findAndReplace: return L10n.tr("shortcut.action.find_and_replace")
+        case .findNext: return L10n.tr("shortcut.action.find_next")
+        case .findPrevious: return L10n.tr("shortcut.action.find_previous")
+        case .quickInsert: return L10n.tr("shortcut.action.quick_insert")
+        case .exportDocument: return L10n.tr("shortcut.action.export_document")
+        case .pasteAsPlainText: return L10n.tr("shortcut.action.paste_as_plain_text")
+        case .toggleBold: return L10n.tr("shortcut.action.toggle_bold")
+        case .toggleItalic: return L10n.tr("shortcut.action.toggle_italic")
+        case .toggleUnderline: return L10n.tr("shortcut.action.toggle_underline")
+        case .toggleInlineCode: return L10n.tr("shortcut.action.toggle_inline_code")
+        case .toggleStrikethrough: return L10n.tr("shortcut.action.toggle_strikethrough")
+        case .toggleHighlight: return L10n.tr("shortcut.action.toggle_highlight")
+        case .wrapLink: return L10n.tr("shortcut.action.wrap_link")
+        case .clearFormatting: return L10n.tr("shortcut.action.clear_formatting")
+        case .toggleBlockquote: return L10n.tr("shortcut.action.toggle_blockquote")
+        case .toggleOrderedList: return L10n.tr("shortcut.action.toggle_ordered_list")
+        case .toggleUnorderedList: return L10n.tr("shortcut.action.toggle_unordered_list")
+        case .toggleTaskList: return L10n.tr("shortcut.action.toggle_task_list")
+        case .setParagraph: return L10n.tr("shortcut.action.set_paragraph")
+        case .insertImage: return L10n.tr("shortcut.action.insert_image")
+        case .insertCodeBlock: return L10n.tr("shortcut.action.insert_code_block")
+        case .insertMathBlock: return L10n.tr("shortcut.action.insert_math_block")
+        case .insertOrEditTable: return L10n.tr("shortcut.action.insert_or_edit_table")
+        case .insertHorizontalRule: return L10n.tr("shortcut.action.insert_horizontal_rule")
         }
     }
 

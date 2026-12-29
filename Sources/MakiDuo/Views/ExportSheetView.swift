@@ -49,6 +49,7 @@ public struct ExportSheetView: View {
 
     public var body: some View {
         @Bindable var bindableLocal = local
+        let _ = settings.languageRevision
 
         VStack(alignment: .leading, spacing: 18) {
             // Header
@@ -61,7 +62,7 @@ public struct ExportSheetView: View {
                 .frame(width: 34, height: 34)
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("导出文稿")
+                    Text(L10n.tr("export.sheet.title"))
                         .font(.system(size: 15, weight: .semibold))
                     Text(session.displayTitle)
                         .font(.system(size: 11.5))
@@ -80,8 +81,8 @@ public struct ExportSheetView: View {
             // Grouped Native Form Options
             Form {
                 if local.format == .pdf {
-                    Section("分页") {
-                        Picker("版式", selection: $bindableLocal.pdfPagination) {
+                    Section(L10n.tr("export.sheet.section_pagination")) {
+                        Picker(L10n.tr("export.sheet.layout"), selection: $bindableLocal.pdfPagination) {
                             ForEach(PDFPaginationStyle.allCases) { style in
                                 Text(style.displayName).tag(style)
                             }
@@ -90,26 +91,26 @@ public struct ExportSheetView: View {
                     }
                 }
 
-                Section("选项") {
-                    Picker("主题", selection: $bindableLocal.themeSelectionID) {
-                        Text("当前主题（\(settings.resolvedActiveTheme.displayName)）").tag("")
+                Section(L10n.tr("export.sheet.section_options")) {
+                    Picker(L10n.tr("export.sheet.theme"), selection: $bindableLocal.themeSelectionID) {
+                        Text(L10n.tr("export.sheet.current_theme", settings.resolvedActiveTheme.displayName)).tag("")
                         Divider()
                         ForEach(settings.allThemeCatalogItems) { item in
                             Text(item.source == .cssFile ? "\(item.name) (CSS)" : item.name).tag(item.id)
                         }
                     }
 
-                    Picker("外观", selection: $bindableLocal.colorAppearance) {
+                    Picker(L10n.tr("export.sheet.appearance"), selection: $bindableLocal.colorAppearance) {
                         ForEach(ExportColorAppearance.allCases) { mode in
                             Text(mode.displayName).tag(mode)
                         }
                     }
                     .pickerStyle(.segmented)
 
-                    Toggle("包含目录 (TOC)", isOn: $bindableLocal.includeTableOfContents)
+                    Toggle(L10n.tr("export.sheet.include_toc"), isOn: $bindableLocal.includeTableOfContents)
                         .disabled(session.analysis.outline.isEmpty)
 
-                    Toggle("导出后打开", isOn: $bindableLocal.openAfterExport)
+                    Toggle(L10n.tr("export.sheet.open_after"), isOn: $bindableLocal.openAfterExport)
                 }
             }
             .formStyle(.grouped)
@@ -140,7 +141,7 @@ public struct ExportSheetView: View {
                 if local.isExporting {
                     ProgressView()
                         .controlSize(.small)
-                    Text("正在导出…")
+                    Text(L10n.tr("export.sheet.exporting"))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 } else {
@@ -150,20 +151,20 @@ public struct ExportSheetView: View {
                             await DocumentExporter.runPrintOperation(session: session, settings: settings)
                         }
                     } label: {
-                        Label("打印…", systemImage: "printer")
+                        Label(L10n.tr("menu.file.print"), systemImage: "printer")
                     }
-                    .help("调用 macOS 原生打印面板 (⌘P)")
+                    .help(L10n.tr("export.sheet.print_tooltip"))
                 }
 
                 Spacer()
 
-                Button("取消", role: .cancel) {
+                Button(L10n.tr("common.cancel"), role: .cancel) {
                     session.isExportSheetPresented = false
                 }
                 .keyboardShortcut(.cancelAction)
                 .disabled(local.isExporting)
 
-                Button("导出 \(local.format.title)…") {
+                Button(L10n.tr("export.sheet.export_format_ellipsis", local.format.title)) {
                     triggerExport()
                 }
                 .keyboardShortcut(.defaultAction)
@@ -251,7 +252,7 @@ public struct ExportSheetView: View {
             )
             local.isExporting = false
             if let error {
-                local.errorMessage = "导出失败：\(error.localizedDescription)"
+                local.errorMessage = L10n.tr("cmd_mgr.export_failed", error.localizedDescription)
             } else {
                 session.isExportSheetPresented = false
             }

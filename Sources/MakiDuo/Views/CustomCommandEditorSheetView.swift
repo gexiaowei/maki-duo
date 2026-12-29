@@ -98,31 +98,34 @@ public struct CustomCommandEditorSheetView: View {
         local.buildCommand().validationError
     }
 
-    private static let snippetVariables: [(token: String, label: String)] = [
-        ("{{selection}}", "选中文本"),
-        ("{{cursor}}", "光标落点"),
-        ("{{date}}", "当前日期"),
-        ("{{time}}", "当前时间"),
-        ("{{filename}}", "文件名"),
-        ("{{clipboard}}", "剪贴板")
-    ]
+    private static var snippetVariables: [(token: String, label: String)] {
+        [
+            ("{{selection}}", L10n.tr("cmd_editor.var.selection")),
+            ("{{cursor}}", L10n.tr("cmd_editor.var.cursor")),
+            ("{{date}}", L10n.tr("cmd_editor.var.date")),
+            ("{{time}}", L10n.tr("cmd_editor.var.time")),
+            ("{{filename}}", L10n.tr("cmd_editor.var.filename")),
+            ("{{clipboard}}", L10n.tr("cmd_editor.var.clipboard"))
+        ]
+    }
 
     public var body: some View {
         @Bindable var bindableLocal = local
+        let _ = AppSettingsStore.shared.languageRevision
 
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(isEditingExisting ? "编辑自定义命令" : "新建自定义命令")
+                Text(isEditingExisting ? L10n.tr("cmd_editor.title_edit") : L10n.tr("cmd_editor.title_new"))
                     .font(.system(size: 15, weight: .semibold))
                 Spacer()
-                Picker("类型", selection: $bindableLocal.kind) {
+                Picker(L10n.tr("cmd_editor.kind"), selection: $bindableLocal.kind) {
                     ForEach(CustomCommandKind.allCases) { k in
                         Text(k.displayName).tag(k)
                     }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 240)
+                .frame(width: 260)
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 13)
@@ -131,19 +134,19 @@ public struct CustomCommandEditorSheetView: View {
             Divider()
 
             Form {
-                Section("基本信息") {
-                    TextField("命令名称", text: $bindableLocal.name, prompt: Text("例如：插入 ADR 架构决策记录"))
-                    TextField("简介（可选）", text: $bindableLocal.subtitle, prompt: Text("在命令面板中显示的说明文字"))
-                    TextField("搜索别名（可选）", text: $bindableLocal.aliasesText, prompt: Text("用逗号分隔，如：adr, decision, 决策"))
+                Section(L10n.tr("cmd_editor.section_basic")) {
+                    TextField(L10n.tr("cmd_editor.name_label"), text: $bindableLocal.name, prompt: Text(L10n.tr("cmd_editor.name_prompt")))
+                    TextField(L10n.tr("cmd_editor.subtitle_label"), text: $bindableLocal.subtitle, prompt: Text(L10n.tr("cmd_editor.subtitle_prompt")))
+                    TextField(L10n.tr("cmd_editor.aliases_label"), text: $bindableLocal.aliasesText, prompt: Text(L10n.tr("cmd_editor.aliases_prompt")))
                     HStack(spacing: 20) {
-                        Toggle("启用该命令", isOn: $bindableLocal.isEnabled)
-                        Toggle("显示在菜单栏「命令」中", isOn: $bindableLocal.showInMenu)
+                        Toggle(L10n.tr("cmd_editor.enable_toggle"), isOn: $bindableLocal.isEnabled)
+                        Toggle(L10n.tr("cmd_editor.show_in_menu"), isOn: $bindableLocal.showInMenu)
                     }
                 }
 
                 switch local.kind {
                 case .insertSnippet:
-                    Section("插入内容") {
+                    Section(L10n.tr("cmd_editor.section_snippet")) {
                         VStack(alignment: .leading, spacing: 8) {
                             TextEditor(text: $bindableLocal.snippetTemplate)
                                 .font(.system(size: 12.5, design: .monospaced))
@@ -153,7 +156,7 @@ public struct CustomCommandEditorSheetView: View {
                                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(nsColor: .separatorColor), lineWidth: 0.8))
 
                             HStack(spacing: 6) {
-                                Text("插入变量：")
+                                Text(L10n.tr("cmd_editor.insert_var"))
                                     .font(.system(size: 11))
                                     .foregroundStyle(.secondary)
                                 ForEach(Self.snippetVariables, id: \.token) { item in
@@ -169,13 +172,13 @@ public struct CustomCommandEditorSheetView: View {
                     }
 
                 case .transformText:
-                    Section("查找与替换") {
-                        TextField("查找内容 / 正则表达式", text: $bindableLocal.findPattern, prompt: Text("例如： “([^”\\n]*)”"))
+                    Section(L10n.tr("cmd_editor.section_transform")) {
+                        TextField(L10n.tr("cmd_editor.find_label"), text: $bindableLocal.findPattern, prompt: Text(L10n.tr("cmd_editor.find_prompt")))
                             .font(.system(size: 12.5, design: .monospaced))
-                        TextField("替换为（支持 $1、$2 捕获组）", text: $bindableLocal.replaceTemplate, prompt: Text("例如：「$1」"))
+                        TextField(L10n.tr("cmd_editor.replace_label"), text: $bindableLocal.replaceTemplate, prompt: Text(L10n.tr("cmd_editor.replace_prompt")))
                             .font(.system(size: 12.5, design: .monospaced))
-                        Toggle("使用正则表达式 (Regex)", isOn: $bindableLocal.useRegex)
-                        Picker("作用范围", selection: $bindableLocal.transformScope) {
+                        Toggle(L10n.tr("cmd_editor.use_regex"), isOn: $bindableLocal.useRegex)
+                        Picker(L10n.tr("cmd_editor.scope"), selection: $bindableLocal.transformScope) {
                             ForEach(CustomCommandScope.allCases) { scope in
                                 Text(scope.displayName).tag(scope)
                             }
@@ -183,7 +186,7 @@ public struct CustomCommandEditorSheetView: View {
                     }
 
                 case .shellCommand:
-                    Section("Shell 脚本（/bin/zsh）") {
+                    Section(L10n.tr("cmd_editor.section_shell")) {
                         VStack(alignment: .leading, spacing: 6) {
                             TextEditor(text: $bindableLocal.shellScript)
                                 .font(.system(size: 12.5, design: .monospaced))
@@ -192,29 +195,29 @@ public struct CustomCommandEditorSheetView: View {
                                 .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
                                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(nsColor: .separatorColor), lineWidth: 0.8))
 
-                            Text("可用环境变量：MAKI_FILE_PATH · MAKI_FILE_DIR · MAKI_FILE_NAME · MAKI_LINE")
+                            Text(L10n.tr("cmd_editor.shell_env_hint"))
                                 .font(.system(size: 10.5, design: .monospaced))
                                 .foregroundStyle(.secondary)
                         }
 
-                        Picker("输入方式", selection: $bindableLocal.shellInputMode) {
+                        Picker(L10n.tr("cmd_editor.stdin_mode"), selection: $bindableLocal.shellInputMode) {
                             ForEach(ShellInputMode.allCases) { mode in
                                 Text(mode.displayName).tag(mode)
                             }
                         }
 
-                        Picker("输出处理", selection: $bindableLocal.shellOutputMode) {
+                        Picker(L10n.tr("cmd_editor.stdout_mode"), selection: $bindableLocal.shellOutputMode) {
                             ForEach(ShellOutputMode.allCases) { mode in
                                 Text(mode.displayName).tag(mode)
                             }
                         }
 
                         HStack {
-                            Text("超时时间")
+                            Text(L10n.tr("cmd_editor.timeout"))
                             Spacer()
                             Slider(value: $bindableLocal.timeoutSeconds, in: 3...60, step: 1)
                                 .frame(width: 180)
-                            Text("\(Int(local.timeoutSeconds)) 秒")
+                            Text(L10n.tr("cmd_editor.seconds", Int(local.timeoutSeconds)))
                                 .font(.system(size: 12, design: .monospaced))
                                 .frame(width: 46, alignment: .trailing)
                         }
@@ -239,12 +242,12 @@ public struct CustomCommandEditorSheetView: View {
 
                 Spacer()
 
-                Button("取消", role: .cancel) {
+                Button(L10n.tr("common.cancel"), role: .cancel) {
                     dismiss()
                 }
                 .keyboardShortcut(.cancelAction)
 
-                Button("保存命令") {
+                Button(L10n.tr("cmd_editor.save_button")) {
                     let built = local.buildCommand()
                     onSave(built)
                     dismiss()
@@ -292,6 +295,7 @@ public struct CustomCommandsManagerView: View {
 
     public var body: some View {
         @Bindable var bindableLocal = local
+        let _ = settings.languageRevision
 
         VStack(spacing: 0) {
             // Top bar
@@ -304,9 +308,9 @@ public struct CustomCommandsManagerView: View {
                 .frame(width: 30, height: 30)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("自定义命令")
+                    Text(L10n.tr("cmd_mgr.title"))
                         .font(.system(size: 13.5, weight: .semibold))
-                    Text("支持文本片段、正则替换与本地 Shell 命令，可通过 ⇧⌘K 命令面板或菜单栏快速调用")
+                    Text(L10n.tr("cmd_mgr.subtitle"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
@@ -322,7 +326,7 @@ public struct CustomCommandsManagerView: View {
                         snippetTemplate: ""
                     )
                 } label: {
-                    Label("新建命令", systemImage: "plus")
+                    Label(L10n.tr("cmd_mgr.new_button"), systemImage: "plus")
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
@@ -335,10 +339,10 @@ public struct CustomCommandsManagerView: View {
             if settings.customCommands.isEmpty {
                 VStack(spacing: 10) {
                     MakiIconImage(.tabCommands, size: 30)
-                    Text("暂无自定义命令")
+                    Text(L10n.tr("cmd_mgr.empty_title"))
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(.secondary)
-                    Button("恢复内置示例命令") {
+                    Button(L10n.tr("cmd_mgr.restore_presets")) {
                         settings.resetDefaultCustomCommands()
                     }
                     .buttonStyle(.bordered)
@@ -375,31 +379,31 @@ public struct CustomCommandsManagerView: View {
 
             // Bottom utility bar
             HStack(spacing: 8) {
-                Button("导入 JSON…") {
+                Button(L10n.tr("cmd_mgr.import_json")) {
                     importCommands()
                 }
                 .controlSize(.small)
 
-                Button("导出 JSON…") {
+                Button(L10n.tr("cmd_mgr.export_json")) {
                     exportCommands()
                 }
                 .controlSize(.small)
 
-                Button("在访达中显示") {
+                Button(L10n.tr("menu.file.reveal_in_finder")) {
                     settings.revealCustomCommandsFile()
                 }
                 .controlSize(.small)
 
-                Button("恢复示例") {
+                Button(L10n.tr("cmd_mgr.restore_short")) {
                     settings.resetDefaultCustomCommands()
-                    local.statusBanner = "已补全默认示例命令"
+                    local.statusBanner = L10n.tr("cmd_mgr.restored_banner")
                 }
                 .controlSize(.small)
 
                 Spacer()
 
                 if let onDismissModal {
-                    Button("完成") {
+                    Button(L10n.tr("common.done")) {
                         onDismissModal()
                     }
                     .keyboardShortcut(.defaultAction)
@@ -416,7 +420,7 @@ public struct CustomCommandsManagerView: View {
                 isEditingExisting: local.isEditingExisting
             ) { saved in
                 settings.upsertCustomCommand(saved)
-                local.statusBanner = "已保存命令「\(saved.name)」"
+                local.statusBanner = L10n.tr("cmd_mgr.saved_banner", saved.name)
             }
         }
     }
@@ -457,7 +461,7 @@ public struct CustomCommandsManagerView: View {
             Spacer(minLength: 8)
 
             if let session, cmd.isEnabled {
-                Button("运行") {
+                Button(L10n.tr("common.run")) {
                     onDismissModal?()
                     Task { @MainActor in
                         await Task.yield()
@@ -475,28 +479,28 @@ public struct CustomCommandsManagerView: View {
                     .font(.system(size: 12))
             }
             .buttonStyle(.borderless)
-            .help("编辑命令")
+            .help(L10n.tr("cmd_mgr.edit_tooltip"))
 
             Button {
                 _ = settings.duplicateCustomCommand(id: cmd.id)
-                local.statusBanner = "已复制命令「\(cmd.name)」"
+                local.statusBanner = L10n.tr("cmd_mgr.duplicated_banner", cmd.name)
             } label: {
                 Image(systemName: "doc.on.doc")
                     .font(.system(size: 11.5))
             }
             .buttonStyle(.borderless)
-            .help("创建副本")
+            .help(L10n.tr("cmd_mgr.duplicate_tooltip"))
 
             Button(role: .destructive) {
                 settings.deleteCustomCommand(id: cmd.id)
-                local.statusBanner = "已删除命令「\(cmd.name)」"
+                local.statusBanner = L10n.tr("cmd_mgr.deleted_banner", cmd.name)
             } label: {
                 Image(systemName: "trash")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
             .buttonStyle(.borderless)
-            .help("删除命令")
+            .help(L10n.tr("cmd_mgr.delete_tooltip"))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
@@ -529,9 +533,9 @@ public struct CustomCommandsManagerView: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let count = try settings.importCustomCommands(from: url)
-            local.statusBanner = "已成功导入 \(count) 条自定义命令"
+            local.statusBanner = L10n.tr("cmd_mgr.imported_banner", count)
         } catch {
-            local.statusBanner = "导入失败：\(error.localizedDescription)"
+            local.statusBanner = L10n.tr("cmd_mgr.import_failed", error.localizedDescription)
         }
     }
 
@@ -542,9 +546,9 @@ public struct CustomCommandsManagerView: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try settings.exportCustomCommands(to: url)
-            local.statusBanner = "已导出 \(settings.customCommands.count) 条命令至 \(url.lastPathComponent)"
+            local.statusBanner = L10n.tr("cmd_mgr.exported_banner", settings.customCommands.count, url.lastPathComponent)
         } catch {
-            local.statusBanner = "导出失败：\(error.localizedDescription)"
+            local.statusBanner = L10n.tr("cmd_mgr.export_failed", error.localizedDescription)
         }
     }
 }
