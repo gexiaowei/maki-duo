@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maki Duo（手卷双生）— 为程序设计而生的 macOS 双屏 Markdown 编辑器</title>
+  <meta name="description" content="原生 macOS 双屏 Markdown 编辑器。全离线 Mermaid / Graphviz / PlantUML 图表，一键导出 PDF 长卷、单文件 HTML 与 2x 长图，专为架构方案与技术评审打造。">
+  <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta property="og:title" content="Maki Duo（手卷双生）">
+  <meta property="og:description" content="为程序设计而生的原生 macOS 双屏 Markdown 编辑器。">
+  <meta property="og:image" content="https://referenceerror.xyz/maki-duo/images/hero-split.png">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="app-icon.png">
+  <style>
+    :root {
+      --bg: #fbfbfd; --bg-alt: #f5f5f7; --card: #ffffff; --text: #1d1d1f; --muted: #6e6e73;
+      --line: rgba(0,0,0,.08); --accent: #0a6cff; --accent-text: #fff; --shadow: 0 30px 80px rgba(0,0,0,.18);
+      --code: #f0f0f3;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #000; --bg-alt: #0b0b0d; --card: #151517; --text: #f5f5f7; --muted: #a1a1a6;
+        --line: rgba(255,255,255,.1); --accent: #2f81ff; --shadow: 0 30px 80px rgba(0,0,0,.7);
+        --code: #1e1e21;
+      }
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font: 17px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+
+    nav { position: sticky; top: 0; z-index: 10; backdrop-filter: saturate(180%) blur(20px); background: color-mix(in srgb, var(--bg) 78%, transparent); border-bottom: 1px solid var(--line); }
+    nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 56px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; color: var(--text); }
+    .brand img { width: 28px; height: 28px; border-radius: 7px; }
+    nav ul { display: flex; gap: 22px; list-style: none; margin: 0; padding: 0; font-size: 14px; }
+    nav ul a { color: var(--muted); }
+    nav ul a:hover { color: var(--text); text-decoration: none; }
+    @media (max-width: 640px) { nav ul li:not(:last-child) { display: none; } }
+
+    .hero { text-align: center; padding: 80px 0 40px; }
+    .hero img.icon { width: 112px; height: 112px; border-radius: 26px; box-shadow: 0 12px 40px rgba(10,108,255,.25); }
+    h1 { font-size: clamp(36px, 6vw, 60px); line-height: 1.1; letter-spacing: -.02em; margin: 28px 0 14px; }
+    h1 small { display: block; font-size: .42em; font-weight: 500; color: var(--muted); letter-spacing: 0; margin-top: 12px; }
+    .lead { max-width: 640px; margin: 0 auto; color: var(--muted); font-size: 19px; }
+    .cta { margin-top: 32px; display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+    .btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 26px; border-radius: 980px; font-weight: 600; font-size: 16px; }
+    .btn.primary { background: var(--accent); color: var(--accent-text); }
+    .btn.primary:hover { filter: brightness(1.08); text-decoration: none; }
+    .btn.ghost { border: 1px solid var(--line); color: var(--text); background: var(--card); }
+    .btn.ghost:hover { text-decoration: none; border-color: var(--accent); }
+    .meta { margin-top: 14px; font-size: 13px; color: var(--muted); }
+
+    .shot { margin: 56px auto 0; max-width: 1000px; }
+    .shot img { width: 100%; height: auto; display: block; border-radius: 14px; box-shadow: var(--shadow); border: 1px solid var(--line); }
+
+    section { padding: 96px 0; }
+    section.alt { background: var(--bg-alt); }
+    h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -.01em; line-height: 1.2; margin: 0 0 12px; text-align: center; }
+    .sub { text-align: center; color: var(--muted); max-width: 620px; margin: 0 auto 48px; }
+
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 26px; }
+    .card .ico { font-size: 28px; }
+    .card h3 { margin: 12px 0 6px; font-size: 19px; }
+    .card p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.55; }
+
+    .split { display: grid; grid-template-columns: 1fr 1.25fr; gap: 56px; align-items: center; }
+    .split.rev { grid-template-columns: 1.25fr 1fr; }
+    .split.rev .text { order: 2; }
+    @media (max-width: 860px) { .split, .split.rev { grid-template-columns: 1fr; gap: 28px; } .split.rev .text { order: 0; } }
+    .split h2 { text-align: left; }
+    .split .text p { color: var(--muted); }
+    .split img { width: 100%; height: auto; border-radius: 14px; box-shadow: var(--shadow); border: 1px solid var(--line); display: block; }
+    ul.ticks { list-style: none; padding: 0; margin: 18px 0 0; }
+    ul.ticks li { padding-left: 28px; position: relative; margin: 8px 0; font-size: 16px; }
+    ul.ticks li::before { content: "✓"; position: absolute; left: 0; color: var(--accent); font-weight: 700; }
+    .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+    .tags span { font-size: 13px; padding: 4px 12px; border-radius: 980px; background: var(--card); border: 1px solid var(--line); color: var(--muted); }
+
+    .kbd-table { width: 100%; max-width: 720px; margin: 0 auto; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+    .kbd-table td { padding: 12px 20px; border-bottom: 1px solid var(--line); font-size: 15px; }
+    .kbd-table tr:last-child td { border-bottom: 0; }
+    .kbd-table td:first-child { white-space: nowrap; width: 38%; }
+    kbd { font: 600 13px ui-monospace, "SF Mono", Menlo, monospace; background: var(--code); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; padding: 2px 7px; }
+
+    details { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 22px; margin: 12px auto; max-width: 720px; }
+    summary { cursor: pointer; font-weight: 600; }
+    details p { color: var(--muted); margin: 10px 0 0; font-size: 15px; }
+    code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .9em; background: var(--code); padding: 2px 6px; border-radius: 5px; }
+
+    .final { text-align: center; }
+    footer { border-top: 1px solid var(--line); padding: 32px 0; text-align: center; color: var(--muted); font-size: 14px; }
+    footer a { color: var(--muted); margin: 0 10px; }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="wrap">
+      <a class="brand" href="#top"><img src="app-icon.png" alt="">Maki Duo</a>
+      <ul>
+        <li><a href="#features">特性</a></li>
+        <li><a href="#export">导出</a></li>
+        <li><a href="#shortcuts">快捷键</a></li>
+        <li><a href="#faq">常见问题</a></li>
+        <li><a href="https://github.com/gexiaowei/maki-duo">GitHub</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <header class="hero wrap" id="top">
+    <img class="icon" src="app-icon.png" alt="Maki Duo 图标">
+    <h1>Maki Duo（手卷双生）<small>为程序设计而生的 macOS 双屏 Markdown 编辑器</small></h1>
+    <p class="lead">一边写，一边实时看到架构图、时序图和公式。全离线渲染，写完一键导出，直接发给同事评审。</p>
+    <div class="cta">
+      <a class="btn primary" id="download" href="https://github.com/gexiaowei/maki-duo/releases/latest">⬇ 免费下载</a>
+      <a class="btn ghost" href="https://github.com/gexiaowei/maki-duo">在 GitHub 查看</a>
+    </div>
+    <p class="meta" id="meta">适用于 macOS 14 及以上 · Apple Silicon 与 Intel 通用 · 开源免费（MIT）</p>
+    <div class="shot"><img src="images/hero-split.png" alt="Maki Duo 双栏对照界面" width="1800" height="1164"></div>
+  </header>
+
+  <section id="features">
+    <div class="wrap">
+      <h2>写技术方案需要的，都在这里</h2>
+      <p class="sub">不是又一个通用 Markdown 编辑器。每一项能力，都来自「写方案 → 画图 → 评审」这条真实的工作流。</p>
+      <div class="grid">
+        <div class="card"><div class="ico">📐</div><h3>全离线图表</h3><p>Mermaid、Graphviz、Nomnoml、Markmap、PlantUML、KaTeX 开箱即用，断网也能画图。</p></div>
+        <div class="card"><div class="ico">🪟</div><h3>双屏同步滚动</h3><p>左边源码实时染色，右边离线渲染，按行号精准同步；还能把预览投到副屏。</p></div>
+        <div class="card"><div class="ico">🛡️</div><h3>防炸屏容错</h3><p>括号没闭合？自动保留上一帧有效图表，页面不跳动，只给一行轻提示。</p></div>
+        <div class="card"><div class="ico">🧮</div><h3>可视化表格编辑</h3><p>在预览里直接增删行列、调对齐，改动实时回写源码，不再手敲竖线。</p></div>
+        <div class="card"><div class="ico">⌘</div><h3>命令面板</h3><p><kbd>⇧⌘K</kbd> 搜索任意操作；支持自定义片段、文本替换和 Shell 命令。</p></div>
+        <div class="card"><div class="ico">🖼️</div><h3>贴图不再头疼</h3><p>粘贴或拖入图片自动落盘并插入相对路径，可选 PicGo / PicList 一键上传图床。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="alt">
+    <div class="wrap split">
+      <div class="text">
+        <h2>图表，是一等公民</h2>
+        <p>流程图、时序图、ER 图、状态机、依赖拓扑、脑图——用文本描述，立刻看到结果。深浅色下都保持高对比度，每张图都能全屏缩放、复制 2x PNG 或导出 SVG。</p>
+        <div class="tags"><span>Mermaid</span><span>Graphviz DOT</span><span>Nomnoml</span><span>Markmap</span><span>PlantUML</span><span>KaTeX</span></div>
+      </div>
+      <img src="images/diagrams.png" alt="Mermaid 时序图渲染" loading="lazy">
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap split rev">
+      <div class="text">
+        <h2>评审文稿该有的样子</h2>
+        <p>表格、任务清单、告警块、公式、带文件路径的代码块——评审里常用的元素都做了专门打磨。点一下复选框，源码里的 <code>- [ ]</code> 就跟着变。</p>
+        <ul class="ticks">
+          <li>5 级 <code>NOTE</code> / <code>WARNING</code> 告警块</li>
+          <li><code>```proto:api/order.proto</code> 路径徽标</li>
+          <li><code>diff</code> 增删行着色</li>
+        </ul>
+      </div>
+      <img src="images/details.png" alt="表格、任务清单、告警块与公式" loading="lazy">
+    </div>
+  </section>
+
+  <section class="alt" id="export">
+    <div class="wrap">
+      <h2>写完，一键发出去</h2>
+      <p class="sub">所有导出都在本机完成，不上传、不联网。</p>
+      <div class="grid">
+        <div class="card"><div class="ico">📄</div><h3>PDF 长卷 / A4</h3><p>连续无断页长卷，超长流程图绝不被截断；也可选标准 A4 分页。</p></div>
+        <div class="card"><div class="ico">🌐</div><h3>单文件 HTML</h3><p>图表、数学字体、代码样式和本地贴图全部内联，同事断网双击就能看。</p></div>
+        <div class="card"><div class="ico">🖼️</div><h3>2x 高清长图</h3><p>突破 GPU 纹理上限的分块拼接，直接发到飞书、钉钉、企业微信群里。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap split">
+      <div class="text">
+        <h2>顺手的深浅色主题</h2>
+        <p>内置 Typora、GitHub、Paper、Nord 四套主题，也能可视化编辑自己的主题，或直接导入 CSS。图表配色会自动跟随。</p>
+      </div>
+      <img src="images/dark.png" alt="Nord 深色主题" loading="lazy">
+    </div>
+  </section>
+
+  <section class="alt" id="shortcuts">
+    <div class="wrap">
+      <h2>双手不离键盘</h2>
+      <p class="sub">所有快捷键都可以在设置中重新绑定。</p>
+      <table class="kbd-table">
+        <tr><td><kbd>⌘1</kbd> <kbd>⌘2</kbd> <kbd>⌘3</kbd></td><td>仅编辑器 / 双栏对照 / 仅预览</td></tr>
+        <tr><td><kbd>⌘/</kbd></td><td>源码与预览之间切换</td></tr>
+        <tr><td><kbd>⇧⌘K</kbd></td><td>命令面板</td></tr>
+        <tr><td><kbd>⇧⌘I</kbd></td><td>图表与评审块速插</td></tr>
+        <tr><td><kbd>⇧⌘E</kbd></td><td>导出 PDF / HTML / PNG</td></tr>
+        <tr><td><kbd>⇧⌘P</kbd></td><td>副屏预览窗口</td></tr>
+        <tr><td><kbd>⌃⌘T</kbd> <kbd>⌃⌘D</kbd></td><td>打字机滚动 / 段落专注</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <h2>常见问题</h2>
+      <p class="sub"></p>
+      <details><summary>需要联网吗？</summary><p>不需要。渲染引擎、字体和样式全部内置，编辑、预览和导出都在本机完成。只有你主动启用图床上传或企业 PlantUML Server 时才会访问网络。</p></details>
+      <details><summary>支持哪些系统？</summary><p>macOS 14 Sonoma 及以上，同时支持 Apple Silicon 和 Intel。</p></details>
+      <details><summary>安装时提示「无法验证开发者」怎么办？</summary><p>正式发布的版本已通过 Apple 签名与公证，正常不会出现该提示。请确认是从 <a href="https://github.com/gexiaowei/maki-duo/releases/latest">GitHub Releases</a> 下载的；如果是自己从源码编译的版本，在访达中右键点击应用选择「打开」即可。</p></details>
+      <details><summary>PlantUML 怎么用？</summary><p>默认调用本机的 <code>plantuml</code> 命令行（例如 <code>brew install plantuml</code>），文稿内容不会离开你的电脑。也可以在设置里改用企业内网的 PlantUML Server。</p></details>
+      <details><summary>免费吗？</summary><p>免费，并以 MIT 协议开源。源码在 <a href="https://github.com/gexiaowei/maki-duo">GitHub</a>，欢迎提 Issue 和 PR。</p></details>
+    </div>
+  </section>
+
+  <section class="alt final">
+    <div class="wrap">
+      <h2>开始写你的下一份技术方案</h2>
+      <p class="sub">下载、拖进「应用程序」，双击任意 <code>.md</code> 就能用。</p>
+      <div class="cta"><a class="btn primary" id="download2" href="https://github.com/gexiaowei/maki-duo/releases/latest">⬇ 免费下载</a></div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      <a href="https://github.com/gexiaowei/maki-duo">GitHub</a>
+      <a href="https://github.com/gexiaowei/maki-duo/releases">版本记录</a>
+      <a href="https://github.com/gexiaowei/maki-duo/issues">反馈问题</a>
+      <a href="https://github.com/gexiaowei/maki-duo/blob/main/LICENSE">MIT 许可证</a>
+      <p>© 2026 gexiaowei · Maki Duo</p>
+    </div>
+  </footer>
+
+  <script>
+    // 读取最新 Release：把按钮直接指向 .dmg，并显示版本号。失败时保持指向 Releases 页面。
+    (async () => {
+      try {
+        const res = await fetch('https://api.github.com/repos/gexiaowei/maki-duo/releases/latest');
+        if (!res.ok) return;
+        const rel = await res.json();
+        const dmg = (rel.assets || []).find(a => a.name.endsWith('.dmg'));
+        if (!dmg) return;
+        for (const id of ['download', 'download2']) {
+          const el = document.getElementById(id);
+          if (el) el.href = dmg.browser_download_url;
+        }
+        document.getElementById('meta').textContent =
+          `最新版本 ${rel.tag_name} · macOS 14 及以上 · Apple Silicon 与 Intel 通用 · 开源免费（MIT）`;
+      } catch (_) { /* 保持默认链接 */ }
+    })();
+  </script>
+</body>
+</html>
