@@ -25,6 +25,7 @@ public struct MakiEditorTextView: NSViewRepresentable {
     private var focusMode: Bool { settings.focusMode }
     private var typewriterMode: Bool { settings.typewriterScrolling }
     private var lintEnabled: Bool { settings.lintOptions.enabled }
+    private var languageRevision: Int { settings.languageRevision }
 
     public init(
         session: DocumentSession,
@@ -116,7 +117,7 @@ public struct MakiEditorTextView: NSViewRepresentable {
 
         // Re-apply styling if typography, focus mode, analysis, or lint diagnostics changed
         let lintSig = lintEnabled ? lintSnapshot.diagnostics.map(\.id).joined(separator: ",") : "off"
-        let styleSignature = "\(fontSize)-\(lineHeight)-\(useMono)-\(focusMode)-\(analysisSnapshot.tokens.count)-\(analysisSnapshot.outline.count)-\(lintSig)"
+        let styleSignature = "\(fontSize)-\(lineHeight)-\(useMono)-\(focusMode)-\(analysisSnapshot.tokens.count)-\(analysisSnapshot.outline.count)-\(lintSig)-\(languageRevision)"
         if styleSignature != coord.lastStyleSignature && !textView.hasMarkedText() {
             coord.lastStyleSignature = styleSignature
             coord.applySyntaxHighlighting(force: false)
@@ -752,7 +753,7 @@ public final class MakiNativeTextView: NSTextView {
            let plainText,
            let linkRep = EditorCommands.smartPasteURL(in: self.string, selectedRange: self.selectedRange(), urlString: plainText) {
             coord.applyTextReplacement(linkRep, in: self)
-            coord.session.showToast("✓ 已将选中文字转为超链接")
+            coord.session.showToast(L10n.tr("toast.smart_url_link"))
             return
         }
 
@@ -766,7 +767,7 @@ public final class MakiNativeTextView: NSTextView {
                 coord.session.localizeRemoteImages(converted.remoteImageURLs)
             }
             if forceSmartHTML {
-                coord.session.showToast("✓ 已智能粘贴为 Markdown")
+                coord.session.showToast(L10n.tr("toast.smart_paste_markdown"))
             }
             return
         }
@@ -836,7 +837,7 @@ public final class MakiNativeTextView: NSTextView {
             setSelectedRange(NSRange(location: clamped, length: 0))
         }
 
-        let menu = NSMenu(title: "编辑")
+        let menu = NSMenu(title: L10n.tr("context.menu.edit"))
         menu.autoenablesItems = false
         let settings = coord.settings
         let hasSelection = selectedRange().length > 0
@@ -845,47 +846,54 @@ public final class MakiNativeTextView: NSTextView {
         let locatedTable = MarkdownTableEngine.locateTable(in: self.string, atUTF16Location: activeSelLoc)
 
         // 1. Standard Clipboard Group
-        let cutItem = NSMenuItem(title: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "")
+        let cutItem = NSMenuItem(title: L10n.tr("context.menu.cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "")
         cutItem.target = self
         cutItem.isEnabled = hasSelection
         menu.addItem(cutItem)
 
-        let copyItem = NSMenuItem(title: "拷贝", action: #selector(NSText.copy(_:)), keyEquivalent: "")
+        let copyItem = NSMenuItem(title: L10n.tr("context.menu.copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "")
         copyItem.target = self
         copyItem.isEnabled = hasSelection
         menu.addItem(copyItem)
 
-        let pasteItem = NSMenuItem(title: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "")
+        let pasteItem = NSMenuItem(title: L10n.tr("context.menu.paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "")
         pasteItem.target = self
         menu.addItem(pasteItem)
 
         // Copy / Paste As... Submenu
-        let copyPasteAsItem = NSMenuItem(title: "复制 / 粘贴为…", action: nil, keyEquivalent: "")
-        let copyPasteSub = NSMenu(title: "复制 / 粘贴为…")
+        let copyPasteAsItem = NSMenuItem(title: L10n.tr("context.menu.copy_paste_as"), action: nil, keyEquivalent: "")
+        let copyPasteSub = NSMenu(title: L10n.tr("context.menu.copy_paste_as"))
         copyPasteSub.autoenablesItems = false
-        copyPasteSub.addItem(makeActionItem("粘贴为纯文本", action: #selector(ctxPastePlainText), shortcut: settings.shortcut(for: .pasteAsPlainText)))
-        copyPasteSub.addItem(makeActionItem("智能粘贴为 Markdown", action: #selector(ctxSmartPasteMarkdown)))
+        copyPasteSub.addItem(makeActionItem(L10n.tr("menu.edit.paste_plain"), action: #selector(ctxPastePlainText), shortcut: settings.shortcut(for: .pasteAsPlainText)))
+        copyPasteSub.addItem(makeActionItem(L10n.tr("menu.edit.smart_paste"), action: #selector(ctxSmartPasteMarkdown)))
         copyPasteSub.addItem(.separator())
-        copyPasteSub.addItem(makeActionItem("拷贝为纯文本", action: #selector(ctxCopyAsPlainText)))
-        copyPasteSub.addItem(makeActionItem("拷贝为 HTML", action: #selector(ctxCopyAsHTML)))
+        copyPasteSub.addItem(makeActionItem(L10n.tr("menu.edit.copy_plain"), action: #selector(ctxCopyAsPlainText)))
+        copyPasteSub.addItem(makeActionItem(L10n.tr("menu.edit.copy_html"), action: #selector(ctxCopyAsHTML)))
         copyPasteAsItem.submenu = copyPasteSub
         menu.addItem(copyPasteAsItem)
 
         // Table Context Shortcut (when right-clicking inside a Markdown table)
         if locatedTable != nil {
             menu.addItem(.separator())
-            menu.addItem(makeActionItem("可视化编辑当前表格…", action: #selector(ctxInsertOrEditTable), shortcut: settings.shortcut(for: .insertOrEditTable)))
-            menu.addItem(makeActionItem("在下方插入表格行", action: #selector(ctxInsertTableRowBelow)))
+            menu.addItem(makeActionItem(L10n.tr("context.menu.edit_table"), action: #selector(ctxInsertOrEditTable), shortcut: settings.shortcut(for: .insertOrEditTable)))
+            menu.addItem(makeActionItem(L10n.tr("context.menu.insert_table_row"), action: #selector(ctxInsertTableRowBelow)))
         }
 
         menu.addItem(.separator())
 
         // 2. Paragraph Submenu (matches Typora screenshot with active ✓ checkmark!)
-        let paraMenuItem = NSMenuItem(title: "段落", action: nil, keyEquivalent: "")
-        let paraSub = NSMenu(title: "段落")
+        let paraMenuItem = NSMenuItem(title: L10n.tr("menu.format.paragraph"), action: nil, keyEquivalent: "")
+        let paraSub = NSMenu(title: L10n.tr("menu.format.paragraph"))
         paraSub.autoenablesItems = false
 
-        let headingTitles = ["一级标题", "二级标题", "三级标题", "四级标题", "五级标题", "六级标题"]
+        let headingTitles = [
+            L10n.tr("context.menu.heading_1"),
+            L10n.tr("context.menu.heading_2"),
+            L10n.tr("context.menu.heading_3"),
+            L10n.tr("context.menu.heading_4"),
+            L10n.tr("context.menu.heading_5"),
+            L10n.tr("context.menu.heading_6")
+        ]
         for (idx, title) in headingTitles.enumerated() {
             let level = idx + 1
             let item = makeActionItem(
@@ -900,25 +908,25 @@ public final class MakiNativeTextView: NSTextView {
 
         paraSub.addItem(.separator())
 
-        let quoteItem = makeActionItem("引用", action: #selector(ctxToggleBlockquote), shortcut: settings.shortcut(for: .toggleBlockquote))
+        let quoteItem = makeActionItem(L10n.tr("menu.format.blockquote"), action: #selector(ctxToggleBlockquote), shortcut: settings.shortcut(for: .toggleBlockquote))
         quoteItem.state = (currentParaKind == .blockquote) ? .on : .off
         paraSub.addItem(quoteItem)
 
-        let olItem = makeActionItem("有序列表", action: #selector(ctxToggleOrderedList), shortcut: settings.shortcut(for: .toggleOrderedList))
+        let olItem = makeActionItem(L10n.tr("menu.format.ordered_list"), action: #selector(ctxToggleOrderedList), shortcut: settings.shortcut(for: .toggleOrderedList))
         olItem.state = (currentParaKind == .orderedList) ? .on : .off
         paraSub.addItem(olItem)
 
-        let ulItem = makeActionItem("无序列表", action: #selector(ctxToggleUnorderedList), shortcut: settings.shortcut(for: .toggleUnorderedList))
+        let ulItem = makeActionItem(L10n.tr("menu.format.unordered_list"), action: #selector(ctxToggleUnorderedList), shortcut: settings.shortcut(for: .toggleUnorderedList))
         ulItem.state = (currentParaKind == .unorderedList) ? .on : .off
         paraSub.addItem(ulItem)
 
-        let taskItem = makeActionItem("任务列表", action: #selector(ctxToggleTaskList), shortcut: settings.shortcut(for: .toggleTaskList))
+        let taskItem = makeActionItem(L10n.tr("menu.format.task_list"), action: #selector(ctxToggleTaskList), shortcut: settings.shortcut(for: .toggleTaskList))
         taskItem.state = (currentParaKind == .taskList) ? .on : .off
         paraSub.addItem(taskItem)
 
         paraSub.addItem(.separator())
 
-        let normalParaItem = makeActionItem("段落", action: #selector(ctxSetParagraph), shortcut: settings.shortcut(for: .setParagraph))
+        let normalParaItem = makeActionItem(L10n.tr("menu.format.paragraph"), action: #selector(ctxSetParagraph), shortcut: settings.shortcut(for: .setParagraph))
         normalParaItem.state = (currentParaKind == .paragraph) ? .on : .off
         paraSub.addItem(normalParaItem)
 
@@ -926,35 +934,35 @@ public final class MakiNativeTextView: NSTextView {
         menu.addItem(paraMenuItem)
 
         // 3. Format Submenu
-        let formatMenuItem = NSMenuItem(title: "格式", action: nil, keyEquivalent: "")
-        let formatSub = NSMenu(title: "格式")
+        let formatMenuItem = NSMenuItem(title: L10n.tr("menu.format"), action: nil, keyEquivalent: "")
+        let formatSub = NSMenu(title: L10n.tr("menu.format"))
         formatSub.autoenablesItems = false
-        formatSub.addItem(makeActionItem("加粗", action: #selector(ctxToggleBold), shortcut: settings.shortcut(for: .toggleBold)))
-        formatSub.addItem(makeActionItem("斜体", action: #selector(ctxToggleItalic), shortcut: settings.shortcut(for: .toggleItalic)))
-        formatSub.addItem(makeActionItem("下划线", action: #selector(ctxToggleUnderline), shortcut: settings.shortcut(for: .toggleUnderline)))
-        formatSub.addItem(makeActionItem("代码", action: #selector(ctxToggleInlineCode), shortcut: settings.shortcut(for: .toggleInlineCode)))
-        formatSub.addItem(makeActionItem("删除线", action: #selector(ctxToggleStrikethrough), shortcut: settings.shortcut(for: .toggleStrikethrough)))
-        formatSub.addItem(makeActionItem("高亮", action: #selector(ctxToggleHighlight), shortcut: settings.shortcut(for: .toggleHighlight)))
+        formatSub.addItem(makeActionItem(L10n.tr("menu.format.bold"), action: #selector(ctxToggleBold), shortcut: settings.shortcut(for: .toggleBold)))
+        formatSub.addItem(makeActionItem(L10n.tr("menu.format.italic"), action: #selector(ctxToggleItalic), shortcut: settings.shortcut(for: .toggleItalic)))
+        formatSub.addItem(makeActionItem(L10n.tr("menu.format.underline"), action: #selector(ctxToggleUnderline), shortcut: settings.shortcut(for: .toggleUnderline)))
+        formatSub.addItem(makeActionItem(L10n.tr("context.menu.code"), action: #selector(ctxToggleInlineCode), shortcut: settings.shortcut(for: .toggleInlineCode)))
+        formatSub.addItem(makeActionItem(L10n.tr("menu.format.strikethrough"), action: #selector(ctxToggleStrikethrough), shortcut: settings.shortcut(for: .toggleStrikethrough)))
+        formatSub.addItem(makeActionItem(L10n.tr("menu.format.highlight"), action: #selector(ctxToggleHighlight), shortcut: settings.shortcut(for: .toggleHighlight)))
         formatSub.addItem(.separator())
-        formatSub.addItem(makeActionItem("超链接", action: #selector(ctxWrapLink), shortcut: settings.shortcut(for: .wrapLink)))
+        formatSub.addItem(makeActionItem(L10n.tr("menu.insert.hyperlink"), action: #selector(ctxWrapLink), shortcut: settings.shortcut(for: .wrapLink)))
         formatSub.addItem(.separator())
-        formatSub.addItem(makeActionItem("清除样式", action: #selector(ctxClearFormatting), shortcut: settings.shortcut(for: .clearFormatting)))
+        formatSub.addItem(makeActionItem(L10n.tr("menu.format.clear"), action: #selector(ctxClearFormatting), shortcut: settings.shortcut(for: .clearFormatting)))
         formatMenuItem.submenu = formatSub
         menu.addItem(formatMenuItem)
 
         // 4. Insert Submenu
-        let insertMenuItem = NSMenuItem(title: "插入", action: nil, keyEquivalent: "")
-        let insertSub = NSMenu(title: "插入")
+        let insertMenuItem = NSMenuItem(title: L10n.tr("menu.insert"), action: nil, keyEquivalent: "")
+        let insertSub = NSMenu(title: L10n.tr("menu.insert"))
         insertSub.autoenablesItems = false
-        insertSub.addItem(makeActionItem("图像", action: #selector(ctxInsertImage), shortcut: settings.shortcut(for: .insertImage)))
+        insertSub.addItem(makeActionItem(L10n.tr("context.menu.image"), action: #selector(ctxInsertImage), shortcut: settings.shortcut(for: .insertImage)))
         insertSub.addItem(.separator())
-        insertSub.addItem(makeActionItem("代码块", action: #selector(ctxInsertCodeBlock), shortcut: settings.shortcut(for: .insertCodeBlock)))
-        insertSub.addItem(makeActionItem("公式块", action: #selector(ctxInsertMathBlock), shortcut: settings.shortcut(for: .insertMathBlock)))
-        insertSub.addItem(makeActionItem("表格", action: #selector(ctxInsertOrEditTable), shortcut: settings.shortcut(for: .insertOrEditTable)))
+        insertSub.addItem(makeActionItem(L10n.tr("menu.insert.code_block"), action: #selector(ctxInsertCodeBlock), shortcut: settings.shortcut(for: .insertCodeBlock)))
+        insertSub.addItem(makeActionItem(L10n.tr("menu.insert.math_block"), action: #selector(ctxInsertMathBlock), shortcut: settings.shortcut(for: .insertMathBlock)))
+        insertSub.addItem(makeActionItem(L10n.tr("context.menu.table"), action: #selector(ctxInsertOrEditTable), shortcut: settings.shortcut(for: .insertOrEditTable)))
         insertSub.addItem(.separator())
-        insertSub.addItem(makeActionItem("水平分割线", action: #selector(ctxInsertHorizontalRule), shortcut: settings.shortcut(for: .insertHorizontalRule)))
-        insertSub.addItem(makeActionItem("在上方插入段落", action: #selector(ctxInsertParagraphAbove)))
-        insertSub.addItem(makeActionItem("在下方插入段落", action: #selector(ctxInsertParagraphBelow)))
+        insertSub.addItem(makeActionItem(L10n.tr("menu.insert.horizontal_rule"), action: #selector(ctxInsertHorizontalRule), shortcut: settings.shortcut(for: .insertHorizontalRule)))
+        insertSub.addItem(makeActionItem(L10n.tr("menu.insert.paragraph_above"), action: #selector(ctxInsertParagraphAbove)))
+        insertSub.addItem(makeActionItem(L10n.tr("menu.insert.paragraph_below"), action: #selector(ctxInsertParagraphBelow)))
         insertMenuItem.submenu = insertSub
         menu.addItem(insertMenuItem)
 

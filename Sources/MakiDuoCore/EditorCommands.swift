@@ -218,7 +218,7 @@ public enum EditorCommands {
         let ns = text as NSString
         let clamped = clampRange(selectedRange, maxLength: ns.length)
         let selText = ns.substring(with: clamped)
-        let label = selText.isEmpty ? "链接标题" : selText
+        let label = selText.isEmpty ? L10n.tr("editor.default_link_label") : selText
         let urlPlaceholder = "https://"
         let inserted = "[\(label)](\(urlPlaceholder))"
         let urlOffset = clamped.location + 1 + (label as NSString).length + 2

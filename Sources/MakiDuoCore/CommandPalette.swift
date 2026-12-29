@@ -11,13 +11,13 @@ public enum CommandPaletteCategory: String, CaseIterable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .custom: return "自定义命令"
-        case .formatAndLint: return "格式化与检查"
-        case .document: return "文稿"
-        case .edit: return "编辑"
-        case .view: return "视图"
-        case .template: return "模板"
-        case .theme: return "主题"
+        case .custom: return L10n.tr("palette.category.custom")
+        case .formatAndLint: return L10n.tr("palette.category.format_lint")
+        case .document: return L10n.tr("palette.category.document")
+        case .edit: return L10n.tr("palette.category.edit")
+        case .view: return L10n.tr("palette.category.view")
+        case .template: return L10n.tr("palette.category.template")
+        case .theme: return L10n.tr("palette.category.theme")
         }
     }
 }
@@ -135,8 +135,8 @@ public enum CommandPaletteCatalog {
         entries.append(contentsOf: [
             CommandPaletteEntry(
                 id: "builtin:format-doc",
-                title: "格式化当前文稿",
-                subtitle: "规范标题、列表、对齐表格与中英文空格",
+                title: L10n.tr("palette.format_doc.title"),
+                subtitle: L10n.tr("palette.format_doc.subtitle"),
                 category: .formatAndLint,
                 shortcut: shortcutMap.displayString(for: .formatDocument),
                 keywords: ["format", "prettier", "beautify", "格式化", "排版", "表格对齐", "中英文空格"],
@@ -144,8 +144,8 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:format-selection",
-                title: "格式化选中文本",
-                subtitle: "仅格式化当前选区内的 Markdown",
+                title: L10n.tr("palette.format_selection.title"),
+                subtitle: L10n.tr("palette.format_selection.subtitle"),
                 category: .formatAndLint,
                 shortcut: shortcutMap.displayString(for: .formatSelection),
                 keywords: ["format selection", "格式化选区", "排版"],
@@ -153,8 +153,8 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:lint-panel",
-                title: diagnosticCount > 0 ? "查看语法检查问题（\(diagnosticCount)）" : "打开语法检查面板",
-                subtitle: "检查代码块闭合、表格列数、标题层级与本地链接",
+                title: diagnosticCount > 0 ? L10n.tr("palette.lint_panel.title_count", diagnosticCount) : L10n.tr("palette.lint_panel.title"),
+                subtitle: L10n.tr("palette.lint_panel.subtitle"),
                 category: .formatAndLint,
                 shortcut: shortcutMap.displayString(for: .toggleDiagnostics),
                 keywords: ["lint", "check", "syntax", "problems", "diagnostics", "语法检查", "问题", "校验"],
@@ -163,8 +163,8 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:lint-fix-all",
-                title: fixableDiagnosticCount > 0 ? "一键修复全部语法问题（\(fixableDiagnosticCount)）" : "一键修复可自动修复的语法问题",
-                subtitle: "自动修复标题空格、列表符号、行尾空白与多余空行",
+                title: fixableDiagnosticCount > 0 ? L10n.tr("palette.lint_fix_all.title_count", fixableDiagnosticCount) : L10n.tr("palette.lint_fix_all.title"),
+                subtitle: L10n.tr("palette.lint_fix_all.subtitle"),
                 category: .formatAndLint,
                 shortcut: shortcutMap.displayString(for: .fixAllDiagnostics),
                 keywords: ["fix", "autofix", "lint fix", "修复", "自动修复", "语法修复"],
@@ -172,24 +172,24 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:lint-run",
-                title: "重新运行语法检查",
-                subtitle: "立即扫描整篇文稿并刷新诊断结果",
+                title: L10n.tr("palette.lint_run.title"),
+                subtitle: L10n.tr("palette.lint_run.subtitle"),
                 category: .formatAndLint,
                 keywords: ["relint", "rescan", "重新检查", "语法检查"],
                 action: .runLintCheck
             ),
             CommandPaletteEntry(
                 id: "builtin:custom-create",
-                title: "新建自定义命令…",
-                subtitle: "创建片段插入、正则替换或本地 Shell 命令",
+                title: L10n.tr("palette.custom_create.title"),
+                subtitle: L10n.tr("palette.custom_create.subtitle"),
                 category: .custom,
                 keywords: ["new command", "add command", "新建命令", "自定义命令"],
                 action: .createCustomCommand
             ),
             CommandPaletteEntry(
                 id: "builtin:custom-manage",
-                title: "管理自定义命令…",
-                subtitle: "打开自定义命令配置，支持编辑与 JSON 导入导出",
+                title: L10n.tr("palette.custom_manage.title"),
+                subtitle: L10n.tr("palette.custom_manage.subtitle"),
                 category: .custom,
                 keywords: ["manage commands", "settings", "管理命令", "自定义命令"],
                 action: .manageCustomCommands
@@ -200,8 +200,8 @@ public enum CommandPaletteCatalog {
         entries.append(contentsOf: [
             CommandPaletteEntry(
                 id: "builtin:find-in-doc",
-                title: "查找文稿内容…",
-                subtitle: "在源码或预览中搜索文本（支持大小写、全词与正则）",
+                title: L10n.tr("palette.find.title"),
+                subtitle: L10n.tr("palette.find.subtitle"),
                 category: .edit,
                 shortcut: shortcutMap.displayString(for: .findInDocument),
                 keywords: ["find", "search", "查找", "搜索", "全文搜索"],
@@ -209,8 +209,8 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:find-and-replace",
-                title: "查找与替换…",
-                subtitle: "在当前文稿中查找并替换文本或正则匹配",
+                title: L10n.tr("palette.find_replace.title"),
+                subtitle: L10n.tr("palette.find_replace.subtitle"),
                 category: .edit,
                 shortcut: shortcutMap.displayString(for: .findAndReplace),
                 keywords: ["replace", "find and replace", "substitution", "查找替换", "替换"],
@@ -218,8 +218,8 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:save",
-                title: "保存文稿",
-                subtitle: "将当前 Markdown 写入磁盘",
+                title: L10n.tr("palette.save.title"),
+                subtitle: L10n.tr("palette.save.subtitle"),
                 category: .document,
                 shortcut: "⌘S",
                 keywords: ["save", "保存"],
@@ -227,8 +227,8 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:save-as",
-                title: "另存为…",
-                subtitle: "将文稿保存到新位置",
+                title: L10n.tr("palette.save_as.title"),
+                subtitle: L10n.tr("palette.save_as.subtitle"),
                 category: .document,
                 shortcut: "⇧⌘S",
                 keywords: ["save as", "另存为"],
@@ -236,8 +236,8 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:open",
-                title: "打开文稿…",
-                subtitle: "选择本地 Markdown 文件",
+                title: L10n.tr("palette.open.title"),
+                subtitle: L10n.tr("palette.open.subtitle"),
                 category: .document,
                 shortcut: "⌘O",
                 keywords: ["open", "打开"],
@@ -245,8 +245,8 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:export-pdf",
-                title: "导出 PDF…",
-                subtitle: "打开导出面板并预选 PDF",
+                title: L10n.tr("palette.export_pdf.title"),
+                subtitle: L10n.tr("palette.export_pdf.subtitle"),
                 category: .document,
                 shortcut: shortcutMap.displayString(for: .exportDocument),
                 keywords: ["export", "pdf", "导出"],
@@ -254,16 +254,16 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:export-html",
-                title: "导出单文件 HTML…",
-                subtitle: "打开导出面板并预选离线 HTML",
+                title: L10n.tr("palette.export_html.title"),
+                subtitle: L10n.tr("palette.export_html.subtitle"),
                 category: .document,
                 keywords: ["export", "html", "导出"],
                 action: .presentExport(format: "html")
             ),
             CommandPaletteEntry(
                 id: "builtin:export-png",
-                title: "导出 2x PNG 长图…",
-                subtitle: "打开导出面板并预选高清长图",
+                title: L10n.tr("palette.export_png.title"),
+                subtitle: L10n.tr("palette.export_png.subtitle"),
                 category: .document,
                 keywords: ["export", "png", "image", "导出", "长图"],
                 action: .presentExport(format: "png")
@@ -274,8 +274,8 @@ public enum CommandPaletteCatalog {
         entries.append(contentsOf: [
             CommandPaletteEntry(
                 id: "builtin:mode-source",
-                title: "视图 · 源码模式",
-                subtitle: "仅显示原生 Markdown 源码编辑器",
+                title: L10n.tr("palette.mode_source.title"),
+                subtitle: L10n.tr("palette.mode_source.subtitle"),
                 category: .view,
                 shortcut: shortcutMap.displayString(for: .viewSource),
                 keywords: ["source", "editor", "源码"],
@@ -283,8 +283,8 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:mode-split",
-                title: "视图 · 双栏对照",
-                subtitle: "左右同步编辑与渲染预览",
+                title: L10n.tr("palette.mode_split.title"),
+                subtitle: L10n.tr("palette.mode_split.subtitle"),
                 category: .view,
                 shortcut: shortcutMap.displayString(for: .viewSplit),
                 keywords: ["split", "dual", "双栏"],
@@ -292,8 +292,8 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:mode-preview",
-                title: "视图 · 纯净预览",
-                subtitle: "全屏阅读排版与图表",
+                title: L10n.tr("palette.mode_preview.title"),
+                subtitle: L10n.tr("palette.mode_preview.subtitle"),
                 category: .view,
                 shortcut: shortcutMap.displayString(for: .viewPreview),
                 keywords: ["preview", "read", "预览"],
@@ -301,8 +301,8 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:toggle-sidebar",
-                title: "显示 / 隐藏侧边栏",
-                subtitle: "切换大纲与语法检查边栏",
+                title: L10n.tr("palette.toggle_sidebar.title"),
+                subtitle: L10n.tr("palette.toggle_sidebar.subtitle"),
                 category: .view,
                 shortcut: shortcutMap.displayString(for: .toggleSidebar),
                 keywords: ["sidebar", "outline", "边栏", "大纲"],
@@ -310,8 +310,8 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:toggle-aux-preview",
-                title: "打开 / 关闭副屏预览",
-                subtitle: "弹出独立窗口用于多屏对照",
+                title: L10n.tr("palette.toggle_aux.title"),
+                subtitle: L10n.tr("palette.toggle_aux.subtitle"),
                 category: .view,
                 shortcut: shortcutMap.displayString(for: .toggleAuxiliaryPreview),
                 keywords: ["auxiliary", "second screen", "副屏", "独立预览"],
@@ -319,8 +319,8 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:toggle-focus",
-                title: "开启 / 关闭专注模式",
-                subtitle: "柔化非当前段落，聚焦写作",
+                title: L10n.tr("palette.toggle_focus.title"),
+                subtitle: L10n.tr("palette.toggle_focus.subtitle"),
                 category: .view,
                 shortcut: shortcutMap.displayString(for: .toggleFocusMode),
                 keywords: ["focus", "专注"],
@@ -328,8 +328,8 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:toggle-typewriter",
-                title: "开启 / 关闭打字机滚动",
-                subtitle: "保持输入光标居中",
+                title: L10n.tr("palette.toggle_typewriter.title"),
+                subtitle: L10n.tr("palette.toggle_typewriter.subtitle"),
                 category: .view,
                 shortcut: shortcutMap.displayString(for: .toggleTypewriter),
                 keywords: ["typewriter", "打字机"],
@@ -337,16 +337,16 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:toggle-sync-scroll",
-                title: "开启 / 关闭双栏同步滚动",
-                subtitle: "按行号同步源码与预览滚动位置",
+                title: L10n.tr("palette.toggle_sync_scroll.title"),
+                subtitle: L10n.tr("palette.toggle_sync_scroll.subtitle"),
                 category: .view,
                 keywords: ["sync", "scroll", "同步滚动"],
                 action: .toggleSyncScroll
             ),
             CommandPaletteEntry(
                 id: "builtin:toggle-hud",
-                title: "显示 / 隐藏状态统计浮层",
-                subtitle: "切换右下角字数与检查状态胶囊",
+                title: L10n.tr("palette.toggle_hud.title"),
+                subtitle: L10n.tr("palette.toggle_hud.subtitle"),
                 category: .view,
                 shortcut: shortcutMap.displayString(for: .toggleWordCountHUD),
                 keywords: ["word count", "hud", "字数"],
@@ -358,8 +358,8 @@ public enum CommandPaletteCatalog {
         entries.append(contentsOf: [
             CommandPaletteEntry(
                 id: "builtin:table-editor",
-                title: "插入 / 可视化编辑表格…",
-                subtitle: "创建新表格或可视化编辑光标所在的 Markdown 表格",
+                title: L10n.tr("palette.table_editor.title"),
+                subtitle: L10n.tr("palette.table_editor.subtitle"),
                 category: .edit,
                 shortcut: shortcutMap.displayString(for: .insertOrEditTable),
                 keywords: ["table", "grid", "excel", "csv", "表格", "编辑表格", "插入表格"],
@@ -367,8 +367,8 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:insert-image",
-                title: "插入本地图像…",
-                subtitle: "导入图片至资源目录（若启用图床则自动上传）",
+                title: L10n.tr("palette.insert_image.title"),
+                subtitle: L10n.tr("palette.insert_image.subtitle"),
                 category: .edit,
                 shortcut: shortcutMap.displayString(for: .insertImage),
                 keywords: ["image", "photo", "picture", "图片", "图像", "插图"],
@@ -376,24 +376,24 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:upload-all-images",
-                title: "将文稿本地图片批量上传至图床",
-                subtitle: "按设置中的 PicGo / 自定义命令上传并替换为远程链接",
+                title: L10n.tr("palette.upload_all_images.title"),
+                subtitle: L10n.tr("palette.upload_all_images.subtitle"),
                 category: .document,
                 keywords: ["upload", "picgo", "image", "图床", "上传图片"],
                 action: .uploadAllLocalImages
             ),
             CommandPaletteEntry(
                 id: "builtin:download-remote-images",
-                title: "将文稿远程图片下载到本地资源目录",
-                subtitle: "把外链图片拉取到本地并改为相对路径",
+                title: L10n.tr("palette.download_remote_images.title"),
+                subtitle: L10n.tr("palette.download_remote_images.subtitle"),
                 category: .document,
                 keywords: ["download", "localize", "image", "下载图片", "图片本地化"],
                 action: .downloadAllRemoteImages
             ),
             CommandPaletteEntry(
                 id: "builtin:paste-plain",
-                title: "粘贴为纯文本",
-                subtitle: "跳过智能 HTML 转换，直接粘贴纯文本",
+                title: L10n.tr("palette.paste_plain.title"),
+                subtitle: L10n.tr("palette.paste_plain.subtitle"),
                 category: .edit,
                 shortcut: shortcutMap.displayString(for: .pasteAsPlainText),
                 keywords: ["paste", "plain", "text", "粘贴", "纯文本"],
@@ -401,7 +401,7 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:bold",
-                title: "粗体",
+                title: L10n.tr("shortcut.action.toggle_bold"),
                 category: .edit,
                 shortcut: shortcutMap.displayString(for: .toggleBold),
                 keywords: ["bold", "strong", "粗体", "加粗"],
@@ -409,7 +409,7 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:italic",
-                title: "斜体",
+                title: L10n.tr("shortcut.action.toggle_italic"),
                 category: .edit,
                 shortcut: shortcutMap.displayString(for: .toggleItalic),
                 keywords: ["italic", "斜体"],
@@ -417,7 +417,7 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:underline",
-                title: "下划线",
+                title: L10n.tr("shortcut.action.toggle_underline"),
                 category: .edit,
                 shortcut: shortcutMap.displayString(for: .toggleUnderline),
                 keywords: ["underline", "下划线"],
@@ -425,7 +425,7 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:inline-code",
-                title: "行内代码",
+                title: L10n.tr("shortcut.action.toggle_inline_code"),
                 category: .edit,
                 shortcut: shortcutMap.displayString(for: .toggleInlineCode),
                 keywords: ["code", "inline", "代码"],
@@ -433,7 +433,7 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:strike",
-                title: "删除线",
+                title: L10n.tr("shortcut.action.toggle_strikethrough"),
                 category: .edit,
                 shortcut: shortcutMap.displayString(for: .toggleStrikethrough),
                 keywords: ["strikethrough", "删除线"],
@@ -441,7 +441,7 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:highlight",
-                title: "高亮标记",
+                title: L10n.tr("shortcut.action.toggle_highlight"),
                 category: .edit,
                 shortcut: shortcutMap.displayString(for: .toggleHighlight),
                 keywords: ["highlight", "mark", "高亮"],
@@ -449,7 +449,7 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:link",
-                title: "插入链接",
+                title: L10n.tr("shortcut.action.wrap_link"),
                 category: .edit,
                 shortcut: shortcutMap.displayString(for: .wrapLink),
                 keywords: ["link", "url", "链接", "超链接"],
@@ -457,7 +457,7 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:clear-format",
-                title: "清除样式",
+                title: L10n.tr("shortcut.action.clear_formatting"),
                 category: .edit,
                 shortcut: shortcutMap.displayString(for: .clearFormatting),
                 keywords: ["clear", "format", "strip", "清除样式"],
@@ -465,7 +465,7 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:blockquote",
-                title: "段落 · 引用",
+                title: L10n.tr("palette.blockquote.title"),
                 category: .edit,
                 shortcut: shortcutMap.displayString(for: .toggleBlockquote),
                 keywords: ["quote", "blockquote", "引用"],
@@ -473,7 +473,7 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:ordered-list",
-                title: "段落 · 有序列表",
+                title: L10n.tr("palette.ordered_list.title"),
                 category: .edit,
                 shortcut: shortcutMap.displayString(for: .toggleOrderedList),
                 keywords: ["ordered", "list", "ol", "有序列表"],
@@ -481,7 +481,7 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:unordered-list",
-                title: "段落 · 无序列表",
+                title: L10n.tr("palette.unordered_list.title"),
                 category: .edit,
                 shortcut: shortcutMap.displayString(for: .toggleUnorderedList),
                 keywords: ["unordered", "bullet", "list", "ul", "无序列表"],
@@ -489,7 +489,7 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:task-list",
-                title: "段落 · 任务列表",
+                title: L10n.tr("palette.task_list.title"),
                 category: .edit,
                 shortcut: shortcutMap.displayString(for: .toggleTaskList),
                 keywords: ["task", "todo", "checkbox", "任务列表"],
@@ -497,7 +497,7 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:paragraph",
-                title: "还原为普通段落",
+                title: L10n.tr("palette.paragraph.title"),
                 category: .edit,
                 shortcut: shortcutMap.displayString(for: .setParagraph),
                 keywords: ["paragraph", "normal", "段落"],
@@ -505,7 +505,7 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:code-block",
-                title: "插入代码块",
+                title: L10n.tr("shortcut.action.insert_code_block"),
                 category: .edit,
                 shortcut: shortcutMap.displayString(for: .insertCodeBlock),
                 keywords: ["code", "fence", "block", "代码块"],
@@ -513,7 +513,7 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:math-block",
-                title: "插入公式块",
+                title: L10n.tr("shortcut.action.insert_math_block"),
                 category: .edit,
                 shortcut: shortcutMap.displayString(for: .insertMathBlock),
                 keywords: ["math", "latex", "katex", "公式块"],
@@ -521,7 +521,7 @@ public enum CommandPaletteCatalog {
             ),
             CommandPaletteEntry(
                 id: "builtin:hr",
-                title: "插入水平分割线",
+                title: L10n.tr("shortcut.action.insert_horizontal_rule"),
                 category: .edit,
                 shortcut: shortcutMap.displayString(for: .insertHorizontalRule),
                 keywords: ["hr", "divider", "rule", "分割线"],
@@ -532,7 +532,7 @@ public enum CommandPaletteCatalog {
         for level in 1...6 {
             entries.append(CommandPaletteEntry(
                 id: "builtin:h\(level)",
-                title: "设为 \(level) 级标题 (H\(level))",
+                title: L10n.tr("palette.set_heading.title", level, level),
                 category: .edit,
                 shortcut: "⌃⌘\(level)",
                 keywords: ["heading", "h\(level)", "标题"],
@@ -544,7 +544,7 @@ public enum CommandPaletteCatalog {
         for tpl in templates {
             entries.append(CommandPaletteEntry(
                 id: "template:\(tpl.id)",
-                title: "插入模板 · \(tpl.title)",
+                title: L10n.tr("palette.insert_template.title", tpl.title),
                 subtitle: "\(tpl.category) · \(tpl.engineBadge)",
                 category: .template,
                 keywords: [tpl.engineBadge, tpl.category, "template", "insert", "模板", "插入"],
@@ -557,7 +557,7 @@ public enum CommandPaletteCatalog {
         for theme in PreviewTheme.allCases {
             entries.append(CommandPaletteEntry(
                 id: "theme:\(theme.id)",
-                title: "切换主题 · \(theme.displayName)",
+                title: L10n.tr("palette.select_theme.title", theme.displayName),
                 subtitle: theme.subtitle,
                 category: .theme,
                 keywords: [theme.rawValue, "theme", "主题", "配色"],

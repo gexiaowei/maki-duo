@@ -9,9 +9,9 @@ public enum ImageUploadProvider: String, CaseIterable, Identifiable, Codable, Se
 
     public var displayName: String {
         switch self {
-        case .none: return "仅保存在本地目录"
-        case .picGoHTTP: return "PicGo / PicList (HTTP)"
-        case .customCommand: return "自定义上传命令"
+        case .none: return L10n.tr("image_upload.provider.none")
+        case .picGoHTTP: return L10n.tr("image_upload.provider.picgo")
+        case .customCommand: return L10n.tr("image_upload.provider.custom")
         }
     }
 }
@@ -52,17 +52,17 @@ public enum ImageUploadError: LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .disabled:
-            return "未启用图床上传"
+            return L10n.tr("image_upload.error.disabled")
         case .invalidEndpoint(let raw):
-            return "图床接口地址无效：\(raw)"
+            return L10n.tr("image_upload.error.invalid_endpoint", raw)
         case .httpFailure(let status, let body):
-            return "图床服务返回 HTTP \(status)：\(body.prefix(120))"
+            return L10n.tr("image_upload.error.http_failure", status, String(body.prefix(120)))
         case .missingURLInResponse(let detail):
-            return "未能从图床返回结果中解析图片链接：\(detail.prefix(120))"
+            return L10n.tr("image_upload.error.missing_url", String(detail.prefix(120)))
         case .commandEmpty:
-            return "自定义上传命令为空"
+            return L10n.tr("image_upload.error.command_empty")
         case .commandFailed(let code, let stderr):
-            return "上传命令失败（退出码 \(code)）：\(stderr.prefix(140))"
+            return L10n.tr("image_upload.error.command_failed", Int(code), String(stderr.prefix(140)))
         }
     }
 }

@@ -29,11 +29,11 @@ public struct FindReplaceBarView: View {
     private var matchCounterText: String? {
         guard !session.findQuery.isEmpty else { return nil }
         if session.findRegexError != nil {
-            return "无效正则"
+            return L10n.tr("find.invalid_regex")
         }
         let total = session.displayedFindMatchCount
         if total == 0 {
-            return "无结果"
+            return L10n.tr("find.no_results")
         }
         let current = (session.displayedActiveFindMatchIndex ?? 0) + 1
         return "\(current)/\(total)"
@@ -53,6 +53,7 @@ public struct FindReplaceBarView: View {
     }
 
     public var body: some View {
+        let _ = settings.languageRevision
         VStack(alignment: .leading, spacing: 6) {
             // Row 1: Find controls
             HStack(spacing: 5) {
@@ -66,8 +67,8 @@ public struct FindReplaceBarView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(settings.helpText(session.isReplaceBarExpanded ? "收起替换" : "展开替换", action: .findAndReplace))
-                .accessibilityLabel(session.isReplaceBarExpanded ? "收起替换" : "展开替换")
+                .help(settings.helpText(session.isReplaceBarExpanded ? L10n.tr("find.collapse_replace") : L10n.tr("find.expand_replace"), action: .findAndReplace))
+                .accessibilityLabel(session.isReplaceBarExpanded ? L10n.tr("find.collapse_replace") : L10n.tr("find.expand_replace"))
 
                 // Find text input + option pills
                 HStack(spacing: 5) {
@@ -77,7 +78,7 @@ public struct FindReplaceBarView: View {
 
                     FindInputField(
                         text: queryBinding,
-                        placeholder: "查找…",
+                        placeholder: L10n.tr("find.placeholder"),
                         focusToken: session.findBarFocusToken,
                         onSubmit: { isShift in
                             if isShift {
@@ -101,14 +102,14 @@ public struct FindReplaceBarView: View {
                                 .foregroundStyle(.tertiary)
                         }
                         .buttonStyle(.plain)
-                        .help("清空查找内容")
+                        .help(L10n.tr("find.clear_query"))
                     }
 
                     HStack(spacing: 2) {
                         optionToggleButton(
                             label: "Aa",
                             isActive: session.findCaseSensitive,
-                            help: "区分大小写"
+                            help: L10n.tr("find.case_sensitive")
                         ) {
                             session.toggleFindCaseSensitive()
                         }
@@ -117,7 +118,7 @@ public struct FindReplaceBarView: View {
                             label: "ab",
                             underlined: true,
                             isActive: session.findWholeWord,
-                            help: "全词匹配"
+                            help: L10n.tr("find.whole_word")
                         ) {
                             session.toggleFindWholeWord()
                         }
@@ -125,7 +126,7 @@ public struct FindReplaceBarView: View {
                         optionToggleButton(
                             label: ".*",
                             isActive: session.findUseRegex,
-                            help: "正则表达式"
+                            help: L10n.tr("find.regex")
                         ) {
                             session.toggleFindUseRegex()
                         }
@@ -154,7 +155,7 @@ public struct FindReplaceBarView: View {
                         .monospacedDigit()
                         .foregroundStyle(isCounterWarning ? Color.red.opacity(0.85) : .secondary)
                         .frame(minWidth: 42, alignment: .center)
-                        .help(session.findRegexError ?? "匹配计数")
+                        .help(session.findRegexError ?? L10n.tr("find.match_count"))
                 }
 
                 // Previous / Next buttons
@@ -162,7 +163,7 @@ public struct FindReplaceBarView: View {
                     navIconButton(
                         symbol: "chevron.up",
                         disabled: !canNavigate,
-                        help: settings.helpText("查找上一个", action: .findPrevious)
+                        help: settings.helpText(L10n.tr("menu.edit.find_previous"), action: .findPrevious)
                     ) {
                         session.findPrevious()
                     }
@@ -170,7 +171,7 @@ public struct FindReplaceBarView: View {
                     navIconButton(
                         symbol: "chevron.down",
                         disabled: !canNavigate,
-                        help: settings.helpText("查找下一个", action: .findNext)
+                        help: settings.helpText(L10n.tr("menu.edit.find_next"), action: .findNext)
                     ) {
                         session.findNext()
                     }
@@ -186,8 +187,8 @@ public struct FindReplaceBarView: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .help("关闭查找栏 (Esc)")
-                .accessibilityLabel("关闭查找栏")
+                .help(L10n.tr("find.close_tooltip"))
+                .accessibilityLabel(L10n.tr("find.close_accessibility"))
             }
 
             // Row 2: Replace controls (expandable)
@@ -203,7 +204,7 @@ public struct FindReplaceBarView: View {
 
                         FindInputField(
                             text: replaceBinding,
-                            placeholder: session.findUseRegex ? "替换为…（支持 $1）" : "替换为…",
+                            placeholder: session.findUseRegex ? L10n.tr("find.replace_placeholder_regex") : L10n.tr("find.replace_placeholder"),
                             focusToken: 0,
                             onSubmit: { _ in
                                 session.replaceCurrentFindMatch()
@@ -226,7 +227,7 @@ public struct FindReplaceBarView: View {
                                     .foregroundStyle(.tertiary)
                             }
                             .buttonStyle(.plain)
-                            .help("清空替换内容")
+                            .help(L10n.tr("find.clear_replace"))
                         }
                     }
                     .padding(.horizontal, 8)
@@ -240,21 +241,21 @@ public struct FindReplaceBarView: View {
                             .stroke(Color.primary.opacity(0.12), lineWidth: 0.8)
                     )
 
-                    Button("替换") {
+                    Button(L10n.tr("find.replace_button")) {
                         session.replaceCurrentFindMatch()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .disabled(!canReplace)
-                    .help("替换当前匹配项 (↩)")
+                    .help(L10n.tr("find.replace_tooltip"))
 
-                    Button("全部") {
+                    Button(L10n.tr("find.replace_all_button")) {
                         session.replaceAllFindMatches()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .disabled(!canReplace)
-                    .help("替换文稿中所有匹配项 (⌘↩)")
+                    .help(L10n.tr("find.replace_all_tooltip"))
                 }
             }
         }

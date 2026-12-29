@@ -51,6 +51,7 @@ public struct MainWindowView: View {
     public var body: some View {
         @Bindable var bindableSession = session
         @Bindable var bindableLocal = local
+        let _ = settings.languageRevision
 
         NavigationSplitView(columnVisibility: splitVisibility) {
             OutlineSidebarView(session: session)
@@ -98,7 +99,7 @@ public struct MainWindowView: View {
                 isEditingExisting: settings.customCommands.contains(where: { $0.id == draft.id })
             ) { saved in
                 settings.upsertCustomCommand(saved)
-                session.showToast("✓ 已保存自定义命令「\(saved.name)」")
+                session.showToast(L10n.tr("toast.saved_custom_command", saved.name))
             }
         }
         .sheet(item: $bindableSession.tableEditorContext) { context in
@@ -112,29 +113,33 @@ public struct MainWindowView: View {
         .onChange(of: settings.lintConfigRevision) { _, _ in
             session.runLintNow()
         }
-        .alert("重命名文稿", isPresented: $bindableLocal.isRenameAlertPresented) {
-            TextField("文件名", text: $bindableLocal.renameDraft)
-            Button("取消", role: .cancel) {}
-            Button("重命名") {
+        .onChange(of: settings.languageRevision) { _, _ in
+            session.runLintNow()
+            AuxiliaryPreviewWindowManager.shared.refreshWindowTitles()
+        }
+        .alert(L10n.tr("alert.rename.title"), isPresented: $bindableLocal.isRenameAlertPresented) {
+            TextField(L10n.tr("alert.rename.placeholder"), text: $bindableLocal.renameDraft)
+            Button(L10n.tr("common.cancel"), role: .cancel) {}
+            Button(L10n.tr("alert.rename.confirm")) {
                 session.renameCurrentFile(to: local.renameDraft)
             }
         }
         .alert(
-            "创建关联 Markdown 文稿？",
+            L10n.tr("alert.create_md.title"),
             isPresented: Binding(
                 get: { session.missingMarkdownCandidateURL != nil },
                 set: { if !$0 { session.missingMarkdownCandidateURL = nil } }
             ),
             presenting: session.missingMarkdownCandidateURL
         ) { targetURL in
-            Button("取消", role: .cancel) {
+            Button(L10n.tr("common.cancel"), role: .cancel) {
                 session.missingMarkdownCandidateURL = nil
             }
-            Button("立即创建并打开") {
+            Button(L10n.tr("alert.create_md.confirm")) {
                 session.createAndOpenMissingMarkdown(targetURL)
             }
         } message: { targetURL in
-            Text("未找到「\(targetURL.lastPathComponent)」，是否在同级目录创建并立即跳转？")
+            Text(L10n.tr("alert.create_md.message", targetURL.lastPathComponent))
         }
         .onOpenURL { incomingURL in
             session.navigateToMarkdownFile(incomingURL, pushBackHistory: session.fileURL != nil)
@@ -183,14 +188,14 @@ public struct MainWindowView: View {
             MakiToolbarCapsule {
                 MakiToolbarIconButton(
                     icon: .navBack,
-                    help: "后退",
+                    help: L10n.tr("toolbar.back"),
                     isDisabled: !session.canGoBack
                 ) {
                     session.goBack()
                 }
                 MakiToolbarIconButton(
                     icon: .navForward,
-                    help: "前进",
+                    help: L10n.tr("toolbar.forward"),
                     isDisabled: !session.canGoForward
                 ) {
                     session.goForward()
@@ -228,7 +233,7 @@ public struct MainWindowView: View {
                 .contentShape(Capsule(style: .continuous))
             }
             .buttonStyle(.plain)
-            .help("文稿操作")
+            .help(L10n.tr("toolbar.document_actions"))
             .popover(isPresented: $bindableLocal.isDocumentPopoverPresented, arrowEdge: .bottom) {
                 documentMenuPopoverContent
             }
@@ -239,21 +244,21 @@ public struct MainWindowView: View {
         MakiToolbarCapsule {
             MakiToolbarIconButton(
                 icon: .modeSource,
-                help: settings.helpText("源码", action: .viewSource),
+                help: settings.helpText(L10n.tr("view_mode.source"), action: .viewSource),
                 isSelected: session.viewMode == .editorOnly
             ) {
                 session.setViewMode(.editorOnly)
             }
             MakiToolbarIconButton(
                 icon: .modeSplit,
-                help: settings.helpText("双栏", action: .viewSplit),
+                help: settings.helpText(L10n.tr("view_mode.split"), action: .viewSplit),
                 isSelected: session.viewMode == .split
             ) {
                 session.setViewMode(.split)
             }
             MakiToolbarIconButton(
                 icon: .modePreview,
-                help: settings.helpText("预览", action: .viewPreview),
+                help: settings.helpText(L10n.tr("view_mode.preview"), action: .viewPreview),
                 isSelected: session.viewMode == .previewOnly
             ) {
                 session.setViewMode(.previewOnly)
@@ -267,21 +272,21 @@ public struct MainWindowView: View {
             MakiToolbarCapsule {
                 MakiToolbarIconButton(
                     icon: .actionInsert,
-                    help: settings.helpText("插入模板", action: .quickInsert)
+                    help: settings.helpText(L10n.tr("toolbar.insert_template"), action: .quickInsert)
                 ) {
                     session.isQuickInsertPresented = true
                 }
 
                 MakiToolbarIconButton(
                     icon: .actionFormat,
-                    help: settings.helpText("格式化文稿", action: .formatDocument)
+                    help: settings.helpText(L10n.tr("menu.format.format_doc"), action: .formatDocument)
                 ) {
                     session.formatDocument()
                 }
 
                 MakiToolbarIconButton(
                     icon: .actionCommand,
-                    help: settings.helpText("命令面板与自定义命令", action: .commandPalette),
+                    help: settings.helpText(L10n.tr("toolbar.command_palette"), action: .commandPalette),
                     isSelected: session.isCommandPalettePresented
                 ) {
                     session.isCommandPalettePresented = true
@@ -289,7 +294,7 @@ public struct MainWindowView: View {
 
                 MakiToolbarIconButton(
                     icon: session.isAuxiliaryPreviewOpen ? .actionAuxDock : .actionAuxOpen,
-                    help: settings.helpText("副屏预览", action: .toggleAuxiliaryPreview),
+                    help: settings.helpText(L10n.tr("menu.view.aux_preview"), action: .toggleAuxiliaryPreview),
                     isSelected: session.isAuxiliaryPreviewOpen
                 ) {
                     AuxiliaryPreviewWindowManager.shared.toggleAuxiliaryPreview(
@@ -300,14 +305,14 @@ public struct MainWindowView: View {
 
                 MakiToolbarIconButton(
                     icon: .actionExport,
-                    help: settings.helpText("导出", action: .exportDocument)
+                    help: settings.helpText(L10n.tr("common.export"), action: .exportDocument)
                 ) {
                     session.presentExportSheet()
                 }
 
                 MakiToolbarIconButton(
                     icon: .actionOptions,
-                    help: "视图选项",
+                    help: L10n.tr("toolbar.view_options"),
                     isSelected: local.isViewOptionsPopoverPresented
                 ) {
                     local.isViewOptionsPopoverPresented.toggle()
@@ -331,41 +336,41 @@ public struct MainWindowView: View {
 
             Divider()
 
-            popoverActionRow("重命名…") {
+            popoverActionRow(L10n.tr("toolbar.rename_ellipsis")) {
                 local.isDocumentPopoverPresented = false
                 local.renameDraft = session.displayTitle
                 local.isRenameAlertPresented = true
             }
-            popoverActionRow("移至…") {
+            popoverActionRow(L10n.tr("menu.file.move_to")) {
                 local.isDocumentPopoverPresented = false
                 session.moveCurrentFile()
             }
-            popoverActionRow("另存为…") {
+            popoverActionRow(L10n.tr("menu.file.save_as")) {
                 local.isDocumentPopoverPresented = false
                 _ = session.saveAs()
             }
 
             Divider()
 
-            popoverActionRow("在访达中显示") {
+            popoverActionRow(L10n.tr("menu.file.reveal_in_finder")) {
                 local.isDocumentPopoverPresented = false
                 session.revealInFinder()
             }
-            popoverActionRow("拷贝路径") {
+            popoverActionRow(L10n.tr("menu.file.copy_path")) {
                 local.isDocumentPopoverPresented = false
                 session.copyFilePath()
             }
 
             Divider()
 
-            popoverActionRow("导出…") {
+            popoverActionRow(L10n.tr("menu.file.export")) {
                 local.isDocumentPopoverPresented = false
                 Task { @MainActor in
                     await Task.yield()
                     session.presentExportSheet()
                 }
             }
-            popoverActionRow("打印…") {
+            popoverActionRow(L10n.tr("menu.file.print")) {
                 local.isDocumentPopoverPresented = false
                 Task {
                     await DocumentExporter.runPrintOperation(session: session, settings: settings)
@@ -396,20 +401,20 @@ public struct MainWindowView: View {
         let customThemes = allThemes.filter { $0.source != .builtin }
 
         return VStack(alignment: .leading, spacing: 10) {
-            Toggle("打字机滚动", isOn: $settings.typewriterScrolling)
-            Toggle("专注模式", isOn: $settings.focusMode)
-            Toggle("同步滚动", isOn: $settings.syncScrollEnabled)
-            Toggle("字数统计", isOn: $settings.showWordCountHUD)
+            Toggle(L10n.tr("menu.view.typewriter"), isOn: $settings.typewriterScrolling)
+            Toggle(L10n.tr("menu.view.focus_mode"), isOn: $settings.focusMode)
+            Toggle(L10n.tr("toolbar.sync_scroll"), isOn: $settings.syncScrollEnabled)
+            Toggle(L10n.tr("menu.view.word_count"), isOn: $settings.showWordCountHUD)
 
             Divider()
 
             HStack {
-                Text("主题")
+                Text(L10n.tr("menu.view.theme"))
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
                 SettingsLink {
-                    Text("自定义…")
+                    Text(L10n.tr("toolbar.customize_ellipsis"))
                         .font(.system(size: 11))
                 }
                 .buttonStyle(.link)
@@ -563,7 +568,7 @@ public struct MainWindowView: View {
         HStack(spacing: 6) {
             ProgressView()
                 .controlSize(.mini)
-            Text("上传图床中…")
+            Text(L10n.tr("hud.uploading_image"))
                 .font(.system(size: 11, weight: .medium, design: .rounded))
                 .foregroundStyle(.secondary)
         }
@@ -578,7 +583,7 @@ public struct MainWindowView: View {
         HStack(spacing: 6) {
             ProgressView()
                 .controlSize(.mini)
-            Text("命令执行中…")
+            Text(L10n.tr("hud.running_command"))
                 .font(.system(size: 11, weight: .medium, design: .rounded))
                 .foregroundStyle(.secondary)
         }
@@ -596,11 +601,11 @@ public struct MainWindowView: View {
         let iconName = isClean ? "checkmark.seal" : (hasError ? "xmark.circle.fill" : "exclamationmark.triangle.fill")
         let tint: Color = isClean ? .green : (hasError ? .red : .orange)
         let label: String = {
-            if isClean { return "语法正常" }
+            if isClean { return L10n.tr("hud.lint_clean") }
             if report.errorCount > 0 && report.warningCount > 0 {
-                return "\(report.errorCount) 错误 · \(report.warningCount) 警告"
+                return L10n.tr("hud.lint_errors_warnings", report.errorCount, report.warningCount)
             }
-            return "\(report.diagnostics.count) 处检查提示"
+            return L10n.tr("hud.lint_count", report.diagnostics.count)
         }()
 
         return Button {
@@ -628,7 +633,7 @@ public struct MainWindowView: View {
             .shadow(color: .black.opacity(0.06), radius: 5, y: 2)
         }
         .buttonStyle(.plain)
-        .help(settings.helpText("点击打开或关闭语法检查面板", action: .toggleDiagnostics))
+        .help(settings.helpText(L10n.tr("hud.lint_tooltip"), action: .toggleDiagnostics))
     }
 
     private var floatingWordCountCapsule: some View {
@@ -636,11 +641,11 @@ public struct MainWindowView: View {
         let labelText: String = {
             switch local.hudMetricIndex % 3 {
             case 0:
-                return "\(stats.wordCount) 字 · 约 \(stats.estimatedReadingMinutes) 分钟"
+                return L10n.tr("hud.words_minutes", stats.wordCount, stats.estimatedReadingMinutes)
             case 1:
-                return "第 \(session.cursorLine) 行，第 \(session.cursorColumn) 列"
+                return L10n.tr("hud.line_col", session.cursorLine, session.cursorColumn)
             default:
-                return "\(stats.diagramCount) 幅图表 · \(stats.characterCount) 字符"
+                return L10n.tr("hud.diagrams_chars", stats.diagramCount, stats.characterCount)
             }
         }()
 
@@ -670,6 +675,6 @@ public struct MainWindowView: View {
             .shadow(color: .black.opacity(0.06), radius: 5, y: 2)
         }
         .buttonStyle(.plain)
-        .help("点击切换统计维度（⇧⌘W 可隐藏）")
+        .help(L10n.tr("hud.stats_tooltip"))
     }
 }

@@ -36,6 +36,7 @@ public struct TableEditorSheetView: View {
     private var table: MarkdownTable { local.table }
 
     public var body: some View {
+        let _ = AppSettingsStore.shared.languageRevision
         VStack(spacing: 0) {
             headerBar
             Divider()
@@ -52,7 +53,7 @@ public struct TableEditorSheetView: View {
             if local.showMarkdownPreview {
                 Divider()
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Markdown 源码预览（已自动按中英文宽字符对齐）")
+                    Text(L10n.tr("table_editor.markdown_preview"))
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.secondary)
                     ScrollView([.horizontal, .vertical]) {
@@ -84,14 +85,14 @@ public struct TableEditorSheetView: View {
     private var headerBar: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(context.isEditingExisting ? "可视化编辑表格" : "插入表格")
+                Text(context.isEditingExisting ? L10n.tr("table_editor.title_edit") : L10n.tr("table_editor.title_insert"))
                     .font(.system(size: 14, weight: .semibold))
-                Text("可视化增删行列、调整对齐与行顺序，或直接从 Excel / Numbers 粘贴导入")
+                Text(L10n.tr("table_editor.subtitle"))
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Text("\(table.rowCount) 行 × \(table.columnCount) 列")
+            Text(L10n.tr("table_editor.dimensions", table.rowCount, table.columnCount))
                 .font(.system(size: 11.5, weight: .medium, design: .monospaced))
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
@@ -111,12 +112,12 @@ public struct TableEditorSheetView: View {
                 Button {
                     local.table.addRow()
                 } label: {
-                    Label("添加行", systemImage: "plus.rectangle.on.rectangle")
+                    Label(L10n.tr("table_editor.add_row"), systemImage: "plus.rectangle.on.rectangle")
                 }
                 Button {
                     local.table.addColumn()
                 } label: {
-                    Label("添加列", systemImage: "rectangle.badge.plus")
+                    Label(L10n.tr("table_editor.add_col"), systemImage: "rectangle.badge.plus")
                 }
             }
             .controlSize(.small)
@@ -126,7 +127,7 @@ public struct TableEditorSheetView: View {
             Button {
                 importFromClipboard()
             } label: {
-                Label("从剪贴板导入 (Excel / CSV)", systemImage: "doc.on.clipboard")
+                Label(L10n.tr("table_editor.import_clipboard"), systemImage: "doc.on.clipboard")
             }
             .controlSize(.small)
 
@@ -139,7 +140,7 @@ public struct TableEditorSheetView: View {
                     .lineLimit(1)
             }
 
-            Toggle("预览源码", isOn: $bindableLocal.showMarkdownPreview)
+            Toggle(L10n.tr("table_editor.preview_source"), isOn: $bindableLocal.showMarkdownPreview)
                 .toggleStyle(.switch)
                 .controlSize(.mini)
                 .font(.system(size: 11.5))
@@ -176,7 +177,7 @@ public struct TableEditorSheetView: View {
                             }
                             .buttonStyle(.plain)
                             .foregroundStyle(.secondary)
-                            .help("在右侧插入列")
+                            .help(L10n.tr("table_editor.insert_col_right"))
 
                             Button {
                                 local.table.removeColumn(at: colIdx)
@@ -187,12 +188,12 @@ public struct TableEditorSheetView: View {
                             .buttonStyle(.plain)
                             .foregroundStyle(table.columnCount > 1 ? Color.secondary : Color.secondary.opacity(0.3))
                             .disabled(table.columnCount <= 1)
-                            .help("删除此列")
+                            .help(L10n.tr("table_editor.delete_col"))
                         }
                         .padding(.horizontal, 6)
                         .padding(.top, 4)
 
-                        TextField("表头 \(colIdx + 1)", text: headerBinding(colIdx))
+                        TextField(L10n.tr("table_editor.header_placeholder", colIdx + 1), text: headerBinding(colIdx))
                             .textFieldStyle(.plain)
                             .font(.system(size: 12.5, weight: .semibold))
                             .multilineTextAlignment(textAlignment(for: table.alignments[colIdx]))
@@ -204,7 +205,7 @@ public struct TableEditorSheetView: View {
                     .overlay(Rectangle().stroke(Color(nsColor: .separatorColor), lineWidth: 0.5))
                 }
 
-                Text("操作")
+                Text(L10n.tr("table_editor.actions_col"))
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: 98, height: 60)
@@ -243,7 +244,7 @@ public struct TableEditorSheetView: View {
                         .buttonStyle(.plain)
                         .disabled(rowIdx == 0)
                         .foregroundStyle(rowIdx == 0 ? Color.secondary.opacity(0.3) : Color.secondary)
-                        .help("上移此行")
+                        .help(L10n.tr("table_editor.move_row_up"))
 
                         Button {
                             local.table.moveRow(from: rowIdx, to: rowIdx + 1)
@@ -254,7 +255,7 @@ public struct TableEditorSheetView: View {
                         .buttonStyle(.plain)
                         .disabled(rowIdx >= table.rowCount - 1)
                         .foregroundStyle(rowIdx >= table.rowCount - 1 ? Color.secondary.opacity(0.3) : Color.secondary)
-                        .help("下移此行")
+                        .help(L10n.tr("table_editor.move_row_down"))
 
                         Button {
                             local.table.addRow(at: rowIdx + 1)
@@ -264,7 +265,7 @@ public struct TableEditorSheetView: View {
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(.secondary)
-                        .help("在下方插入行")
+                        .help(L10n.tr("table_editor.insert_row_below"))
 
                         Button {
                             local.table.removeRow(at: rowIdx)
@@ -275,7 +276,7 @@ public struct TableEditorSheetView: View {
                         .buttonStyle(.plain)
                         .disabled(table.rowCount <= 1)
                         .foregroundStyle(table.rowCount > 1 ? Color.red.opacity(0.75) : Color.secondary.opacity(0.3))
-                        .help("删除此行")
+                        .help(L10n.tr("table_editor.delete_row"))
                     }
                     .frame(width: 98, height: 34)
                     .background(rowIdx % 2 == 1 ? Color.primary.opacity(0.025) : Color.clear)
@@ -294,20 +295,20 @@ public struct TableEditorSheetView: View {
 
     private var footerBar: some View {
         HStack {
-            Button("重置为 3×3") {
+            Button(L10n.tr("table_editor.reset_3x3")) {
                 local.table = .blank(columns: 3, rows: 3)
-                local.statusBanner = "已重置为空白 3×3 表格"
+                local.statusBanner = L10n.tr("table_editor.reset_banner")
             }
             .controlSize(.regular)
 
             Spacer()
 
-            Button("取消") {
+            Button(L10n.tr("common.cancel")) {
                 dismiss()
             }
             .keyboardShortcut(.cancelAction)
 
-            Button(context.isEditingExisting ? "应用到文稿" : "插入表格") {
+            Button(context.isEditingExisting ? L10n.tr("table_editor.apply") : L10n.tr("table_editor.title_insert")) {
                 onCommit(local.table)
                 dismiss()
             }
@@ -377,21 +378,21 @@ public struct TableEditorSheetView: View {
            let converted = SmartPasteConverter.convertHTMLToMarkdown(html),
            let parsed = MarkdownTableEngine.parse(lines: converted.markdown.components(separatedBy: "\n")) {
             local.table = parsed
-            local.statusBanner = "已从剪贴板 HTML 导入 \(parsed.rowCount)×\(parsed.columnCount) 表格"
+            local.statusBanner = L10n.tr("table_editor.import_html_ok", parsed.rowCount, parsed.columnCount)
             return
         }
         if let raw = pb.string(forType: .string) {
             if let parsedMD = MarkdownTableEngine.parse(lines: raw.components(separatedBy: "\n")) {
                 local.table = parsedMD
-                local.statusBanner = "已导入剪贴板 Markdown 表格"
+                local.statusBanner = L10n.tr("table_editor.import_md_ok")
                 return
             }
             if let parsedDelimited = MarkdownTableEngine.parseDelimitedText(raw) {
                 local.table = parsedDelimited
-                local.statusBanner = "已从 Excel / CSV 文本导入 \(parsedDelimited.rowCount)×\(parsedDelimited.columnCount) 表格"
+                local.statusBanner = L10n.tr("table_editor.import_delimited_ok", parsedDelimited.rowCount, parsedDelimited.columnCount)
                 return
             }
         }
-        local.statusBanner = "剪贴板中没有检测到表格 / Excel / CSV 数据"
+        local.statusBanner = L10n.tr("table_editor.import_none")
     }
 }

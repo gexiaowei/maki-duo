@@ -21,17 +21,33 @@ extension Color {
 }
 
 enum CustomThemeEditorTab: String, CaseIterable, Identifiable {
-    case colors = "配色与字体"
-    case css = "自定义 CSS"
+    case colors
+    case css
     var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .colors: return L10n.tr("theme_editor.tab.colors")
+        case .css: return L10n.tr("theme_editor.tab.css")
+        }
+    }
 }
 
 enum CustomThemeColorSlot: String, CaseIterable, Identifiable {
-    case background = "背景色"
-    case text = "正文色"
-    case accent = "强调色"
-    case codeBackground = "代码底色"
+    case background
+    case text
+    case accent
+    case codeBackground
     var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .background: return L10n.tr("theme_editor.slot.background")
+        case .text: return L10n.tr("theme_editor.slot.text")
+        case .accent: return L10n.tr("theme_editor.slot.accent")
+        case .codeBackground: return L10n.tr("theme_editor.slot.code_bg")
+        }
+    }
 }
 
 @Observable
@@ -99,7 +115,7 @@ final class CustomThemeEditorLocalState {
         draft.forceDark = preset.forceDark
         draft.light = preset.light
         draft.dark = preset.dark
-        if isNew && (trimmedName.isEmpty || trimmedName == "我的主题" || trimmedName.hasSuffix("自定义")) {
+        if isNew && (trimmedName.isEmpty || trimmedName == "我的主题" || trimmedName.hasSuffix("自定义") || trimmedName.hasSuffix("Custom")) {
             draft.name = preset.name
         }
         if draft.forceDark {
@@ -134,6 +150,7 @@ public struct CustomThemeEditorSheet: View {
 
     public var body: some View {
         @Bindable var bindableLocal = local
+        let _ = AppSettingsStore.shared.languageRevision
 
         VStack(alignment: .leading, spacing: 14) {
             headerBar
@@ -141,14 +158,14 @@ public struct CustomThemeEditorSheet: View {
             // Name + Font + Force Dark row
             VStack(spacing: 10) {
                 HStack(spacing: 12) {
-                    Text("名称")
+                    Text(L10n.tr("theme_editor.name"))
                         .font(.system(size: 12.5, weight: .medium))
-                        .frame(width: 36, alignment: .trailing)
-                    TextField("例如：评审蓝、暖纸衬线", text: $bindableLocal.draft.name)
+                        .frame(width: 44, alignment: .trailing)
+                    TextField(L10n.tr("theme_editor.name_placeholder"), text: $bindableLocal.draft.name)
                         .textFieldStyle(.roundedBorder)
 
                     Menu {
-                        Section("内置基准") {
+                        Section(L10n.tr("theme_editor.builtin_base")) {
                             ForEach(PreviewTheme.allCases) { builtin in
                                 Button(builtin.displayName) {
                                     local.applyPreset(
@@ -158,7 +175,7 @@ public struct CustomThemeEditorSheet: View {
                                 }
                             }
                         }
-                        Section("精选配色") {
+                        Section(L10n.tr("theme_editor.curated_presets")) {
                             ForEach(CustomThemeDefinition.inspirationPresets) { preset in
                                 Button(preset.name) {
                                     local.applyPreset(preset, isNew: isNew)
@@ -166,7 +183,7 @@ public struct CustomThemeEditorSheet: View {
                             }
                         }
                     } label: {
-                        Label("配色预设", systemImage: "paintpalette")
+                        Label(L10n.tr("theme_editor.presets_menu"), systemImage: "paintpalette")
                             .font(.system(size: 12))
                     }
                     .menuStyle(.borderlessButton)
@@ -174,9 +191,9 @@ public struct CustomThemeEditorSheet: View {
                 }
 
                 HStack(spacing: 12) {
-                    Text("字体")
+                    Text(L10n.tr("theme_editor.font"))
                         .font(.system(size: 12.5, weight: .medium))
-                        .frame(width: 36, alignment: .trailing)
+                        .frame(width: 44, alignment: .trailing)
 
                     Picker("", selection: $bindableLocal.draft.font) {
                         ForEach(ThemeFontFamily.allCases) { font in
@@ -185,11 +202,11 @@ public struct CustomThemeEditorSheet: View {
                     }
                     .labelsHidden()
                     .pickerStyle(.segmented)
-                    .frame(width: 240)
+                    .frame(width: 260)
 
                     Spacer()
 
-                    Toggle("仅深色模式", isOn: $bindableLocal.draft.forceDark)
+                    Toggle(L10n.tr("theme_editor.force_dark"), isOn: $bindableLocal.draft.forceDark)
                         .toggleStyle(.checkbox)
                         .font(.system(size: 12))
                         .onChange(of: local.draft.forceDark) { _, forceDark in
@@ -206,9 +223,9 @@ public struct CustomThemeEditorSheet: View {
                 Picker("", selection: $bindableLocal.editorTab) {
                     ForEach(CustomThemeEditorTab.allCases) { tab in
                         if tab == .css && !local.draft.customCSS.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Text("\(tab.rawValue) •").tag(tab)
+                            Text("\(tab.displayName) •").tag(tab)
                         } else {
-                            Text(tab.rawValue).tag(tab)
+                            Text(tab.displayName).tag(tab)
                         }
                     }
                 }
@@ -220,12 +237,12 @@ public struct CustomThemeEditorSheet: View {
 
                 if local.editorTab == .colors && !local.draft.forceDark {
                     Picker("", selection: $bindableLocal.editingDarkPalette) {
-                        Text("浅色配色").tag(false)
-                        Text("深色配色").tag(true)
+                        Text(L10n.tr("theme_editor.light_palette")).tag(false)
+                        Text(L10n.tr("theme_editor.dark_palette")).tag(true)
                     }
                     .labelsHidden()
                     .pickerStyle(.segmented)
-                    .frame(width: 156)
+                    .frame(width: 176)
                     .onChange(of: local.editingDarkPalette) { _, _ in
                         local.syncHexInputsFromDraft()
                     }
@@ -242,18 +259,18 @@ public struct CustomThemeEditorSheet: View {
 
             // Footer actions
             HStack(spacing: 10) {
-                Toggle("保存后立即应用", isOn: $bindableLocal.applyAfterSave)
+                Toggle(L10n.tr("theme_editor.apply_after_save"), isOn: $bindableLocal.applyAfterSave)
                     .toggleStyle(.checkbox)
                     .font(.system(size: 12))
 
                 Spacer()
 
-                Button("取消", role: .cancel) {
+                Button(L10n.tr("common.cancel"), role: .cancel) {
                     onCancel()
                 }
                 .keyboardShortcut(.cancelAction)
 
-                Button(isNew ? "创建主题" : "保存更改") {
+                Button(isNew ? L10n.tr("theme_editor.create_button") : L10n.tr("theme_editor.save_button")) {
                     var finalTheme = local.draft
                     finalTheme.name = local.trimmedName
                     onSave(finalTheme, local.applyAfterSave)
@@ -279,9 +296,9 @@ public struct CustomThemeEditorSheet: View {
             .frame(width: 34, height: 34)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(isNew ? "新建自定义主题" : "编辑自定义主题")
+                Text(isNew ? L10n.tr("theme_editor.header_new") : L10n.tr("theme_editor.header_edit"))
                     .font(.system(size: 15, weight: .semibold))
-                Text("调整浅色与深色配色、字体风格，或补充自定义 CSS")
+                Text(L10n.tr("theme_editor.header_subtitle"))
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
             }
@@ -300,11 +317,11 @@ public struct CustomThemeEditorSheet: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("实时预览")
+                    Text(L10n.tr("theme_editor.live_preview"))
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Text((local.draft.forceDark || local.editingDarkPalette) ? "深色外观" : "浅色外观")
+                    Text((local.draft.forceDark || local.editingDarkPalette) ? L10n.tr("theme_editor.dark_appearance") : L10n.tr("theme_editor.light_appearance"))
                         .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
                 }
@@ -341,7 +358,7 @@ public struct CustomThemeEditorSheet: View {
                 .frame(width: 28, height: 28)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(slot.rawValue)
+                Text(slot.displayName)
                     .font(.system(size: 11.5, weight: .medium))
                 TextField("#RRGGBB", text: textBinding)
                     .font(.system(size: 11.5, design: .monospaced))
@@ -386,7 +403,7 @@ public struct CustomThemeEditorSheet: View {
         }()
 
         return VStack(alignment: .leading, spacing: 9) {
-            Text("订单服务架构设计")
+            Text(L10n.tr("theme_editor.preview_heading"))
                 .font(.system(size: 15.5, weight: .bold, design: fontDesign))
                 .foregroundStyle(fg)
 
@@ -395,17 +412,17 @@ public struct CustomThemeEditorSheet: View {
                 .frame(height: 1)
 
             HStack(spacing: 4) {
-                Text("通过")
+                Text(L10n.tr("theme_editor.preview_text_1"))
                     .foregroundStyle(fg)
-                Text("幂等键")
+                Text(L10n.tr("theme_editor.preview_code"))
                     .font(.system(size: 11.5, design: .monospaced))
                     .padding(.horizontal, 5)
                     .padding(.vertical, 1.5)
                     .background(codeBg, in: RoundedRectangle(cornerRadius: 4))
                     .foregroundStyle(fg)
-                Text("保障支付回调安全，详见")
+                Text(L10n.tr("theme_editor.preview_text_2"))
                     .foregroundStyle(fg)
-                Text("接口规范")
+                Text(L10n.tr("theme_editor.preview_link"))
                     .foregroundStyle(accent)
                     .underline()
                 Spacer()
@@ -414,11 +431,11 @@ public struct CustomThemeEditorSheet: View {
 
             // Mini diagram preview showing accent stroke
             HStack(spacing: 8) {
-                previewDiagramNode("API 网关", bg: bg, fg: fg, accent: accent)
+                previewDiagramNode(L10n.tr("theme_editor.preview_node_gateway"), bg: bg, fg: fg, accent: accent)
                 Image(systemName: "arrow.right")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(fg.opacity(0.5))
-                previewDiagramNode("订单服务", bg: bg, fg: fg, accent: accent)
+                previewDiagramNode(L10n.tr("theme_editor.preview_node_service"), bg: bg, fg: fg, accent: accent)
                 Image(systemName: "arrow.right")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(fg.opacity(0.5))
@@ -474,11 +491,11 @@ public struct CustomThemeEditorSheet: View {
         @Bindable var bindableLocal = local
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("补充样式规则（叠加在上方配色变量之后，导出 PDF / HTML / PNG 同步生效）")
+                Text(L10n.tr("theme_editor.css_hint"))
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button("插入示例") {
+                Button(L10n.tr("theme_editor.insert_sample")) {
                     let sample = """
                     #doc-container h1 {
                       border-bottom: 2px solid var(--accent);
@@ -508,7 +525,7 @@ public struct CustomThemeEditorSheet: View {
                 )
                 .frame(maxHeight: .infinity)
 
-            Text("可用变量：--bg  --fg  --fg-sub  --card  --border  --accent  --code-bg  --font-body  ·  主容器：#doc-container")
+            Text(L10n.tr("theme_editor.css_vars_hint"))
                 .font(.system(size: 10.5, design: .monospaced))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
