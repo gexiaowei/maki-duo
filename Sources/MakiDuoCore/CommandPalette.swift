@@ -36,6 +36,8 @@ public enum CommandPaletteAction: Equatable, Sendable {
     case saveDocument
     case saveAsDocument
     case openDocument
+    case findInDocument
+    case findAndReplace
     case presentExport(format: String)
 
     case setViewMode(EditorViewMode)
@@ -49,10 +51,27 @@ public enum CommandPaletteAction: Equatable, Sendable {
 
     case toggleBold
     case toggleItalic
+    case toggleUnderline
     case toggleInlineCode
     case toggleStrikethrough
+    case toggleHighlight
     case wrapLink
+    case clearFormatting
     case setHeading(Int)
+    case setParagraph
+    case toggleBlockquote
+    case toggleOrderedList
+    case toggleUnorderedList
+    case toggleTaskList
+
+    case insertImage
+    case insertCodeBlock
+    case insertMathBlock
+    case insertOrEditTable
+    case insertHorizontalRule
+    case pasteAsPlainText
+    case uploadAllLocalImages
+    case downloadAllRemoteImages
 
     case insertTemplate(id: String)
     case selectTheme(PreviewTheme)
@@ -179,6 +198,24 @@ public enum CommandPaletteCatalog {
 
         // 3. Document & Export
         entries.append(contentsOf: [
+            CommandPaletteEntry(
+                id: "builtin:find-in-doc",
+                title: "查找文稿内容…",
+                subtitle: "在源码或预览中搜索文本（支持大小写、全词与正则）",
+                category: .edit,
+                shortcut: shortcutMap.displayString(for: .findInDocument),
+                keywords: ["find", "search", "查找", "搜索", "全文搜索"],
+                action: .findInDocument
+            ),
+            CommandPaletteEntry(
+                id: "builtin:find-and-replace",
+                title: "查找与替换…",
+                subtitle: "在当前文稿中查找并替换文本或正则匹配",
+                category: .edit,
+                shortcut: shortcutMap.displayString(for: .findAndReplace),
+                keywords: ["replace", "find and replace", "substitution", "查找替换", "替换"],
+                action: .findAndReplace
+            ),
             CommandPaletteEntry(
                 id: "builtin:save",
                 title: "保存文稿",
@@ -317,8 +354,51 @@ public enum CommandPaletteCatalog {
             )
         ])
 
-        // 5. Inline Editing Actions
+        // 5. Inline Editing, Paragraph & Media Actions
         entries.append(contentsOf: [
+            CommandPaletteEntry(
+                id: "builtin:table-editor",
+                title: "插入 / 可视化编辑表格…",
+                subtitle: "创建新表格或可视化编辑光标所在的 Markdown 表格",
+                category: .edit,
+                shortcut: shortcutMap.displayString(for: .insertOrEditTable),
+                keywords: ["table", "grid", "excel", "csv", "表格", "编辑表格", "插入表格"],
+                action: .insertOrEditTable
+            ),
+            CommandPaletteEntry(
+                id: "builtin:insert-image",
+                title: "插入本地图像…",
+                subtitle: "导入图片至资源目录（若启用图床则自动上传）",
+                category: .edit,
+                shortcut: shortcutMap.displayString(for: .insertImage),
+                keywords: ["image", "photo", "picture", "图片", "图像", "插图"],
+                action: .insertImage
+            ),
+            CommandPaletteEntry(
+                id: "builtin:upload-all-images",
+                title: "将文稿本地图片批量上传至图床",
+                subtitle: "按设置中的 PicGo / 自定义命令上传并替换为远程链接",
+                category: .document,
+                keywords: ["upload", "picgo", "image", "图床", "上传图片"],
+                action: .uploadAllLocalImages
+            ),
+            CommandPaletteEntry(
+                id: "builtin:download-remote-images",
+                title: "将文稿远程图片下载到本地资源目录",
+                subtitle: "把外链图片拉取到本地并改为相对路径",
+                category: .document,
+                keywords: ["download", "localize", "image", "下载图片", "图片本地化"],
+                action: .downloadAllRemoteImages
+            ),
+            CommandPaletteEntry(
+                id: "builtin:paste-plain",
+                title: "粘贴为纯文本",
+                subtitle: "跳过智能 HTML 转换，直接粘贴纯文本",
+                category: .edit,
+                shortcut: shortcutMap.displayString(for: .pasteAsPlainText),
+                keywords: ["paste", "plain", "text", "粘贴", "纯文本"],
+                action: .pasteAsPlainText
+            ),
             CommandPaletteEntry(
                 id: "builtin:bold",
                 title: "粗体",
@@ -334,6 +414,14 @@ public enum CommandPaletteCatalog {
                 shortcut: shortcutMap.displayString(for: .toggleItalic),
                 keywords: ["italic", "斜体"],
                 action: .toggleItalic
+            ),
+            CommandPaletteEntry(
+                id: "builtin:underline",
+                title: "下划线",
+                category: .edit,
+                shortcut: shortcutMap.displayString(for: .toggleUnderline),
+                keywords: ["underline", "下划线"],
+                action: .toggleUnderline
             ),
             CommandPaletteEntry(
                 id: "builtin:inline-code",
@@ -352,16 +440,96 @@ public enum CommandPaletteCatalog {
                 action: .toggleStrikethrough
             ),
             CommandPaletteEntry(
+                id: "builtin:highlight",
+                title: "高亮标记",
+                category: .edit,
+                shortcut: shortcutMap.displayString(for: .toggleHighlight),
+                keywords: ["highlight", "mark", "高亮"],
+                action: .toggleHighlight
+            ),
+            CommandPaletteEntry(
                 id: "builtin:link",
                 title: "插入链接",
                 category: .edit,
                 shortcut: shortcutMap.displayString(for: .wrapLink),
-                keywords: ["link", "url", "链接"],
+                keywords: ["link", "url", "链接", "超链接"],
                 action: .wrapLink
+            ),
+            CommandPaletteEntry(
+                id: "builtin:clear-format",
+                title: "清除样式",
+                category: .edit,
+                shortcut: shortcutMap.displayString(for: .clearFormatting),
+                keywords: ["clear", "format", "strip", "清除样式"],
+                action: .clearFormatting
+            ),
+            CommandPaletteEntry(
+                id: "builtin:blockquote",
+                title: "段落 · 引用",
+                category: .edit,
+                shortcut: shortcutMap.displayString(for: .toggleBlockquote),
+                keywords: ["quote", "blockquote", "引用"],
+                action: .toggleBlockquote
+            ),
+            CommandPaletteEntry(
+                id: "builtin:ordered-list",
+                title: "段落 · 有序列表",
+                category: .edit,
+                shortcut: shortcutMap.displayString(for: .toggleOrderedList),
+                keywords: ["ordered", "list", "ol", "有序列表"],
+                action: .toggleOrderedList
+            ),
+            CommandPaletteEntry(
+                id: "builtin:unordered-list",
+                title: "段落 · 无序列表",
+                category: .edit,
+                shortcut: shortcutMap.displayString(for: .toggleUnorderedList),
+                keywords: ["unordered", "bullet", "list", "ul", "无序列表"],
+                action: .toggleUnorderedList
+            ),
+            CommandPaletteEntry(
+                id: "builtin:task-list",
+                title: "段落 · 任务列表",
+                category: .edit,
+                shortcut: shortcutMap.displayString(for: .toggleTaskList),
+                keywords: ["task", "todo", "checkbox", "任务列表"],
+                action: .toggleTaskList
+            ),
+            CommandPaletteEntry(
+                id: "builtin:paragraph",
+                title: "还原为普通段落",
+                category: .edit,
+                shortcut: shortcutMap.displayString(for: .setParagraph),
+                keywords: ["paragraph", "normal", "段落"],
+                action: .setParagraph
+            ),
+            CommandPaletteEntry(
+                id: "builtin:code-block",
+                title: "插入代码块",
+                category: .edit,
+                shortcut: shortcutMap.displayString(for: .insertCodeBlock),
+                keywords: ["code", "fence", "block", "代码块"],
+                action: .insertCodeBlock
+            ),
+            CommandPaletteEntry(
+                id: "builtin:math-block",
+                title: "插入公式块",
+                category: .edit,
+                shortcut: shortcutMap.displayString(for: .insertMathBlock),
+                keywords: ["math", "latex", "katex", "公式块"],
+                action: .insertMathBlock
+            ),
+            CommandPaletteEntry(
+                id: "builtin:hr",
+                title: "插入水平分割线",
+                category: .edit,
+                shortcut: shortcutMap.displayString(for: .insertHorizontalRule),
+                keywords: ["hr", "divider", "rule", "分割线"],
+                action: .insertHorizontalRule
             )
         ])
 
-        for level in 1...4 {
+        for level in 1...6 {
             entries.append(CommandPaletteEntry(
                 id: "builtin:h\(level)",
                 title: "设为 \(level) 级标题 (H\(level))",

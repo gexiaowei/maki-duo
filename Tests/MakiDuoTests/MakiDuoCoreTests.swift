@@ -559,6 +559,215 @@ enum MakiDuoTestRunner {
         let resolvedCJK = themeStore.resolveTheme(selectedID: "css:青墨主题", customThemes: reloadedCustom, cssThemes: discoveredAfterSpaced)
         expect(resolvedCJK.injectedCSS.contains("border-left: 3px solid var(--accent);"), "Non-ASCII CSS theme loads matching '青墨主题.user.css'")
 
+        // 12. Typora-style Paragraph / Format / Insert EditorCommands
+        expectEqual(EditorCommands.detectParagraphKind(in: "## 二级标题", atUTF16Location: 3), .heading(2), "Detect H2 paragraph kind")
+        expectEqual(EditorCommands.detectParagraphKind(in: "> 引用内容", atUTF16Location: 2), .blockquote, "Detect blockquote kind")
+        expectEqual(EditorCommands.detectParagraphKind(in: "- [ ] 任务", atUTF16Location: 6), .taskList, "Detect task list kind")
+        expectEqual(EditorCommands.detectParagraphKind(in: "1. 第一项", atUTF16Location: 4), .orderedList, "Detect ordered list kind")
+        expectEqual(EditorCommands.detectParagraphKind(in: "- 普通项", atUTF16Location: 4), .unorderedList, "Detect unordered list kind")
+        expectEqual(EditorCommands.detectParagraphKind(in: "普通正文", atUTF16Location: 2), .paragraph, "Detect plain paragraph kind")
+
+        let underlineOn = EditorCommands.toggleUnderline(in: "Hello", selectedRange: NSRange(location: 0, length: 5))
+        expectEqual(underlineOn.replacementText, "<u>Hello</u>", "Toggle underline wrap")
+        let underlineOff = EditorCommands.toggleUnderline(in: "<u>Hello</u>", selectedRange: NSRange(location: 3, length: 5))
+        expectEqual(underlineOff.replacementText, "Hello", "Toggle underline unwrap")
+
+        let hlOn = EditorCommands.toggleHighlight(in: "重点", selectedRange: NSRange(location: 0, length: 2))
+        expectEqual(hlOn.replacementText, "==重点==", "Toggle highlight wrap")
+
+        let fmtRaw = "**粗体** 与 <u>下划线</u> 和 [链接](https://example.com)"
+        let cleared = EditorCommands.clearFormatting(in: fmtRaw, selectedRange: NSRange(location: 0, length: (fmtRaw as NSString).length))
+        expectEqual(cleared.replacementText, "粗体 与 下划线 和 链接", "Clear inline formatting")
+
+        let urlPaste = EditorCommands.smartPasteURL(in: "访问 Maki Duo 文档", selectedRange: NSRange(location: 3, length: 8), urlString: "https://makiduo.app")
+        expectEqual(urlPaste?.replacementText, "[Maki Duo](https://makiduo.app)", "Smart URL paste wraps selected text")
+
+        let quoteRep = EditorCommands.toggleBlockquote(in: "第一行\n第二行", selectedRange: NSRange(location: 0, length: 7))
+        expectEqual(quoteRep.replacementText, "> 第一行\n> 第二行", "Multi-line blockquote toggle")
+
+        let paraRep = EditorCommands.setParagraph(in: "### 标题文字", selectedRange: NSRange(location: 4, length: 0))
+        expectEqual(paraRep.replacementText, "标题文字", "Set paragraph strips heading prefix")
+
+        // 13. SmartPasteConverter: HTML -> GFM Markdown (headings, bold, links, code, nested lists, tables, images)
+        let webHTML = """
+        <h2>设计方案</h2>
+        <p>这是 <strong>加粗</strong>、<em>斜体</em>、<u>下划线</u>、<mark>高亮</mark> 和 <a href="https://example.com">示例链接</a>。</p>
+        <ul>
+          <li>第一条</li>
+          <li>第二条<ul><li>子条目</li></ul></li>
+        </ul>
+        <pre><code class="language-swift">let x = 1</code></pre>
+        <table>
+          <thead><tr><th align="left">字段</th><th align="right">数值</th></tr></thead>
+          <tbody><tr><td>延迟</td><td align="right">12ms</td></tr></tbody>
+        </table>
+        <p><img src="https://cdn.example.com/a.png" alt="架构图"></p>
+        """
+        let pasted = SmartPasteConverter.convertHTMLToMarkdown(webHTML)
+        expect(pasted != nil, "SmartPasteConverter converts HTML")
+        if let pasted {
+            expect(pasted.markdown.contains("## 设计方案"), "Converts H2")
+            expect(pasted.markdown.contains("**加粗**"), "Converts strong")
+            expect(pasted.markdown.contains("*斜体*"), "Converts em")
+            expect(pasted.markdown.contains("<u>下划线</u>"), "Converts underline")
+            expect(pasted.markdown.contains("==高亮=="), "Converts mark")
+            expect(pasted.markdown.contains("[示例链接](https://example.com)"), "Converts anchor")
+            expect(pasted.markdown.contains("```swift\nlet x = 1\n```"), "Converts fenced code with language")
+            expect(pasted.markdown.contains("| 字段 | 数值 |"), "Converts HTML table to GFM table")
+            expect(pasted.markdown.contains("---:"), "Preserves HTML table right alignment")
+            expectEqual(pasted.remoteImageURLs, ["https://cdn.example.com/a.png"], "Collects remote image URLs")
+            expectEqual(pasted.isSingleImageOnly, false, "Rich HTML is not single-image-only")
+        }
+
+        let singleImgHTML = "<img src=\"https://cdn.example.com/only.png\" alt=\"photo\">"
+        let singleImgRes = SmartPasteConverter.convertHTMLToMarkdown(singleImgHTML)
+        expectEqual(singleImgRes?.isSingleImageOnly, true, "Single <img> HTML detected as image-only")
+
+        // 14. MarkdownTableEngine: locate, mutate, serialize, delimited import & Tab navigation
+        let docWithTable = """
+        # 文档
+
+        | 名称 | 状态 |
+        | :--- | ---: |
+        | API | OK |
+        | DB | 正常 |
+
+        尾注
+        """
+        let tableLoc = (docWithTable as NSString).range(of: "API").location
+        let locatedTbl = MarkdownTableEngine.locateTable(in: docWithTable, atUTF16Location: tableLoc)
+        expect(locatedTbl != nil, "Locates table at cursor")
+        if var tbl = locatedTbl?.table {
+            expectEqual(tbl.headers, ["名称", "状态"], "Parsed table headers")
+            expectEqual(tbl.alignments, [.left, .right], "Parsed table alignments")
+            expectEqual(tbl.rowCount, 2, "Parsed table body row count")
+            tbl.moveRow(from: 0, to: 1)
+            expectEqual(tbl.rows[0][0], "DB", "Move table row reorders rows")
+            tbl.addColumn()
+            expectEqual(tbl.columnCount, 3, "Add column increases column count")
+            let serialized = MarkdownTableEngine.serialize(tbl, alignColumns: true)
+            expect(serialized.contains("| DB"), "Serialized table includes moved row")
+        }
+
+        let tsvInput = "姓名\t部门\t分数\n张三\t研发\t95\n李四\t设计\t92"
+        let tsvTable = MarkdownTableEngine.parseDelimitedText(tsvInput)
+        expectEqual(tsvTable?.headers, ["姓名", "部门", "分数"], "TSV import parses headers")
+        expectEqual(tsvTable?.rowCount, 2, "TSV import parses rows")
+
+        let tabNext = MarkdownTableEngine.navigateCell(in: docWithTable, selectedRange: NSRange(location: tableLoc, length: 0), backward: false)
+        expect(tabNext != nil, "Tab navigates to next cell in source table")
+        if let tabNext {
+            let nextText = (docWithTable as NSString).substring(with: tabNext.newSelectedRange)
+            expectEqual(nextText, "OK", "Tab moves from API cell to OK cell")
+        }
+
+        // 15. ImageUploadService: PicGo JSON parsing, CLI URL extraction & Markdown image scanner
+        let picgoJSON = #"{"success":true,"result":["https://img.cdn.com/2026/demo.png"]}"#.data(using: .utf8)!
+        let parsedPicGoURL = try ImageUploadService.parsePicGoResponse(picgoJSON)
+        expectEqual(parsedPicGoURL, "https://img.cdn.com/2026/demo.png", "Parses PicGo HTTP JSON response")
+
+        let cliOut = "[PicGo INFO]: Uploading...\n[PicGo SUCCESS]:\nhttps://oss.example.com/pic.webp\n"
+        expectEqual(ImageUploadService.extractUploadedURL(from: cliOut), "https://oss.example.com/pic.webp", "Extracts uploaded URL from CLI stdout")
+
+        let imgScanMD = """
+        ![本地](./assets/a.png)
+        ```md
+        ![代码块内忽略](./assets/ignored.png)
+        ```
+        ![远程](https://cdn.example.com/b.jpg)
+        """
+        let scannedImgs = ImageUploadService.findImageReferences(in: imgScanMD)
+        expectEqual(scannedImgs.count, 2, "Scans images outside code fences only")
+        expectEqual(scannedImgs[0].isRemote, false, "First image is local")
+        expectEqual(scannedImgs[1].isRemote, true, "Second image is remote")
+
+        // 16. DocumentSearchEngine: case sensitivity, whole-word, regex, capture replace, invalid regex & shortcuts
+        let searchDoc = """
+        # Maki Duo 搜索测试
+        Alpha beta alpha_2 ALPHA
+        Item-12 and Item-34
+        中文搜索与「搜索」匹配
+        """
+        let basicRes = DocumentSearchEngine.search(query: "alpha", in: searchDoc)
+        expectEqual(basicRes.errorMessage, nil, "Case-insensitive search has no error")
+        expectEqual(basicRes.matches.count, 3, "Case-insensitive literal finds all 3 alpha occurrences")
+        expectEqual(basicRes.matches.first?.line, 2, "First alpha match reports 1-based line 2")
+
+        let caseRes = DocumentSearchEngine.search(
+            query: "Alpha",
+            in: searchDoc,
+            options: DocumentSearchOptions(caseSensitive: true)
+        )
+        expectEqual(caseRes.matches.count, 1, "Case-sensitive search matches only exact Alpha")
+
+        let wholeWordRes = DocumentSearchEngine.search(
+            query: "alpha",
+            in: searchDoc,
+            options: DocumentSearchOptions(caseSensitive: false, useRegex: false, wholeWord: true)
+        )
+        expectEqual(wholeWordRes.matches.count, 2, "Whole-word excludes alpha_2 and matches Alpha + ALPHA")
+
+        let zhRes = DocumentSearchEngine.search(query: "搜索", in: searchDoc)
+        expectEqual(zhRes.matches.count, 3, "Chinese substring search matches across lines")
+        expectEqual(zhRes.matches.last?.line, 4, "Last Chinese match is on line 4")
+
+        let regexRes = DocumentSearchEngine.search(
+            query: #"Item-(\d+)"#,
+            in: searchDoc,
+            options: DocumentSearchOptions(useRegex: true)
+        )
+        expectEqual(regexRes.matches.count, 2, "Regex matches Item-12 and Item-34")
+        if let firstMatch = regexRes.matches.first,
+           let singleRep = DocumentSearchEngine.replaceMatch(
+            in: searchDoc,
+            matchRange: firstMatch.range,
+            query: #"Item-(\d+)"#,
+            replacement: "#$1",
+            options: DocumentSearchOptions(useRegex: true)
+           ) {
+            expectEqual(singleRep.replacementText, "#12", "Regex single replacement expands capture group $1")
+        } else {
+            expect(false, "Expected regex single replacement to succeed")
+        }
+
+        if let allRep = DocumentSearchEngine.replaceAll(
+            in: searchDoc,
+            query: #"Item-(\d+)"#,
+            replacement: "[$1]",
+            options: DocumentSearchOptions(useRegex: true)
+        ) {
+            expectEqual(allRep.count, 2, "Regex replaceAll replaces both occurrences")
+            expect(allRep.replacement.replacementText.contains("[12] and [34]"), "Regex replaceAll expands all captures")
+        } else {
+            expect(false, "Expected regex replaceAll to succeed")
+        }
+
+        let invalidRegexRes = DocumentSearchEngine.search(
+            query: "[unclosed",
+            in: searchDoc,
+            options: DocumentSearchOptions(useRegex: true)
+        )
+        expect(invalidRegexRes.errorMessage != nil && invalidRegexRes.matches.isEmpty, "Invalid regex returns error without crashing")
+
+        let zeroLenRes = DocumentSearchEngine.search(
+            query: "z*",
+            in: "abc",
+            options: DocumentSearchOptions(useRegex: true)
+        )
+        expectEqual(zeroLenRes.matches.count, 0, "Zero-length regex matches are ignored safely")
+
+        expectEqual(KeyboardShortcutMap.default.displayString(for: .findInDocument), "⌘F", "Default Find shortcut is ⌘F")
+        expectEqual(KeyboardShortcutMap.default.displayString(for: .findAndReplace), "⌥⌘F", "Default Find & Replace shortcut is ⌥⌘F")
+        expectEqual(KeyboardShortcutMap.default.displayString(for: .findNext), "⌘G", "Default Find Next shortcut is ⌘G")
+        expectEqual(KeyboardShortcutMap.default.displayString(for: .findPrevious), "⇧⌘G", "Default Find Previous shortcut is ⇧⌘G")
+
+        let findPaletteEntries = CommandPaletteCatalog.filter(
+            entries: CommandPaletteCatalog.buildEntries(customCommands: []),
+            query: "查找"
+        )
+        expect(findPaletteEntries.contains(where: { $0.action == .findInDocument }), "Command palette includes Find action")
+        expect(findPaletteEntries.contains(where: { $0.action == .findAndReplace }), "Command palette includes Find & Replace action")
+
         if failures > 0 {
             fputs("FAILED: \(failures) assertion(s) failed.\n", stderr)
             Foundation.exit(1)

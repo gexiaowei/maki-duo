@@ -507,10 +507,15 @@ public struct SettingsView: View {
                 Toggle("显示字数统计", isOn: $settings.showWordCountHUD)
             }
 
-            Section("输入") {
+            Section("输入与粘贴") {
                 Toggle("等宽字体 (SF Mono)", isOn: $settings.useMonospaceEditorFont)
                 Toggle("列表自动续行", isOn: $settings.smartListContinuation)
                 Toggle("任务列表点击回写", isOn: $settings.checkboxWritebackEnabled)
+                Toggle("智能粘贴（网页图文自动转 Markdown）", isOn: $settings.smartPasteEnabled)
+                Toggle("选中文字粘贴网址自动转为超链接", isOn: $settings.smartPasteAutoLinkURL)
+                Toggle("智能粘贴时自动下载网页图片到本地", isOn: $settings.smartPasteDownloadRemoteImages)
+                    .disabled(!settings.smartPasteEnabled)
+                Toggle("预览区表格支持原地可视化编辑", isOn: $settings.previewTableInlineEditEnabled)
             }
         }
         .formStyle(.grouped)
@@ -584,6 +589,32 @@ public struct SettingsView: View {
                     Text(settings.assetFolderPolicy.previewMarkdownSample())
                         .font(.system(size: 12, design: .monospaced))
                         .foregroundStyle(.secondary)
+                }
+            }
+
+            Section("图床自动上传") {
+                Picker("上传方式", selection: $settings.imageUploadConfig.provider) {
+                    ForEach(ImageUploadProvider.allCases) { provider in
+                        Text(provider.displayName).tag(provider)
+                    }
+                }
+
+                if settings.imageUploadConfig.provider == .picGoHTTP {
+                    TextField("PicGo / PicList Server 地址", text: $settings.imageUploadConfig.picGoEndpoint)
+                        .font(.system(size: 12, design: .monospaced))
+                    Text("默认使用 PicGo / PicList 本地监听端口（POST /upload），上传失败时自动保留本地图片。")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                } else if settings.imageUploadConfig.provider == .customCommand {
+                    TextField("上传命令", text: $settings.imageUploadConfig.customCommandTemplate)
+                        .font(.system(size: 12, design: .monospaced))
+                    Text("支持 {{filePath}} 占位符（留空则自动追加路径）；标准输出中最后一个 HTTP(S) 链接将作为图床地址。")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+
+                if settings.imageUploadConfig.isUploadEnabled {
+                    Toggle("上传成功后保留本地图片副本", isOn: $settings.imageUploadConfig.keepLocalCopyOnUpload)
                 }
             }
 
