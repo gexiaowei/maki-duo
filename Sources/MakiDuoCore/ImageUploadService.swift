@@ -91,6 +91,8 @@ public struct MarkdownImageReference: Equatable, Sendable {
 
 public enum ImageUploadService {
     private static let markdownImageRegex = try! NSRegularExpression(pattern: #"!\[([^\]]*)\]\(([^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\)"#)
+    private static let markdownLinkOrImageRegex = try! NSRegularExpression(pattern: #"!?\[[^\]]*\]\(\s*<?([^)>\s]+)>?(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)"#)
+    private static let htmlSrcOrHrefRegex = try! NSRegularExpression(pattern: #"\b(?:src|href)\s*=\s*(?:"([^"]+)"|'([^']+)')"#, options: [.caseInsensitive])
     private static let httpURLRegex = try! NSRegularExpression(pattern: #"https?://[^\s"'<>)\]]+"#)
 
     /// Uploads a local image file according to `ImageUploadConfig` and returns the remote URL string.
@@ -275,6 +277,66 @@ public enum ImageUploadService {
             mutable.replaceCharacters(in: ref.destinationRange, with: newDestination)
         }
         return (mutable as String, matching.count)
+    }
+
+    /// Resolves a Markdown/HTML local file destination relative to `baseDirectoryURL`.
+    public static func resolveLocalFileURL(destination: String, baseDirectoryURL: URL) -> URL? {
+        let trimmed = destination.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let lower = trimmed.lowercased()
+        if lower.hasPrefix("http://") || lower.hasPrefix("https://") || lower.hasPrefix("mailto:") || lower.hasPrefix("data:") || trimmed.hasPrefix("#") {
+            return nil
+        }
+        // Strip optional query / fragment
+        let withoutFragment = trimmed.split(separator: "#", maxSplits: 1).first.map(String.init) ?? trimmed
+        let withoutQuery = withoutFragment.split(separator: "?", maxSplits: 1).first.map(String.init) ?? withoutFragment
+        guard !withoutQuery.isEmpty else { return nil }
+        let decoded = withoutQuery.removingPercentEncoding ?? withoutQuery
+        if decoded.hasPrefix("/") || decoded.hasPrefix("~/") {
+            return URL(fileURLWithPath: (decoded as NSString).expandingTildeInPath).standardizedFileURL
+        }
+        return baseDirectoryURL.appendingPathComponent(decoded).standardizedFileURL
+    }
+
+    /// Returns `true` if `markdown` (outside fenced code blocks) still contains any Markdown link/image
+    /// or HTML `src`/`href` pointing to `targetFileURL`.
+    public static func hasRemainingLocalReference(
+        in markdown: String,
+        toLocalFileURL targetFileURL: URL,
+        baseDirectoryURL: URL
+    ) -> Bool {
+        let ns = markdown as NSString
+        guard ns.length > 0 else { return false }
+        let targetStandardized = targetFileURL.standardizedFileURL
+
+        let analysis = MarkdownAnalyzer.analyze(markdown)
+        let fencedRanges: [NSRange] = analysis.tokens.compactMap { tok in
+            if case .fencedCodeBlock = tok.kind { return tok.range }
+            return nil
+        }
+        let fullRange = NSRange(location: 0, length: ns.length)
+
+        for match in markdownLinkOrImageRegex.matches(in: markdown, range: fullRange) {
+            if fencedRanges.contains(where: { NSLocationInRange(match.range.location, $0) }) { continue }
+            let dest = ns.substring(with: match.range(at: 1))
+            if let resolved = resolveLocalFileURL(destination: dest, baseDirectoryURL: baseDirectoryURL),
+               resolved == targetStandardized {
+                return true
+            }
+        }
+
+        for match in htmlSrcOrHrefRegex.matches(in: markdown, range: fullRange) {
+            if fencedRanges.contains(where: { NSLocationInRange(match.range.location, $0) }) { continue }
+            let r1 = match.range(at: 1)
+            let r2 = match.range(at: 2)
+            let dest = r1.location != NSNotFound ? ns.substring(with: r1) : ns.substring(with: r2)
+            if let resolved = resolveLocalFileURL(destination: dest, baseDirectoryURL: baseDirectoryURL),
+               resolved == targetStandardized {
+                return true
+            }
+        }
+
+        return false
     }
 
     /// Downloads a remote image URL and returns raw bytes plus inferred file extension.

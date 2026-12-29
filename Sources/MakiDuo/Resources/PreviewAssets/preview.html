@@ -793,6 +793,21 @@
     };
   });
 
+  // Attach exact raw Markdown cell source directly from markdown-it's own table parser
+  // so untouched cells preserve 100% verbatim syntax (including escaped pipes, backticks, links, images, math)
+  ['th_open', 'td_open'].forEach((ruleName) => {
+    const orig = md.renderer.rules[ruleName] || ((tokens, idx, options, env, self) => self.renderToken(tokens, idx, options));
+    md.renderer.rules[ruleName] = function(tokens, idx, options, env, self) {
+      if (!document.documentElement.classList.contains('maki-export-clean')) {
+        const nextTok = tokens[idx + 1];
+        if (nextTok && nextTok.type === 'inline') {
+          tokens[idx].attrSet('data-raw-md', (nextTok.content || '').replace(/\|/g, '\\|'));
+        }
+      }
+      return orig(tokens, idx, options, env, self);
+    };
+  });
+
   // Rewrite local image URLs to `maki://local/?path=...&base=...`
   const defaultImageRule = md.renderer.rules.image || function(tokens, idx, options, env, self) {
     return self.renderToken(tokens, idx, options);
@@ -888,58 +903,6 @@
         <pre><code class="hljs">${highlighted}</code></pre>
       </div>`;
   };
-
-  let lastRenderedMarkdown = '';
-
-  function hasUnescapedTrailingPipe(str) {
-    if (!str.endsWith('|')) return false;
-    let bs = 0;
-    for (let i = str.length - 2; i >= 0 && str[i] === '\\'; i--) {
-      bs += 1;
-    }
-    return (bs % 2) === 0;
-  }
-
-  function splitRawMarkdownTableRow(line) {
-    let s = (line || '').trim();
-    if (s.startsWith('|')) s = s.slice(1);
-    if (hasUnescapedTrailingPipe(s)) s = s.slice(0, -1);
-    const cells = [];
-    let current = '';
-    let backslashes = 0;
-    for (let i = 0; i < s.length; i++) {
-      const ch = s[i];
-      if (ch === '\\') {
-        backslashes += 1;
-        current += ch;
-        continue;
-      }
-      if (ch === '|' && (backslashes % 2) === 0) {
-        cells.push(current.trim());
-        current = '';
-        backslashes = 0;
-        continue;
-      }
-      backslashes = 0;
-      current += ch;
-    }
-    cells.push(current.trim());
-    return cells;
-  }
-
-  function extractRawTableCells(markdown, startLine, endLine) {
-    if (!markdown || !startLine || !endLine) return null;
-    const allLines = markdown.split(/\r?\n/);
-    const slice = allLines.slice(Math.max(0, startLine - 1), Math.min(allLines.length, endLine));
-    if (slice.length < 2) return null;
-    const sepPattern = /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$/;
-    if (!sepPattern.test(slice[1].trim())) return null;
-    const headers = splitRawMarkdownTableRow(slice[0]);
-    const body = slice.slice(2)
-      .filter(l => l.trim().length > 0)
-      .map(splitRawMarkdownTableRow);
-    return { headers, body };
-  }
 
   function restoreImageDestinationFromPreviewSrc(src) {
     if (!src) return '';
@@ -1085,22 +1048,6 @@
 
     let activeRowIdx = 0; // -1 = header, >=0 = tbody row index
     let activeColIdx = 0;
-
-    // Seed each cell with its exact original Markdown source so untouched cells never lose links/formatting/images
-    const rawTable = extractRawTableCells(lastRenderedMarkdown, startLine, endLine);
-    if (rawTable) {
-      const ths = Array.from(tbl.querySelectorAll('thead tr th'));
-      ths.forEach((th, c) => {
-        if (c < rawTable.headers.length) th.dataset.rawMd = rawTable.headers[c];
-      });
-      const trs = Array.from(tbl.querySelectorAll('tbody tr'));
-      trs.forEach((tr, r) => {
-        const rawRow = rawTable.body[r] || [];
-        Array.from(tr.children).forEach((td, c) => {
-          if (c < rawRow.length) td.dataset.rawMd = rawRow[c];
-        });
-      });
-    }
 
     const commitTable = () => {
       const mdTable = serializeHTMLTableToMarkdown(tbl);
@@ -1997,8 +1944,7 @@
     if (window.mermaid) DiagramTheme.configureMermaid(effectiveDark);
 
     const container = document.getElementById('doc-container');
-    lastRenderedMarkdown = payload.markdown || '';
-    container.innerHTML = md.render(lastRenderedMarkdown, {});
+    container.innerHTML = md.render(payload.markdown || '', {});
     upgradeCalloutsAndTaskLists(container);
 
     // KaTeX offline math rendering

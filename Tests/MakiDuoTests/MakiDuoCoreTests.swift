@@ -795,6 +795,31 @@ enum MakiDuoTestRunner {
         )
         expectEqual(missingImgRep.replacedCount, 0, "Missing image destination reports 0 replacements")
 
+        let baseDir = tempRoot
+        let photoFileURL = baseDir.appendingPathComponent("assets/photo.png").standardizedFileURL
+        expect(
+            ImageUploadService.hasRemainingLocalReference(
+                in: titledRep.updatedMarkdown,
+                toLocalFileURL: photoFileURL,
+                baseDirectoryURL: baseDir
+            ),
+            "Detects remaining ordinary Markdown link to uploaded local asset before deletion"
+        )
+        let onlyImageDoc = "![封面](./assets/photo.png \"caption\")"
+        let onlyImageRep = ImageUploadService.replaceImageDestination(
+            in: onlyImageDoc,
+            from: "./assets/photo.png",
+            to: "https://cdn.example.com/photo.png"
+        )
+        expect(
+            !ImageUploadService.hasRemainingLocalReference(
+                in: onlyImageRep.updatedMarkdown,
+                toLocalFileURL: photoFileURL,
+                baseDirectoryURL: baseDir
+            ),
+            "Allows deleting local asset when no non-fenced reference remains"
+        )
+
         // 18. Regression: single regex replacement supports lookbehind & lookahead context
         let lookDoc = "foobar bazfoo foobarbaz"
         let lookbehindRes = DocumentSearchEngine.search(

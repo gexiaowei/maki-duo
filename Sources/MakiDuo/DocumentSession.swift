@@ -1214,8 +1214,14 @@ public final class DocumentSession: Identifiable {
                     )
                     if uploadConfig.isUploadEnabled {
                         if let uploaded = try? await ImageUploadService.upload(localFileURL: saved.absoluteURL, config: uploadConfig) {
-                            let replaced = self.replaceImageDestination(from: remoteURL, to: uploaded)
-                            if replaced && !uploadConfig.keepLocalCopyOnUpload {
+                            let updatedAfterWrite = self.replaceImageDestination(from: remoteURL, to: uploaded)
+                            if let updatedAfterWrite,
+                               !uploadConfig.keepLocalCopyOnUpload,
+                               !ImageUploadService.hasRemainingLocalReference(
+                                in: updatedAfterWrite,
+                                toLocalFileURL: saved.absoluteURL,
+                                baseDirectoryURL: self.effectiveBaseDirectoryURL
+                               ) {
                                 try? FileManager.default.removeItem(at: saved.absoluteURL)
                             }
                         } else {
@@ -1272,9 +1278,13 @@ public final class DocumentSession: Identifiable {
                 do {
                     let remoteURL = try await ImageUploadService.upload(localFileURL: localURL, config: config)
                     guard let self else { return }
-                    let didWriteBack = self.replaceImageDestination(from: dest, to: remoteURL)
-                    if didWriteBack {
-                        if !config.keepLocalCopyOnUpload {
+                    if let updatedMarkdown = self.replaceImageDestination(from: dest, to: remoteURL) {
+                        if !config.keepLocalCopyOnUpload,
+                           !ImageUploadService.hasRemainingLocalReference(
+                            in: updatedMarkdown,
+                            toLocalFileURL: localURL,
+                            baseDirectoryURL: baseDir
+                           ) {
                             try? FileManager.default.removeItem(at: localURL)
                         }
                         uploadedCount += 1
@@ -1333,14 +1343,14 @@ public final class DocumentSession: Identifiable {
     }
 
     @discardableResult
-    private func replaceImageDestination(from oldDest: String, to newDest: String) -> Bool {
-        guard oldDest != newDest else { return false }
+    private func replaceImageDestination(from oldDest: String, to newDest: String) -> String? {
+        guard oldDest != newDest else { return nil }
         let (updated, replacedCount) = ImageUploadService.replaceImageDestination(
             in: markdownText,
             from: oldDest,
             to: newDest
         )
-        guard replacedCount > 0, updated != markdownText else { return false }
+        guard replacedCount > 0, updated != markdownText else { return nil }
         let fullRange = NSRange(location: 0, length: (markdownText as NSString).length)
         let safeCursor = min(cursorLocation, (updated as NSString).length)
         applyProgrammaticReplacement(TextReplacement(
@@ -1348,7 +1358,7 @@ public final class DocumentSession: Identifiable {
             replacementText: updated,
             newSelectedRange: NSRange(location: safeCursor, length: 0)
         ))
-        return true
+        return updated
     }
 
     // MARK: - Local Relative Link Routing & ◀/▶ Navigation History
