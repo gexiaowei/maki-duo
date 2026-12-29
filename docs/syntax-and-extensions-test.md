@@ -579,13 +579,13 @@ Maki Duo 的 `markdown-it` 实例开启了 `html: true`，以下原生 HTML 标�
 
 Markdown 语法引用仓库内真实图片（测试 `../` 上级相对路径解析与图片标题）：
 
-![Maki Duo 应用图标](../assets/logos/optical-m-1024.png "Maki Duo App Icon")
+![Maki Duo 应用图标](../assets/logos/app-icon-1024.png "Maki Duo App Icon")
 
-表格内嵌入 Markdown 相对路径图片（同时验证深浅两版图标与表格自适应）：
+表格内嵌入 Markdown 相对路径图片（同时验证本地图片与表格自适应）：
 
-| 浅色光学图标 | 深色光学图标 |
+| 应用图标 | 界面预览 |
 | :---: | :---: |
-| ![Optical M Light](../assets/logos/optical-m-1024.png) | ![Optical M Dark](../assets/logos/optical-m-dark-1024.png) |
+| ![Maki Duo Icon](../assets/logos/app-icon-1024.png) | ![Maki Duo Split Preview](./images/hero-split.png) |
 
 ### 10.2 本地与外部链接路由（`LocalLinkRouter`）
 
