@@ -9,9 +9,9 @@ public enum AppearanceMode: String, CaseIterable, Identifiable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .system: return "跟随系统"
-        case .light: return "浅色"
-        case .dark: return "深色"
+        case .system: return L10n.tr("appearance.system")
+        case .light: return L10n.tr("appearance.light")
+        case .dark: return L10n.tr("appearance.dark")
         }
     }
 }
@@ -35,10 +35,10 @@ public enum PreviewTheme: String, CaseIterable, Identifiable, Sendable {
 
     public var subtitle: String {
         switch self {
-        case .typoraClean: return "通透留白 · 默认首选"
-        case .github: return "标准工程文档风格"
-        case .academicPaper: return "温润衬线长文阅读"
-        case .nordDark: return "低眩光深色架构师配色"
+        case .typoraClean: return L10n.tr("theme.subtitle.typora")
+        case .github: return L10n.tr("theme.subtitle.github")
+        case .academicPaper: return L10n.tr("theme.subtitle.paper")
+        case .nordDark: return L10n.tr("theme.subtitle.nord")
         }
     }
 }
@@ -52,9 +52,9 @@ public enum EditorViewMode: String, CaseIterable, Identifiable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .editorOnly: return "源码"
-        case .split: return "双栏"
-        case .previewOnly: return "预览"
+        case .editorOnly: return L10n.tr("view_mode.source")
+        case .split: return L10n.tr("view_mode.split")
+        case .previewOnly: return L10n.tr("view_mode.preview")
         }
     }
 }
@@ -69,8 +69,8 @@ public enum AssetFolderPolicy: String, CaseIterable, Identifiable, Sendable {
     public var displayName: String {
         switch self {
         case .sharedAssets: return "./assets/"
-        case .perDocumentAssets: return "./<文件名>.assets/"
-        case .sameFolder: return "同级目录"
+        case .perDocumentAssets: return L10n.tr("asset_policy.per_doc")
+        case .sameFolder: return L10n.tr("asset_policy.same_folder")
         }
     }
 
@@ -89,10 +89,11 @@ public enum AssetFolderPolicy: String, CaseIterable, Identifiable, Sendable {
 
     public func previewMarkdownSample(documentName: String = "architecture.md") -> String {
         let file = "img-20261227-2130.png"
+        let alt = L10n.tr("asset_policy.screenshot_alt")
         if let folder = relativeFolder(forDocumentName: documentName) {
-            return "![截图](\(folder)/\(file))"
+            return "![\(alt)](\(folder)/\(file))"
         }
-        return "![截图](\(file))"
+        return "![\(alt)](\(file))"
     }
 }
 
@@ -104,8 +105,8 @@ public enum LocalMarkdownOpenBehavior: String, CaseIterable, Identifiable, Senda
 
     public var displayName: String {
         switch self {
-        case .inPlaceWithHistory: return "当前窗口"
-        case .newWindowOrTab: return "新窗口"
+        case .inPlaceWithHistory: return L10n.tr("local_link.in_place")
+        case .newWindowOrTab: return L10n.tr("local_link.new_window")
         }
     }
 }
@@ -119,9 +120,9 @@ public enum PlantUMLRenderMode: String, CaseIterable, Identifiable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .localCLIOnly: return "本机 CLI"
-        case .customIntranetServer: return "内网服务"
-        case .publicServer: return "公网服务"
+        case .localCLIOnly: return L10n.tr("plantuml.mode.local_cli")
+        case .customIntranetServer: return L10n.tr("plantuml.mode.intranet")
+        case .publicServer: return L10n.tr("plantuml.mode.public")
         }
     }
 

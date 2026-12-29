@@ -57,13 +57,14 @@ public struct CommandPaletteSheetView: View {
 
     public var body: some View {
         @Bindable var bindableLocal = local
+        let _ = settings.languageRevision
 
         VStack(spacing: 0) {
             // Search header
             HStack(spacing: 10) {
                 MakiIconImage(.actionCommand, size: 17)
 
-                TextField("搜索命令、格式化、语法检查、自定义命令、模板或主题…", text: $bindableLocal.query)
+                TextField(L10n.tr("palette.search_placeholder"), text: $bindableLocal.query)
                     .textFieldStyle(.plain)
                     .font(.system(size: 14))
                     .onSubmit {
@@ -81,7 +82,7 @@ public struct CommandPaletteSheetView: View {
                     .buttonStyle(.plain)
                 }
 
-                Button("关闭") {
+                Button(L10n.tr("common.close")) {
                     dismiss()
                 }
                 .keyboardShortcut(.cancelAction)
@@ -94,7 +95,7 @@ public struct CommandPaletteSheetView: View {
             // Category filter pills
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    categoryChip(title: "全部", category: nil)
+                    categoryChip(title: L10n.tr("common.all"), category: nil)
                     ForEach(CommandPaletteCategory.allCases, id: \.self) { cat in
                         categoryChip(title: cat.displayName, category: cat)
                     }
@@ -112,10 +113,10 @@ public struct CommandPaletteSheetView: View {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 24))
                         .foregroundStyle(.tertiary)
-                    Text("没有匹配的命令")
+                    Text(L10n.tr("palette.no_matches"))
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(.secondary)
-                    Button("新建自定义命令…") {
+                    Button(L10n.tr("menu.commands.new")) {
                         executeAndDismiss(.createCustomCommand)
                     }
                     .buttonStyle(.bordered)
@@ -146,9 +147,9 @@ public struct CommandPaletteSheetView: View {
             // Footer hints & quick custom command actions
             HStack(spacing: 12) {
                 HStack(spacing: 8) {
-                    Text("↑↓ 选择")
-                    Text("↵ 执行")
-                    Text("Esc 关闭")
+                    Text(L10n.tr("palette.hint_select"))
+                    Text(L10n.tr("palette.hint_run"))
+                    Text(L10n.tr("palette.hint_close"))
                 }
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
@@ -158,7 +159,7 @@ public struct CommandPaletteSheetView: View {
                 Button {
                     executeAndDismiss(.createCustomCommand)
                 } label: {
-                    Label("新建命令…", systemImage: "plus")
+                    Label(L10n.tr("palette.new_command_ellipsis"), systemImage: "plus")
                         .font(.system(size: 11.5))
                 }
                 .buttonStyle(.plain)
@@ -167,7 +168,7 @@ public struct CommandPaletteSheetView: View {
                 Button {
                     executeAndDismiss(.manageCustomCommands)
                 } label: {
-                    Label("管理命令", systemImage: "slider.horizontal.3")
+                    Label(L10n.tr("palette.manage_commands"), systemImage: "slider.horizontal.3")
                         .font(.system(size: 11.5))
                 }
                 .buttonStyle(.plain)
@@ -355,6 +356,7 @@ public struct CommandOutputSheetView: View {
     }
 
     public var body: some View {
+        let _ = AppSettingsStore.shared.languageRevision
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 Image(systemName: succeeded ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
@@ -364,7 +366,7 @@ public struct CommandOutputSheetView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(presentation.commandName)
                         .font(.system(size: 14, weight: .semibold))
-                    Text(presentation.timedOut ? "执行超时" : "退出码：\(presentation.exitCode)")
+                    Text(presentation.timedOut ? L10n.tr("output.timed_out") : L10n.tr("output.exit_code", Int(presentation.exitCode)))
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                 }
@@ -374,7 +376,7 @@ public struct CommandOutputSheetView: View {
 
             if !presentation.stdout.isEmpty {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("标准输出 (stdout)")
+                    Text(L10n.tr("output.stdout"))
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(.secondary)
                     ScrollView {
@@ -392,7 +394,7 @@ public struct CommandOutputSheetView: View {
 
             if !presentation.stderr.isEmpty {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("错误输出 (stderr)")
+                    Text(L10n.tr("output.stderr"))
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(.orange)
                     ScrollView {
@@ -410,7 +412,7 @@ public struct CommandOutputSheetView: View {
             }
 
             if presentation.stdout.isEmpty && presentation.stderr.isEmpty {
-                Text("（命令无任何输出）")
+                Text(L10n.tr("output.empty"))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 60)
@@ -418,12 +420,12 @@ public struct CommandOutputSheetView: View {
 
             HStack(spacing: 10) {
                 if !presentation.stdout.isEmpty {
-                    Button("复制输出") {
+                    Button(L10n.tr("output.copy")) {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(presentation.stdout, forType: .string)
-                        session.showToast("✓ 已复制命令输出")
+                        session.showToast(L10n.tr("output.copied_toast"))
                     }
-                    Button("插入到光标处") {
+                    Button(L10n.tr("output.insert_at_cursor")) {
                         let ns = session.markdownText as NSString
                         let loc = min(session.selectedRange.location, ns.length)
                         let len = min(session.selectedRange.length, ns.length - loc)
@@ -438,7 +440,7 @@ public struct CommandOutputSheetView: View {
 
                 Spacer()
 
-                Button("完成") {
+                Button(L10n.tr("common.done")) {
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)

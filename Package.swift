@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "MakiDuo",
+    defaultLocalization: "en",
     platforms: [
         .macOS(.v14)
     ],
@@ -14,7 +15,10 @@ let package = Package(
     targets: [
         .target(
             name: "MakiDuoCore",
-            path: "Sources/MakiDuoCore"
+            path: "Sources/MakiDuoCore",
+            resources: [
+                .process("Resources")
+            ]
         ),
         .executableTarget(
             name: "MakiDuo",

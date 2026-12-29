@@ -26,12 +26,16 @@ final class MakiAppDelegate: NSObject, NSApplicationDelegate {
 @main
 struct MakiDuoApp: App {
     @NSApplicationDelegateAdaptor(MakiAppDelegate.self) private var appDelegate
+    @Bindable private var settings = AppSettingsStore.shared
 
     var body: some Scene {
+        let _ = settings.languageRevision
+
         // Primary Document Window Group
         WindowGroup("Maki Duo") {
             MainWindowView(initialURL: Self.commandLineMarkdownURL())
                 .frame(minWidth: 740, idealWidth: 1180, minHeight: 520, idealHeight: 780)
+                .environment(\.locale, settings.effectiveLocale)
         }
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands {
@@ -39,15 +43,17 @@ struct MakiDuoApp: App {
         }
 
         // Additional Window Group for opening linked local `.md` files in a new window/tab (`⌘+Click`)
-        WindowGroup("Maki Duo 文稿", for: URL.self) { $fileURL in
+        WindowGroup(L10n.tr("common.window_document_title"), for: URL.self) { $fileURL in
             MainWindowView(initialURL: fileURL)
                 .frame(minWidth: 740, idealWidth: 1140, minHeight: 520, idealHeight: 760)
+                .environment(\.locale, settings.effectiveLocale)
         }
         .windowToolbarStyle(.unified(showsTitle: false))
 
         // Native Apple HIG Settings Scene (`⌘,`)
         Settings {
             SettingsView(settings: AppSettingsStore.shared)
+                .environment(\.locale, settings.effectiveLocale)
         }
     }
 
@@ -70,47 +76,49 @@ struct MakiMenuCommands: Commands {
     @Bindable private var settings = AppSettingsStore.shared
 
     var body: some Commands {
+        let _ = settings.languageRevision
+
         // File Menu
         CommandGroup(replacing: .newItem) {
-            Button("新建窗口") {
+            Button(L10n.tr("menu.file.new_window")) {
                 openWindow(value: URL(fileURLWithPath: "/nonexistent-\(UUID().uuidString).md"))
             }
             .keyboardShortcut("n", modifiers: [.command])
 
-            Button("打开…") {
+            Button(L10n.tr("menu.file.open")) {
                 session?.promptOpenPanel()
             }
             .keyboardShortcut("o", modifiers: [.command])
         }
 
         CommandGroup(replacing: .printItem) {
-            Button("保存") {
+            Button(L10n.tr("menu.file.save")) {
                 _ = session?.save()
             }
             .keyboardShortcut("s", modifiers: [.command])
             .disabled(session == nil)
 
-            Button("另存为…") {
+            Button(L10n.tr("menu.file.save_as")) {
                 _ = session?.saveAs()
             }
             .keyboardShortcut("s", modifiers: [.command, .shift])
             .disabled(session == nil)
 
-            Button("移至…") {
+            Button(L10n.tr("menu.file.move_to")) {
                 session?.moveCurrentFile()
             }
             .disabled(session == nil)
 
             Divider()
 
-            Button("导出…") {
+            Button(L10n.tr("menu.file.export")) {
                 session?.presentExportSheet()
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .exportDocument))
             .disabled(session == nil)
 
-            Menu("导出为") {
-                Button("PDF（无分页）…") {
+            Menu(L10n.tr("menu.file.export_as")) {
+                Button(L10n.tr("menu.file.export_pdf_continuous")) {
                     guard let s = session else { return }
                     Task {
                         _ = await DocumentExporter.promptAndExport(
@@ -120,7 +128,7 @@ struct MakiMenuCommands: Commands {
                         )
                     }
                 }
-                Button("PDF（A4）…") {
+                Button(L10n.tr("menu.file.export_pdf_a4")) {
                     guard let s = session else { return }
                     Task {
                         _ = await DocumentExporter.promptAndExport(
@@ -131,7 +139,7 @@ struct MakiMenuCommands: Commands {
                     }
                 }
                 Divider()
-                Button("HTML…") {
+                Button(L10n.tr("menu.file.export_html")) {
                     guard let s = session else { return }
                     Task {
                         _ = await DocumentExporter.promptAndExport(
@@ -141,7 +149,7 @@ struct MakiMenuCommands: Commands {
                         )
                     }
                 }
-                Button("PNG…") {
+                Button(L10n.tr("menu.file.export_png")) {
                     guard let s = session else { return }
                     Task {
                         _ = await DocumentExporter.promptAndExport(
@@ -156,19 +164,19 @@ struct MakiMenuCommands: Commands {
 
             Divider()
 
-            Button("在访达中显示") {
+            Button(L10n.tr("menu.file.reveal_in_finder")) {
                 session?.revealInFinder()
             }
             .disabled(session == nil)
 
-            Button("拷贝路径") {
+            Button(L10n.tr("menu.file.copy_path")) {
                 session?.copyFilePath()
             }
             .disabled(session == nil)
 
             Divider()
 
-            Button("打印…") {
+            Button(L10n.tr("menu.file.print")) {
                 guard let s = session else { return }
                 Task {
                     await DocumentExporter.runPrintOperation(session: s, settings: settings)
@@ -180,22 +188,22 @@ struct MakiMenuCommands: Commands {
 
         // Edit Menu Enhancements (Paste as Plain Text, Copy as Plain/HTML, Image Batch Tools)
         CommandGroup(after: .pasteboard) {
-            Button("粘贴为纯文本") {
+            Button(L10n.tr("menu.edit.paste_plain")) {
                 session?.dispatchEditorAction(.pasteAsPlainText)
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .pasteAsPlainText))
             .disabled(session == nil)
 
-            Button("智能粘贴为 Markdown") {
+            Button(L10n.tr("menu.edit.smart_paste")) {
                 session?.dispatchEditorAction(.smartPasteMarkdown)
             }
             .disabled(session == nil)
 
-            Menu("复制为") {
-                Button("拷贝为纯文本") {
+            Menu(L10n.tr("menu.edit.copy_as")) {
+                Button(L10n.tr("menu.edit.copy_plain")) {
                     session?.copySelectionAsPlainText()
                 }
-                Button("拷贝为 HTML") {
+                Button(L10n.tr("menu.edit.copy_html")) {
                     session?.copySelectionAsHTML()
                 }
             }
@@ -203,25 +211,25 @@ struct MakiMenuCommands: Commands {
 
             Divider()
 
-            Menu("查找") {
-                Button("查找…") {
+            Menu(L10n.tr("menu.edit.find")) {
+                Button(L10n.tr("menu.edit.find_ellipsis")) {
                     session?.openFindBar(showReplace: false)
                 }
                 .optionalKeyboardShortcut(settings.shortcut(for: .findInDocument))
 
-                Button("查找与替换…") {
+                Button(L10n.tr("menu.edit.find_replace_ellipsis")) {
                     session?.openFindBar(showReplace: true)
                 }
                 .optionalKeyboardShortcut(settings.shortcut(for: .findAndReplace))
 
                 Divider()
 
-                Button("查找下一个") {
+                Button(L10n.tr("menu.edit.find_next")) {
                     session?.findNext()
                 }
                 .optionalKeyboardShortcut(settings.shortcut(for: .findNext))
 
-                Button("查找上一个") {
+                Button(L10n.tr("menu.edit.find_previous")) {
                     session?.findPrevious()
                 }
                 .optionalKeyboardShortcut(settings.shortcut(for: .findPrevious))
@@ -230,8 +238,8 @@ struct MakiMenuCommands: Commands {
         }
 
         // Insert Menu
-        CommandMenu("插入") {
-            Button("图像…") {
+        CommandMenu(L10n.tr("menu.insert")) {
+            Button(L10n.tr("menu.insert.image_ellipsis")) {
                 session?.promptInsertImagePanel()
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .insertImage))
@@ -239,19 +247,19 @@ struct MakiMenuCommands: Commands {
 
             Divider()
 
-            Button("代码块") {
+            Button(L10n.tr("menu.insert.code_block")) {
                 session?.dispatchEditorAction(.insertCodeBlock)
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .insertCodeBlock))
             .disabled(session == nil)
 
-            Button("公式块") {
+            Button(L10n.tr("menu.insert.math_block")) {
                 session?.dispatchEditorAction(.insertMathBlock)
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .insertMathBlock))
             .disabled(session == nil)
 
-            Button("表格…") {
+            Button(L10n.tr("menu.insert.table_ellipsis")) {
                 session?.presentTableEditorAtCursor()
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .insertOrEditTable))
@@ -259,37 +267,37 @@ struct MakiMenuCommands: Commands {
 
             Divider()
 
-            Button("水平分割线") {
+            Button(L10n.tr("menu.insert.horizontal_rule")) {
                 session?.dispatchEditorAction(.insertHorizontalRule)
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .insertHorizontalRule))
             .disabled(session == nil)
 
-            Button("在上方插入段落") {
+            Button(L10n.tr("menu.insert.paragraph_above")) {
                 session?.dispatchEditorAction(.insertParagraphAbove)
             }
             .disabled(session == nil)
 
-            Button("在下方插入段落") {
+            Button(L10n.tr("menu.insert.paragraph_below")) {
                 session?.dispatchEditorAction(.insertParagraphBelow)
             }
             .disabled(session == nil)
 
             Divider()
 
-            Button("超链接") {
+            Button(L10n.tr("menu.insert.hyperlink")) {
                 session?.dispatchEditorAction(.wrapLink)
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .wrapLink))
             .disabled(session == nil)
 
-            Button("图表与扩展模板…") {
+            Button(L10n.tr("menu.insert.templates_ellipsis")) {
                 session?.isQuickInsertPresented = true
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .quickInsert))
             .disabled(session == nil)
 
-            Menu("快速插入图表") {
+            Menu(L10n.tr("menu.insert.quick_diagram")) {
                 ForEach(DiagramTemplates.all.prefix(6)) { tpl in
                     Button(tpl.title) {
                         session?.dispatchEditorAction(.insertSnippet(tpl.snippet))
@@ -300,11 +308,11 @@ struct MakiMenuCommands: Commands {
 
             Divider()
 
-            Menu("图片批量整理") {
-                Button("上传文稿所有本地图片至图床") {
+            Menu(L10n.tr("menu.insert.image_batch")) {
+                Button(L10n.tr("menu.insert.upload_all_local")) {
                     session?.uploadAllLocalImagesToImageHost()
                 }
-                Button("下载文稿所有远程图片到本地") {
+                Button(L10n.tr("menu.insert.download_all_remote")) {
                     session?.downloadAllRemoteImagesToLocal()
                 }
             }
@@ -312,38 +320,38 @@ struct MakiMenuCommands: Commands {
         }
 
         // Format Menu
-        CommandMenu("格式") {
-            Button("加粗") {
+        CommandMenu(L10n.tr("menu.format")) {
+            Button(L10n.tr("menu.format.bold")) {
                 session?.dispatchEditorAction(.toggleBold)
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .toggleBold))
             .disabled(session == nil)
 
-            Button("斜体") {
+            Button(L10n.tr("menu.format.italic")) {
                 session?.dispatchEditorAction(.toggleItalic)
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .toggleItalic))
             .disabled(session == nil)
 
-            Button("下划线") {
+            Button(L10n.tr("menu.format.underline")) {
                 session?.dispatchEditorAction(.toggleUnderline)
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .toggleUnderline))
             .disabled(session == nil)
 
-            Button("行内代码") {
+            Button(L10n.tr("menu.format.inline_code")) {
                 session?.dispatchEditorAction(.toggleInlineCode)
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .toggleInlineCode))
             .disabled(session == nil)
 
-            Button("删除线") {
+            Button(L10n.tr("menu.format.strikethrough")) {
                 session?.dispatchEditorAction(.toggleStrikethrough)
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .toggleStrikethrough))
             .disabled(session == nil)
 
-            Button("高亮") {
+            Button(L10n.tr("menu.format.highlight")) {
                 session?.dispatchEditorAction(.toggleHighlight)
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .toggleHighlight))
@@ -351,7 +359,7 @@ struct MakiMenuCommands: Commands {
 
             Divider()
 
-            Button("清除样式") {
+            Button(L10n.tr("menu.format.clear")) {
                 session?.dispatchEditorAction(.clearFormatting)
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .clearFormatting))
@@ -359,32 +367,32 @@ struct MakiMenuCommands: Commands {
 
             Divider()
 
-            Menu("段落") {
+            Menu(L10n.tr("menu.format.paragraph")) {
                 ForEach(1...6, id: \.self) { level in
-                    Button("\(level) 级标题") {
+                    Button(L10n.tr("menu.format.heading_level", level)) {
                         session?.dispatchEditorAction(.setHeading(level))
                     }
                     .keyboardShortcut(KeyEquivalent(Character("\(level)")), modifiers: [.command, .control])
                 }
                 Divider()
-                Button("引用") {
+                Button(L10n.tr("menu.format.blockquote")) {
                     session?.dispatchEditorAction(.toggleBlockquote)
                 }
                 .optionalKeyboardShortcut(settings.shortcut(for: .toggleBlockquote))
-                Button("有序列表") {
+                Button(L10n.tr("menu.format.ordered_list")) {
                     session?.dispatchEditorAction(.toggleOrderedList)
                 }
                 .optionalKeyboardShortcut(settings.shortcut(for: .toggleOrderedList))
-                Button("无序列表") {
+                Button(L10n.tr("menu.format.unordered_list")) {
                     session?.dispatchEditorAction(.toggleUnorderedList)
                 }
                 .optionalKeyboardShortcut(settings.shortcut(for: .toggleUnorderedList))
-                Button("任务列表") {
+                Button(L10n.tr("menu.format.task_list")) {
                     session?.dispatchEditorAction(.toggleTaskList)
                 }
                 .optionalKeyboardShortcut(settings.shortcut(for: .toggleTaskList))
                 Divider()
-                Button("还原为段落") {
+                Button(L10n.tr("menu.format.set_paragraph")) {
                     session?.dispatchEditorAction(.setParagraph)
                 }
                 .optionalKeyboardShortcut(settings.shortcut(for: .setParagraph))
@@ -393,13 +401,13 @@ struct MakiMenuCommands: Commands {
 
             Divider()
 
-            Button("格式化文稿") {
+            Button(L10n.tr("menu.format.format_doc")) {
                 session?.formatDocument()
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .formatDocument))
             .disabled(session == nil)
 
-            Button("格式化选区") {
+            Button(L10n.tr("menu.format.format_selection")) {
                 session?.formatSelection()
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .formatSelection))
@@ -407,13 +415,13 @@ struct MakiMenuCommands: Commands {
 
             Divider()
 
-            Button("语法检查面板") {
+            Button(L10n.tr("menu.format.lint_panel")) {
                 session?.toggleDiagnosticsPanel()
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .toggleDiagnostics))
             .disabled(session == nil)
 
-            Button("一键修复语法问题") {
+            Button(L10n.tr("menu.format.fix_all_lint")) {
                 session?.fixAllDiagnostics()
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .fixAllDiagnostics))
@@ -421,8 +429,8 @@ struct MakiMenuCommands: Commands {
         }
 
         // Commands Menu (Command Palette + User Custom Commands)
-        CommandMenu("命令") {
-            Button("命令面板…") {
+        CommandMenu(L10n.tr("menu.commands")) {
+            Button(L10n.tr("menu.commands.palette")) {
                 session?.isCommandPalettePresented = true
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .commandPalette))
@@ -432,7 +440,7 @@ struct MakiMenuCommands: Commands {
 
             let menuCustomCommands = settings.customCommands.filter { $0.isEnabled && $0.showInMenu }
             if menuCustomCommands.isEmpty {
-                Button("暂无启用的自定义命令") {}
+                Button(L10n.tr("menu.commands.empty")) {}
                     .disabled(true)
             } else {
                 ForEach(menuCustomCommands) { cmd in
@@ -445,7 +453,7 @@ struct MakiMenuCommands: Commands {
 
             Divider()
 
-            Button("新建自定义命令…") {
+            Button(L10n.tr("menu.commands.new")) {
                 session?.customCommandEditorDraft = CustomCommand(
                     name: "",
                     subtitle: "",
@@ -455,7 +463,7 @@ struct MakiMenuCommands: Commands {
             }
             .disabled(session == nil)
 
-            Button("管理自定义命令…") {
+            Button(L10n.tr("menu.commands.manage")) {
                 session?.isCustomCommandsManagerPresented = true
             }
             .disabled(session == nil)
@@ -463,7 +471,7 @@ struct MakiMenuCommands: Commands {
 
         // View Menu
         CommandGroup(after: .sidebar) {
-            Button(session?.isSidebarVisible == false ? "显示边栏" : "隐藏边栏") {
+            Button(session?.isSidebarVisible == false ? L10n.tr("menu.view.show_sidebar") : L10n.tr("menu.view.hide_sidebar")) {
                 session?.isSidebarVisible.toggle()
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .toggleSidebar))
@@ -471,25 +479,25 @@ struct MakiMenuCommands: Commands {
 
             Divider()
 
-            Button("源码") {
+            Button(L10n.tr("view_mode.source")) {
                 session?.setViewMode(.editorOnly)
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .viewSource))
             .disabled(session == nil)
 
-            Button("双栏") {
+            Button(L10n.tr("view_mode.split")) {
                 session?.setViewMode(.split)
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .viewSplit))
             .disabled(session == nil)
 
-            Button("预览") {
+            Button(L10n.tr("view_mode.preview")) {
                 session?.setViewMode(.previewOnly)
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .viewPreview))
             .disabled(session == nil)
 
-            Button("切换视图") {
+            Button(L10n.tr("menu.view.toggle_view")) {
                 session?.toggleSourceAndPreview()
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .toggleSourceAndPreview))
@@ -497,7 +505,7 @@ struct MakiMenuCommands: Commands {
 
             Divider()
 
-            Button(session?.isAuxiliaryPreviewOpen == true ? "关闭副屏预览" : "副屏预览") {
+            Button(session?.isAuxiliaryPreviewOpen == true ? L10n.tr("menu.view.close_aux_preview") : L10n.tr("menu.view.aux_preview")) {
                 if let session {
                     AuxiliaryPreviewWindowManager.shared.toggleAuxiliaryPreview(
                         for: session,
@@ -510,18 +518,18 @@ struct MakiMenuCommands: Commands {
 
             Divider()
 
-            Toggle("打字机滚动", isOn: $settings.typewriterScrolling)
+            Toggle(L10n.tr("menu.view.typewriter"), isOn: $settings.typewriterScrolling)
                 .optionalKeyboardShortcut(settings.shortcut(for: .toggleTypewriter))
 
-            Toggle("专注模式", isOn: $settings.focusMode)
+            Toggle(L10n.tr("menu.view.focus_mode"), isOn: $settings.focusMode)
                 .optionalKeyboardShortcut(settings.shortcut(for: .toggleFocusMode))
 
-            Toggle("字数统计", isOn: $settings.showWordCountHUD)
+            Toggle(L10n.tr("menu.view.word_count"), isOn: $settings.showWordCountHUD)
                 .optionalKeyboardShortcut(settings.shortcut(for: .toggleWordCountHUD))
 
             Divider()
 
-            Menu("主题") {
+            Menu(L10n.tr("menu.view.theme")) {
                 ForEach(PreviewTheme.allCases) { builtin in
                     Toggle(builtin.displayName, isOn: Binding(
                         get: { settings.selectedThemeID == builtin.rawValue },
@@ -547,10 +555,10 @@ struct MakiMenuCommands: Commands {
 
                 Divider()
 
-                Button("打开主题目录…") {
+                Button(L10n.tr("menu.view.open_themes_folder")) {
                     settings.openThemesFolder()
                 }
-                Button("重新加载主题") {
+                Button(L10n.tr("menu.view.reload_themes")) {
                     settings.reloadThemesFromDisk(bumpRevision: true, forceBump: true)
                 }
             }

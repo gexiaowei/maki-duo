@@ -8,8 +8,8 @@ public enum UnorderedListMarker: String, CaseIterable, Identifiable, Codable, Se
 
     public var displayName: String {
         switch self {
-        case .dash: return "- (连字符)"
-        case .asterisk: return "* (星号)"
+        case .dash: return L10n.tr("format.unordered_marker.dash")
+        case .asterisk: return L10n.tr("format.unordered_marker.asterisk")
         }
     }
 }
@@ -61,18 +61,18 @@ public struct MarkdownFormatResult: Equatable, Sendable {
 
     public var summary: String {
         guard didChange else {
-            return "文稿格式已规范，无需更改"
+            return L10n.tr("format.summary.unchanged")
         }
         var parts: [String] = []
-        if formattedTablesCount > 0 { parts.append("对齐 \(formattedTablesCount) 个表格") }
-        if normalizedHeadingsCount > 0 { parts.append("规范 \(normalizedHeadingsCount) 处标题") }
-        if normalizedListsCount > 0 { parts.append("整理 \(normalizedListsCount) 处列表") }
-        if cjkSpacingFixesCount > 0 { parts.append("补充 \(cjkSpacingFixesCount) 处中英文空格") }
-        if whitespaceFixesCount > 0 { parts.append("清理 \(whitespaceFixesCount) 处空白") }
+        if formattedTablesCount > 0 { parts.append(L10n.tr("format.summary.tables", formattedTablesCount)) }
+        if normalizedHeadingsCount > 0 { parts.append(L10n.tr("format.summary.headings", normalizedHeadingsCount)) }
+        if normalizedListsCount > 0 { parts.append(L10n.tr("format.summary.lists", normalizedListsCount)) }
+        if cjkSpacingFixesCount > 0 { parts.append(L10n.tr("format.summary.cjk_spacing", cjkSpacingFixesCount)) }
+        if whitespaceFixesCount > 0 { parts.append(L10n.tr("format.summary.whitespace", whitespaceFixesCount)) }
         if parts.isEmpty {
-            return "已完成 Markdown 格式化"
+            return L10n.tr("format.summary.done")
         }
-        return "已格式化：" + parts.joined(separator: "、")
+        return L10n.tr("format.summary.prefix", parts.joined(separator: L10n.tr("common.list_separator")))
     }
 }
 

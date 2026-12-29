@@ -7,9 +7,9 @@ public enum TableColumnAlignment: String, CaseIterable, Codable, Equatable, Send
 
     public var displayName: String {
         switch self {
-        case .left: return "左对齐"
-        case .center: return "居中"
-        case .right: return "右对齐"
+        case .left: return L10n.tr("table.align.left")
+        case .center: return L10n.tr("table.align.center")
+        case .right: return L10n.tr("table.align.right")
         }
     }
 
@@ -33,7 +33,7 @@ public struct MarkdownTable: Equatable, Sendable {
         rows: [[String]]
     ) {
         let colCount = max(1, max(headers.count, rows.map(\.count).max() ?? 0))
-        self.headers = Self.padRow(headers, to: colCount, defaultPrefix: "列")
+        self.headers = Self.padRow(headers, to: colCount, defaultPrefix: L10n.tr("table.column_prefix"))
         if let alignments {
             var a = Array(alignments.prefix(colCount))
             while a.count < colCount { a.append(.left) }
@@ -47,7 +47,7 @@ public struct MarkdownTable: Equatable, Sendable {
     public static func blank(columns: Int = 3, rows: Int = 3) -> MarkdownTable {
         let c = max(1, min(20, columns))
         let r = max(1, min(100, rows))
-        let headers = (1...c).map { "列 \($0)" }
+        let headers = (1...c).map { L10n.tr("table.column_numbered", $0) }
         let body = (0..<r).map { _ in Array(repeating: "", count: c) }
         return MarkdownTable(headers: headers, alignments: Array(repeating: .left, count: c), rows: body)
     }
@@ -79,7 +79,7 @@ public struct MarkdownTable: Equatable, Sendable {
 
     public mutating func addColumn(at index: Int? = nil) {
         let insertIdx = min(max(0, index ?? columnCount), columnCount)
-        headers.insert("列 \(columnCount + 1)", at: insertIdx)
+        headers.insert(L10n.tr("table.column_numbered", columnCount + 1), at: insertIdx)
         alignments.insert(.left, at: insertIdx)
         for i in rows.indices {
             rows[i].insert("", at: insertIdx)

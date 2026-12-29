@@ -768,6 +768,62 @@ enum MakiDuoTestRunner {
         expect(findPaletteEntries.contains(where: { $0.action == .findInDocument }), "Command palette includes Find action")
         expect(findPaletteEntries.contains(where: { $0.action == .findAndReplace }), "Command palette includes Find & Replace action")
 
+        // 17. App Localization: language resolution, resource parity, format specifiers & live switching
+        expectEqual(AppLanguageResolver.resolve(.system, systemPreferredLanguages: ["zh-Hans-CN", "en-US"]), .simplifiedChinese, "Follow System picks zh-Hans for Chinese macOS")
+        expectEqual(AppLanguageResolver.resolve(.system, systemPreferredLanguages: ["en-US", "zh-Hans-CN"]), .english, "Follow System picks en for English macOS")
+        expectEqual(AppLanguageResolver.resolve(.system, systemPreferredLanguages: ["ja-JP", "de-DE"]), .english, "Follow System falls back to English for unsupported locales")
+        expectEqual(AppLanguageResolver.resolve(.english, systemPreferredLanguages: ["zh-Hans-CN"]), .english, "Explicit English overrides Chinese system")
+        expectEqual(AppLanguageResolver.resolve(.simplifiedChinese, systemPreferredLanguages: ["en-US"]), .simplifiedChinese, "Explicit Chinese overrides English system")
+
+        let zhTable = L10n.stringsTable(for: .simplifiedChinese)
+        let enTable = L10n.stringsTable(for: .english)
+        expect(!zhTable.isEmpty, "zh-Hans Localizable.strings loaded from bundle")
+        expect(!enTable.isEmpty, "en Localizable.strings loaded from bundle")
+        expectEqual(Set(zhTable.keys), Set(enTable.keys), "zh-Hans and en string tables have identical key sets")
+
+        let placeholderRegex = try NSRegularExpression(pattern: #"%(\d+\$)?[@d]"#)
+        for key in zhTable.keys.sorted() {
+            let zhVal = zhTable[key] ?? ""
+            let enVal = enTable[key] ?? ""
+            expect(!zhVal.isEmpty && !enVal.isEmpty, "Non-empty translation for key \(key)")
+            let zhSpecs = placeholderRegex.matches(in: zhVal, range: NSRange(location: 0, length: (zhVal as NSString).length)).map {
+                (zhVal as NSString).substring(with: $0.range)
+            }
+            let enSpecs = placeholderRegex.matches(in: enVal, range: NSRange(location: 0, length: (enVal as NSString).length)).map {
+                (enVal as NSString).substring(with: $0.range)
+            }
+            expectEqual(zhSpecs, enSpecs, "Format specifiers match for key \(key)")
+        }
+
+        let originalLang = L10n.currentLanguage
+        defer { L10n.setLanguage(originalLang) }
+
+        L10n.setLanguage(.english)
+        expectEqual(AppearanceMode.system.displayName, "System", "AppearanceMode localized in English")
+        expectEqual(EditorViewMode.split.displayName, "Split", "EditorViewMode localized in English")
+        expectEqual(ShortcutActionID.formatDocument.title, "Format Document", "ShortcutActionID localized in English")
+        expectEqual(MarkdownLintRuleID.unclosedCodeFence.displayName, "Unclosed Code Fence", "Lint rule localized in English")
+        let enPalette = CommandPaletteCatalog.buildEntries(customCommands: CustomCommandEngine.defaultPresetCommands)
+        expectEqual(enPalette.first(where: { $0.action == .formatDocument })?.title, "Format Current Document", "Command palette localized in English")
+        expect(CommandPaletteCatalog.filter(entries: enPalette, query: "导出 pdf").first?.action == .presentExport(format: "pdf"), "Bilingual Chinese keywords still work in English mode")
+        let enLint = MarkdownLinter.lint("#Title\n")
+        expect(enLint.diagnostics.first?.message.contains("Missing space") == true, "Linter diagnostics localized in English")
+        let enFmt = MarkdownFormatter.format("#Title\n")
+        expect(enFmt.summary.hasPrefix("Formatted:"), "Formatter summary localized in English")
+
+        L10n.setLanguage(.simplifiedChinese)
+        expectEqual(AppearanceMode.system.displayName, "跟随系统", "AppearanceMode localized in Chinese")
+        expectEqual(EditorViewMode.split.displayName, "双栏", "EditorViewMode localized in Chinese")
+        expectEqual(ShortcutActionID.formatDocument.title, "格式化文稿", "ShortcutActionID localized in Chinese")
+        expectEqual(MarkdownLintRuleID.unclosedCodeFence.displayName, "未闭合代码块", "Lint rule localized in Chinese")
+        let zhPalette = CommandPaletteCatalog.buildEntries(customCommands: CustomCommandEngine.defaultPresetCommands)
+        expectEqual(zhPalette.first(where: { $0.action == .formatDocument })?.title, "格式化当前文稿", "Command palette localized in Chinese")
+        expect(CommandPaletteCatalog.filter(entries: zhPalette, query: "format").contains(where: { $0.action == .formatDocument }), "Bilingual English keywords still work in Chinese mode")
+        let zhLint = MarkdownLinter.lint("#Title\n")
+        expect(zhLint.diagnostics.first?.message.contains("缺少空格") == true, "Linter diagnostics localized in Chinese")
+        let zhFmt = MarkdownFormatter.format("#Title\n")
+        expect(zhFmt.summary.hasPrefix("已格式化："), "Formatter summary localized in Chinese")
+
         if failures > 0 {
             fputs("FAILED: \(failures) assertion(s) failed.\n", stderr)
             Foundation.exit(1)

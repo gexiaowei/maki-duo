@@ -9,17 +9,17 @@ public enum CustomCommandKind: String, CaseIterable, Codable, Identifiable, Send
 
     public var displayName: String {
         switch self {
-        case .insertSnippet: return "插入片段"
-        case .transformText: return "文本替换"
-        case .shellCommand: return "Shell 命令"
+        case .insertSnippet: return L10n.tr("custom_cmd.kind.snippet")
+        case .transformText: return L10n.tr("custom_cmd.kind.transform")
+        case .shellCommand: return L10n.tr("custom_cmd.kind.shell")
         }
     }
 
     public var badgeName: String {
         switch self {
-        case .insertSnippet: return "片段"
-        case .transformText: return "替换"
-        case .shellCommand: return "Shell"
+        case .insertSnippet: return L10n.tr("custom_cmd.badge.snippet")
+        case .transformText: return L10n.tr("custom_cmd.badge.transform")
+        case .shellCommand: return L10n.tr("custom_cmd.badge.shell")
         }
     }
 }
@@ -33,9 +33,9 @@ public enum CustomCommandScope: String, CaseIterable, Codable, Identifiable, Sen
 
     public var displayName: String {
         switch self {
-        case .selectionOrDocument: return "优先选区（无选区则全文）"
-        case .selectionOnly: return "仅当前选区"
-        case .document: return "整篇文稿"
+        case .selectionOrDocument: return L10n.tr("custom_cmd.scope.selection_or_doc")
+        case .selectionOnly: return L10n.tr("custom_cmd.scope.selection_only")
+        case .document: return L10n.tr("custom_cmd.scope.document")
         }
     }
 }
@@ -49,9 +49,9 @@ public enum ShellInputMode: String, CaseIterable, Codable, Identifiable, Sendabl
 
     public var displayName: String {
         switch self {
-        case .none: return "不传入 stdin"
-        case .selectionOrDocument: return "选区或全文 → stdin"
-        case .document: return "全文 → stdin"
+        case .none: return L10n.tr("custom_cmd.shell_in.none")
+        case .selectionOrDocument: return L10n.tr("custom_cmd.shell_in.selection_or_doc")
+        case .document: return L10n.tr("custom_cmd.shell_in.document")
         }
     }
 }
@@ -67,11 +67,11 @@ public enum ShellOutputMode: String, CaseIterable, Codable, Identifiable, Sendab
 
     public var displayName: String {
         switch self {
-        case .replaceSelectionOrDocument: return "替换选区或全文"
-        case .insertAtCursor: return "在光标处插入输出"
-        case .showOutput: return "在结果弹窗中查看"
-        case .copyToClipboard: return "复制输出到剪贴板"
-        case .toastOnly: return "仅提示完成状态"
+        case .replaceSelectionOrDocument: return L10n.tr("custom_cmd.shell_out.replace")
+        case .insertAtCursor: return L10n.tr("custom_cmd.shell_out.insert")
+        case .showOutput: return L10n.tr("custom_cmd.shell_out.show")
+        case .copyToClipboard: return L10n.tr("custom_cmd.shell_out.copy")
+        case .toastOnly: return L10n.tr("custom_cmd.shell_out.toast")
         }
     }
 }
@@ -138,27 +138,27 @@ public struct CustomCommand: Identifiable, Codable, Equatable, Sendable {
 
     public var validationError: String? {
         if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return "命令名称不能为空"
+            return L10n.tr("custom_cmd.validation.empty_name")
         }
         switch kind {
         case .insertSnippet:
             if snippetTemplate.isEmpty {
-                return "插入片段内容不能为空"
+                return L10n.tr("custom_cmd.validation.empty_snippet")
             }
         case .transformText:
             if findPattern.isEmpty {
-                return "查找表达式不能为空"
+                return L10n.tr("custom_cmd.validation.empty_pattern")
             }
             if useRegex {
                 do {
                     _ = try NSRegularExpression(pattern: findPattern)
                 } catch {
-                    return "正则表达式无效：\(error.localizedDescription)"
+                    return L10n.tr("custom_cmd.validation.invalid_regex", error.localizedDescription)
                 }
             }
         case .shellCommand:
             if shellScript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                return "Shell 脚本不能为空"
+                return L10n.tr("custom_cmd.validation.empty_shell")
             }
         }
         return nil
@@ -215,8 +215,8 @@ public enum CustomCommandError: LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .invalidConfiguration(let msg): return msg
-        case .emptySelectionRequired: return "此命令需要先选中一段文本"
-        case .invalidRegex(let msg): return "正则表达式语法错误：\(msg)"
+        case .emptySelectionRequired: return L10n.tr("custom_cmd.error.empty_selection")
+        case .invalidRegex(let msg): return L10n.tr("custom_cmd.error.regex_syntax", msg)
         }
     }
 }
@@ -252,46 +252,48 @@ public struct ShellCommandExecutionResult: Equatable, Sendable {
 }
 
 public enum CustomCommandEngine {
-    public static let defaultPresetCommands: [CustomCommand] = [
-        CustomCommand(
-            id: "preset-details-fold",
-            name: "包裹折叠详情块",
-            subtitle: "将选中内容放入可折叠的 <details> 区块",
-            aliases: ["details", "fold", "collapse", "折叠"],
-            kind: .insertSnippet,
-            snippetTemplate: "<details>\n<summary>{{cursor}}点击展开详情</summary>\n\n{{selection}}\n\n</details>"
-        ),
-        CustomCommand(
-            id: "preset-daily-heading",
-            name: "插入今日日期小节",
-            subtitle: "插入带当前日期与时间的二级标题",
-            aliases: ["date", "today", "timestamp", "日期", "时间戳"],
-            kind: .insertSnippet,
-            snippetTemplate: "## {{date}} {{time}} — {{cursor}}\n"
-        ),
-        CustomCommand(
-            id: "preset-cjk-quotes",
-            name: "中文弯引号转直角引号「」",
-            subtitle: "将选中文本或全文中的 “...” 替换为 「...」",
-            aliases: ["quote", "corner", "引号", "直角引号"],
-            kind: .transformText,
-            findPattern: "“([^”\\n]*)”",
-            replaceTemplate: "「$1」",
-            useRegex: true,
-            transformScope: .selectionOrDocument
-        ),
-        CustomCommand(
-            id: "preset-sort-lines",
-            name: "按字母排序选中行",
-            subtitle: "调用本机 sort 对选中的多行进行排序",
-            aliases: ["sort", "order", "排序"],
-            kind: .shellCommand,
-            shellScript: "LC_ALL=C sort",
-            shellInputMode: .selectionOrDocument,
-            shellOutputMode: .replaceSelectionOrDocument,
-            timeoutSeconds: 10.0
-        )
-    ]
+    public static var defaultPresetCommands: [CustomCommand] {
+        [
+            CustomCommand(
+                id: "preset-details-fold",
+                name: L10n.tr("custom_cmd.preset.details.name"),
+                subtitle: L10n.tr("custom_cmd.preset.details.subtitle"),
+                aliases: ["details", "fold", "collapse", "折叠"],
+                kind: .insertSnippet,
+                snippetTemplate: "<details>\n<summary>{{cursor}}\(L10n.tr("custom_cmd.preset.details.summary"))</summary>\n\n{{selection}}\n\n</details>"
+            ),
+            CustomCommand(
+                id: "preset-daily-heading",
+                name: L10n.tr("custom_cmd.preset.daily.name"),
+                subtitle: L10n.tr("custom_cmd.preset.daily.subtitle"),
+                aliases: ["date", "today", "timestamp", "日期", "时间戳"],
+                kind: .insertSnippet,
+                snippetTemplate: "## {{date}} {{time}} — {{cursor}}\n"
+            ),
+            CustomCommand(
+                id: "preset-cjk-quotes",
+                name: L10n.tr("custom_cmd.preset.quotes.name"),
+                subtitle: L10n.tr("custom_cmd.preset.quotes.subtitle"),
+                aliases: ["quote", "corner", "引号", "直角引号"],
+                kind: .transformText,
+                findPattern: "“([^”\\n]*)”",
+                replaceTemplate: "「$1」",
+                useRegex: true,
+                transformScope: .selectionOrDocument
+            ),
+            CustomCommand(
+                id: "preset-sort-lines",
+                name: L10n.tr("custom_cmd.preset.sort.name"),
+                subtitle: L10n.tr("custom_cmd.preset.sort.subtitle"),
+                aliases: ["sort", "order", "排序"],
+                kind: .shellCommand,
+                shellScript: "LC_ALL=C sort",
+                shellInputMode: .selectionOrDocument,
+                shellOutputMode: .replaceSelectionOrDocument,
+                timeoutSeconds: 10.0
+            )
+        ]
+    }
 
     /// Renders a snippet template with dynamic variables (`{{selection}}`, `{{date}}`, `{{time}}`,
     /// `{{datetime}}`, `{{filename}}`, `{{title}}`, `{{clipboard}}`, `{{cursor}}`).
@@ -344,7 +346,7 @@ public enum CustomCommandEngine {
         context: CustomCommandContext
     ) throws -> TextTransformResult {
         guard !command.findPattern.isEmpty else {
-            throw CustomCommandError.invalidConfiguration("查找表达式不能为空")
+            throw CustomCommandError.invalidConfiguration(L10n.tr("custom_cmd.validation.empty_pattern"))
         }
 
         let nsDoc = context.documentText as NSString
@@ -418,7 +420,7 @@ public enum CustomCommandEngine {
     ) async -> ShellCommandExecutionResult {
         let script = command.shellScript.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !script.isEmpty else {
-            return ShellCommandExecutionResult(exitCode: 1, stdout: "", stderr: "Shell 脚本为空", timedOut: false)
+            return ShellCommandExecutionResult(exitCode: 1, stdout: "", stderr: L10n.tr("custom_cmd.error.shell_empty"), timedOut: false)
         }
 
         let stdinString: String?
@@ -522,7 +524,7 @@ public enum CustomCommandEngine {
             return ShellCommandExecutionResult(
                 exitCode: 127,
                 stdout: "",
-                stderr: "无法启动命令：\(error.localizedDescription)",
+                stderr: L10n.tr("custom_cmd.error.launch_failed", error.localizedDescription),
                 timedOut: false
             )
         }
@@ -574,7 +576,7 @@ public enum CustomCommandEngine {
         return ShellCommandExecutionResult(
             exitCode: timedOut ? -1 : process.terminationStatus,
             stdout: stdout,
-            stderr: timedOut ? "命令执行超时（>\(timeoutLabel) 秒）" : stderr,
+            stderr: timedOut ? L10n.tr("custom_cmd.error.timed_out", timeoutLabel) : stderr,
             timedOut: timedOut
         )
     }

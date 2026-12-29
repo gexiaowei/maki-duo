@@ -36,13 +36,14 @@ public struct QuickInsertSheetView: View {
 
     public var body: some View {
         @Bindable var bindableLocal = local
+        let _ = AppSettingsStore.shared.languageRevision
         VStack(spacing: 0) {
             HStack(spacing: 9) {
                 Image(systemName: "magnifyingglass")
                     .symbolRenderingMode(.monochrome)
                     .font(.system(size: 13.5, weight: .medium))
                     .foregroundStyle(.secondary)
-                TextField("搜索模板…", text: $bindableLocal.query)
+                TextField(L10n.tr("quick_insert.search_placeholder"), text: $bindableLocal.query)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13.5))
                     .onSubmit {
@@ -60,7 +61,7 @@ public struct QuickInsertSheetView: View {
                     .buttonStyle(.plain)
                 }
                 Spacer()
-                Button("取消") {
+                Button(L10n.tr("common.cancel")) {
                     dismiss()
                 }
                 .keyboardShortcut(.cancelAction)
@@ -95,7 +96,7 @@ public struct QuickInsertSheetView: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Button("插入") {
+                            Button(L10n.tr("common.insert")) {
                                 insertSelected()
                             }
                             .buttonStyle(.borderedProminent)
@@ -120,7 +121,7 @@ public struct QuickInsertSheetView: View {
                     .padding(14)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    Text("无匹配模板")
+                    Text(L10n.tr("quick_insert.no_matches"))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }

@@ -104,7 +104,7 @@ final class ShortcutSettingsLocalState {
     ) {
         stopRecording()
         recordingAction = action
-        hintMessage = "请按下「\(action.title)」的新快捷键（需含 ⌘ / ⌃ / ⌥，按 Esc 取消，按 ⌫ 清除）"
+        hintMessage = L10n.tr("shortcut.recording_prompt", action.title)
         hintIsWarning = false
 
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -123,19 +123,19 @@ final class ShortcutSettingsLocalState {
                    event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
                     settings.setShortcut(nil, for: activeAction)
                     self.stopRecording()
-                    self.hintMessage = "已清除「\(activeAction.title)」的快捷键"
+                    self.hintMessage = L10n.tr("shortcut.cleared_hint", activeAction.title)
                     self.hintIsWarning = false
                     return
                 }
 
                 guard let parsed = KeyShortcut.from(nsEvent: event) else {
-                    self.hintMessage = "无法识别该按键，请尝试字母、数字或符号与修饰键组合"
+                    self.hintMessage = L10n.tr("shortcut.unrecognized_key")
                     self.hintIsWarning = true
                     return
                 }
 
                 guard parsed.isValidForMenuShortcut else {
-                    self.hintMessage = "请至少包含 ⌘、⌃ 或 ⌥ 修饰键，以免影响正常打字"
+                    self.hintMessage = L10n.tr("shortcut.require_modifier")
                     self.hintIsWarning = true
                     return
                 }
@@ -145,11 +145,11 @@ final class ShortcutSettingsLocalState {
                 self.stopRecording()
 
                 if !conflicts.isEmpty {
-                    let names = conflicts.map(\.title).joined(separator: "、")
-                    self.hintMessage = "已设为 \(parsed.displayString)，注意与「\(names)」冲突"
+                    let names = conflicts.map(\.title).joined(separator: L10n.tr("common.list_separator"))
+                    self.hintMessage = L10n.tr("shortcut.assigned_conflict", parsed.displayString, names)
                     self.hintIsWarning = true
                 } else {
-                    self.hintMessage = "已将「\(activeAction.title)」设为 \(parsed.displayString)"
+                    self.hintMessage = L10n.tr("shortcut.assigned_ok", activeAction.title, parsed.displayString)
                     self.hintIsWarning = false
                 }
             }
@@ -189,6 +189,7 @@ public struct ShortcutSettingsView: View {
 
     public var body: some View {
         @Bindable var bindableLocal = local
+        let _ = settings.languageRevision
         let conflictMap = settings.shortcutMap.allConflicts()
 
         VStack(spacing: 0) {
@@ -198,7 +199,7 @@ public struct ShortcutSettingsView: View {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
-                    TextField("搜索功能或快捷键…", text: $bindableLocal.searchQuery)
+                    TextField(L10n.tr("shortcut.search_placeholder"), text: $bindableLocal.searchQuery)
                         .textFieldStyle(.plain)
                         .font(.system(size: 12.5))
                     if !local.searchQuery.isEmpty {
@@ -216,10 +217,10 @@ public struct ShortcutSettingsView: View {
                 .padding(.vertical, 5.5)
                 .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
 
-                Button("恢复全部默认") {
+                Button(L10n.tr("shortcut.reset_all")) {
                     local.stopRecording()
                     settings.resetAllShortcuts()
-                    local.hintMessage = "已恢复全部默认快捷键"
+                    local.hintMessage = L10n.tr("shortcut.reset_all_hint")
                     local.hintIsWarning = false
                 }
                 .controlSize(.small)
@@ -239,7 +240,7 @@ public struct ShortcutSettingsView: View {
                         .lineLimit(2)
                     Spacer()
                     if local.recordingAction != nil {
-                        Button("取消录制") {
+                        Button(L10n.tr("shortcut.cancel_recording")) {
                             local.stopRecording()
                             local.hintMessage = nil
                         }
@@ -293,11 +294,11 @@ public struct ShortcutSettingsView: View {
                         Circle()
                             .fill(Color.accentColor)
                             .frame(width: 5, height: 5)
-                            .help("已自定义")
+                            .help(L10n.tr("shortcut.customized_tooltip"))
                     }
                 }
                 if hasConflict, let sc = current, let others = conflictMap[sc]?.filter({ $0 != action }) {
-                    Text("与「\(others.map(\.title).joined(separator: "、"))」冲突")
+                    Text(L10n.tr("shortcut.conflict_with", others.map(\.title).joined(separator: L10n.tr("common.list_separator"))))
                         .font(.system(size: 10.5))
                         .foregroundStyle(.orange)
                 }
@@ -316,7 +317,7 @@ public struct ShortcutSettingsView: View {
             } label: {
                 HStack(spacing: 5) {
                     if isRecording {
-                        Text("按下快捷键…")
+                        Text(L10n.tr("shortcut.press_shortcut"))
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(Color.accentColor)
                     } else if let current {
@@ -324,7 +325,7 @@ public struct ShortcutSettingsView: View {
                             .font(.system(size: 12, weight: .medium, design: .monospaced))
                             .foregroundStyle(hasConflict ? Color.orange : .primary)
                     } else {
-                        Text("未设置")
+                        Text(L10n.tr("shortcut.not_set"))
                             .font(.system(size: 11.5))
                             .foregroundStyle(.tertiary)
                     }
@@ -351,13 +352,13 @@ public struct ShortcutSettingsView: View {
                 )
             }
             .buttonStyle(.plain)
-            .help("点击后直接按下新的快捷键组合")
+            .help(L10n.tr("shortcut.record_tooltip"))
 
             // Clear button
             Button {
                 local.stopRecording()
                 settings.setShortcut(nil, for: action)
-                local.hintMessage = "已清除「\(action.title)」的快捷键"
+                local.hintMessage = L10n.tr("shortcut.cleared_hint", action.title)
                 local.hintIsWarning = false
             } label: {
                 Image(systemName: "xmark.circle")
@@ -366,13 +367,13 @@ public struct ShortcutSettingsView: View {
             }
             .buttonStyle(.plain)
             .disabled(current == nil)
-            .help("清除快捷键")
+            .help(L10n.tr("shortcut.clear_tooltip"))
 
             // Reset single action button
             Button {
                 local.stopRecording()
                 settings.resetShortcut(for: action)
-                local.hintMessage = "已恢复「\(action.title)」的默认快捷键"
+                local.hintMessage = L10n.tr("shortcut.reset_single_hint", action.title)
                 local.hintIsWarning = false
             } label: {
                 Image(systemName: "arrow.uturn.backward")
@@ -381,7 +382,7 @@ public struct ShortcutSettingsView: View {
             }
             .buttonStyle(.plain)
             .disabled(!isCustomized)
-            .help("恢复默认（\(action.defaultShortcut?.displayString ?? "无")）")
+            .help(L10n.tr("shortcut.reset_default_tooltip", action.defaultShortcut?.displayString ?? L10n.tr("common.none")))
         }
         .padding(.vertical, 1)
     }
