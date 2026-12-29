@@ -169,7 +169,8 @@ public struct MakiPreviewWebView: NSViewRepresentable {
     private var jumpToken: Int { session.jumpRequestToken }
     private var findHighlightRev: Int { session.findHighlightRevision }
     private var findScrollToken: Int { session.findScrollRequestToken }
-    private var theme: PreviewTheme { settings.previewTheme }
+    private var selectedThemeID: String { settings.selectedThemeID }
+    private var themeRevision: Int { settings.themeRevision }
     private var fontSize: Double { settings.editorFontSize }
     private var lineHeight: Double { settings.lineHeightMultiple }
     private var maxWidth: Double { settings.maxContentWidth }
@@ -184,12 +185,14 @@ public struct MakiPreviewWebView: NSViewRepresentable {
     private var enableTableInlineEdit: Bool { settings.previewTableInlineEditEnabled }
 
     private func isDark(in context: Context) -> Bool {
-        if theme == .nordDark { return true }
+        let resolved = settings.resolvedActiveTheme
+        let windowDark: Bool
         switch settings.appearanceMode {
-        case .system: return context.environment.colorScheme == .dark
-        case .dark: return true
-        case .light: return false
+        case .system: windowDark = context.environment.colorScheme == .dark
+        case .dark: windowDark = true
+        case .light: windowDark = false
         }
+        return resolved.effectiveDark(windowIsDark: windowDark)
     }
 
     public init(
@@ -211,11 +214,15 @@ public struct MakiPreviewWebView: NSViewRepresentable {
         config.setURLSchemeHandler(MakiURLSchemeHandler(), forURLScheme: "maki")
         let contentController = WKUserContentController()
         // Apply the initial palette before WebKit can paint the shell or load diagram scripts.
+        let resolved = settings.resolvedActiveTheme
         let dark = isDark(in: context)
         context.coordinator.isDark = dark
+        let escapedTheme = resolved.dataThemeAttr
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "'", with: "\\'")
         contentController.addUserScript(WKUserScript(source: """
             document.documentElement.dataset.dark = '\(dark)';
-            document.documentElement.dataset.theme = '\(theme.rawValue)';
+            document.documentElement.dataset.theme = '\(escapedTheme)';
             """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         contentController.add(LeakSafeScriptHandler(delegate: context.coordinator), name: "makiBridge")
         config.userContentController = contentController
@@ -238,7 +245,7 @@ public struct MakiPreviewWebView: NSViewRepresentable {
         coord.onOpenMarkdownInNewWindow = onOpenMarkdownInNewWindow
 
         coord.isDark = isDark(in: context)
-        let renderSignature = "\(markdown.hashValue)|\(baseDirPath)|\(theme.rawValue)|\(coord.isDark)|\(fontSize)|\(lineHeight)|\(maxWidth)|\(enableKaTeX)|\(enableMermaid)|\(enableGraphviz)|\(enableMarkmap)|\(enableNomnoml)|\(plantUMLMode.rawValue)|\(plantUMLServer)|\(enableTableInlineEdit)"
+        let renderSignature = "\(markdown.hashValue)|\(baseDirPath)|\(selectedThemeID)|\(themeRevision)|\(coord.isDark)|\(fontSize)|\(lineHeight)|\(maxWidth)|\(enableKaTeX)|\(enableMermaid)|\(enableGraphviz)|\(enableMarkmap)|\(enableNomnoml)|\(plantUMLMode.rawValue)|\(plantUMLServer)|\(enableTableInlineEdit)"
 
         if renderSignature != coord.lastRenderSignature {
             coord.lastRenderSignature = renderSignature
@@ -401,24 +408,33 @@ public struct MakiPreviewWebView: NSViewRepresentable {
 
         func pushRenderImmediately() {
             guard isWebReady, let webView else { return }
+            let resolved = settings.resolvedActiveTheme
+            let effectiveDark = resolved.effectiveDark(windowIsDark: isDark)
+            var configObj: [String: Any] = [
+                "theme": resolved.dataThemeAttr,
+                "forceDark": resolved.forceDark,
+                "isDark": effectiveDark,
+                "customCSS": resolved.injectedCSS,
+                "fontSize": settings.editorFontSize,
+                "lineHeight": settings.lineHeightMultiple,
+                "maxWidth": settings.maxContentWidth,
+                "baseDir": session.effectiveBaseDirectoryURL.path,
+                "enableKaTeX": settings.enableKaTeX,
+                "enableMermaid": settings.enableMermaid,
+                "enableGraphviz": settings.enableGraphviz,
+                "enableMarkmap": settings.enableMarkmap,
+                "enableNomnoml": settings.enableNomnoml,
+                "plantUMLMode": settings.plantUMLMode.displayName,
+                "plantUMLServer": settings.plantUMLCustomServerURL,
+                "enableTableInlineEdit": settings.previewTableInlineEditEnabled
+            ]
+            if let accent = resolved.accentHex(isDark: effectiveDark) {
+                configObj["diagramAccent"] = accent
+                configObj["diagramCanvas"] = resolved.backgroundHex(isDark: effectiveDark)
+            }
             let payload: [String: Any] = [
                 "markdown": session.markdownText,
-                "config": [
-                    "theme": settings.previewTheme.rawValue,
-                    "isDark": isDark,
-                    "fontSize": settings.editorFontSize,
-                    "lineHeight": settings.lineHeightMultiple,
-                    "maxWidth": settings.maxContentWidth,
-                    "baseDir": session.effectiveBaseDirectoryURL.path,
-                    "enableKaTeX": settings.enableKaTeX,
-                    "enableMermaid": settings.enableMermaid,
-                    "enableGraphviz": settings.enableGraphviz,
-                    "enableMarkmap": settings.enableMarkmap,
-                    "enableNomnoml": settings.enableNomnoml,
-                    "plantUMLMode": settings.plantUMLMode.displayName,
-                    "plantUMLServer": settings.plantUMLCustomServerURL,
-                    "enableTableInlineEdit": settings.previewTableInlineEditEnabled
-                ]
+                "config": configObj
             ]
             guard let jsonData = try? JSONSerialization.data(withJSONObject: payload),
                   let jsonStr = String(data: jsonData, encoding: .utf8) else { return }

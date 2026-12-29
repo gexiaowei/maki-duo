@@ -2,14 +2,25 @@
 const DiagramTheme = (() => {
   const font = '-apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
   const mono = '"SF Mono", Menlo, Monaco, Consolas, monospace';
-  const colors = dark => dark ? {
-    canvas: '#181a20', card: '#1e293b', title: '#203a50', text: '#f8fafc', secondary: '#e2e8f0',
-    accent: '#38bdf8', line: '#94a3b8', border: '#475569', group: '#1c2330', pill: '#262f40',
-    done: '#21463f', active: '#203e65', critical: '#582d3e', green: '#5dd8b8', red: '#fb7185'
-  } : {
-    canvas: '#ffffff', card: '#ffffff', title: '#e6f3fc', text: '#1e293b', secondary: '#334155',
-    accent: '#0284c7', line: '#64748b', border: '#94a3b8', group: '#f1f5f9', pill: '#f1f5f9',
-    done: '#dcfce7', active: '#dbeafe', critical: '#ffe4e6', green: '#059669', red: '#be123c'
+  let themeOverrides = null;
+  function setOverrides(overrides) {
+    themeOverrides = (overrides && typeof overrides === 'object') ? overrides : null;
+  }
+  const colors = dark => {
+    const base = dark ? {
+      canvas: '#181a20', card: '#1e293b', title: '#203a50', text: '#f8fafc', secondary: '#e2e8f0',
+      accent: '#38bdf8', line: '#94a3b8', border: '#475569', group: '#1c2330', pill: '#262f40',
+      done: '#21463f', active: '#203e65', critical: '#582d3e', green: '#5dd8b8', red: '#fb7185'
+    } : {
+      canvas: '#ffffff', card: '#ffffff', title: '#e6f3fc', text: '#1e293b', secondary: '#334155',
+      accent: '#0284c7', line: '#64748b', border: '#94a3b8', group: '#f1f5f9', pill: '#f1f5f9',
+      done: '#dcfce7', active: '#dbeafe', critical: '#ffe4e6', green: '#059669', red: '#be123c'
+    };
+    if (themeOverrides) {
+      if (themeOverrides.accent) base.accent = themeOverrides.accent;
+      if (themeOverrides.canvas) base.canvas = themeOverrides.canvas;
+    }
+    return base;
   };
   const series = ['#0369a1', '#6d44bf', '#087968', '#b45309', '#b63859', '#4759aa',
                   '#8d476f', '#4d711a', '#97522e', '#167185', '#605499', '#475569'];
@@ -322,5 +333,5 @@ const DiagramTheme = (() => {
     groupTitles(svg, c);
   }
 
-  return { colors, font, mono, measure, configureMermaid, finish };
+  return { colors, font, mono, measure, setOverrides, configureMermaid, finish };
 })();

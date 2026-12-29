@@ -445,7 +445,121 @@ enum MakiDuoTestRunner {
         scMap.resetAll()
         expectEqual(scMap.hasAnyCustomization, false, "ResetAll clears all overrides")
 
-        // 11. Typora-style Paragraph / Format / Insert EditorCommands
+        // 11. CustomThemeDefinition & CustomThemeStore (Visual JSON themes + Folder CSS themes + User CSS overrides)
+        expect(ThemeColorPalette.isValidHex("#1A2b3C"), "Valid 6-digit hex")
+        expect(!ThemeColorPalette.isValidHex("#12345"), "Invalid 5-digit hex")
+        expectEqual(ThemeColorPalette.normalizeHex("abc", fallback: "#000000"), "#AABBCC", "3-digit hex expansion")
+        expectEqual(ThemeColorPalette.normalizeHex("invalid", fallback: "#123456"), "#123456", "Invalid hex fallback")
+
+        let themesDir = tempRoot.appendingPathComponent("Themes", isDirectory: true)
+        let themeStore = CustomThemeStore(themesDirectoryURL: themesDir)
+        let customTheme = CustomThemeDefinition(
+            id: "review-blue",
+            name: "评审蓝",
+            font: .serif,
+            forceDark: false,
+            light: ThemeColorPalette(background: "#FFFFFF", text: "#18212F", accent: "#185ABB", codeBackground: "#F0F4FA"),
+            dark: ThemeColorPalette(background: "#161D28", text: "#E9EFF7", accent: "#83BEFF", codeBackground: "#202B3B"),
+            customCSS: "#doc-container h1 { border-bottom-width: 2px; }"
+        )
+        try themeStore.saveCustomThemes([customTheme])
+        let reloadedCustom = themeStore.loadCustomThemes()
+        expectEqual(reloadedCustom.count, 1, "Reloaded custom themes count")
+        expectEqual(reloadedCustom[0], customTheme, "Custom theme JSON round-trip")
+
+        let generatedCSS = customTheme.generatedCSS()
+        expect(generatedCSS.contains("--accent: #185ABB;"), "Generated light accent variable")
+        expect(generatedCSS.contains("--accent: #83BEFF;"), "Generated dark accent variable")
+        expect(generatedCSS.contains("border-bottom-width: 2px;"), "Generated custom CSS preserved")
+
+        // Starter CSS theme & Typora-style user CSS override files
+        let starterCSS = try themeStore.createStarterCSSFile(named: "Ocean Breeze")
+        let baseOverrideURL = try themeStore.ensureBaseUserCSSExists()
+        try "#doc-container p { letter-spacing: 0.01em; }".write(to: baseOverrideURL, atomically: true, encoding: .utf8)
+        let perThemeOverrideURL = themesDir.appendingPathComponent("review-blue.user.css")
+        try "#doc-container h2 { color: var(--accent); }".write(to: perThemeOverrideURL, atomically: true, encoding: .utf8)
+
+        let discoveredCSS = themeStore.loadCSSThemes()
+        expectEqual(discoveredCSS.count, 1, "Only standalone .css themes discovered (ignores *.user.css)")
+        expectEqual(discoveredCSS[0].name, "Ocean Breeze", "CSS theme name parsed from header comment")
+
+        let resolvedCustom = themeStore.resolveTheme(selectedID: customTheme.selectionID, customThemes: reloadedCustom, cssThemes: discoveredCSS)
+        expectEqual(resolvedCustom.displayName, "评审蓝", "Resolved custom theme display name")
+        expectEqual(resolvedCustom.lightAccentHex, "#185ABB", "Resolved custom light accent")
+        expectEqual(resolvedCustom.darkAccentHex, "#83BEFF", "Resolved custom dark accent")
+        expect(resolvedCustom.injectedCSS.contains("base.user.css"), "Global base.user.css injected")
+        expect(resolvedCustom.injectedCSS.contains("review-blue.user.css"), "Per-theme user.css injected")
+
+        let resolvedCSS = themeStore.resolveTheme(selectedID: starterCSS.id, customThemes: reloadedCustom, cssThemes: discoveredCSS)
+        expectEqual(resolvedCSS.displayName, "Ocean Breeze", "Resolved CSS theme name")
+        expectEqual(resolvedCSS.lightBackgroundHex, "#FAF9F5", "CSS light --bg extracted")
+        expectEqual(resolvedCSS.darkBackgroundHex, "#171A1F", "CSS dark --bg extracted")
+
+        // Fallback to Typora when active custom theme no longer exists
+        let missingResolved = themeStore.resolveTheme(selectedID: "custom:deleted-theme", customThemes: reloadedCustom, cssThemes: discoveredCSS)
+        expectEqual(missingResolved.selectionID, PreviewTheme.typoraClean.rawValue, "Missing theme safely falls back to Typora")
+
+        // Import standalone JSON & CSS files
+        let importSourceJSON = tempRoot.appendingPathComponent("imported.json")
+        let jsonToImport = CustomThemeDefinition.duplicatedFromBuiltin(.academicPaper, name: "学术暖纸")
+        let encodedImport = try JSONEncoder().encode(jsonToImport)
+        try encodedImport.write(to: importSourceJSON)
+        let importJSONRes = try themeStore.importThemeFile(from: importSourceJSON, existingCustomThemes: reloadedCustom)
+        if case let .customThemes(importedList) = importJSONRes {
+            expectEqual(importedList.count, 1, "Imported single JSON theme")
+            expectEqual(importedList[0].name, "学术暖纸", "Imported theme name")
+        } else {
+            expect(false, "Expected customThemes import result")
+        }
+
+        let importSourceCSS = tempRoot.appendingPathComponent("nordic-mint.css")
+        try "/* maki-theme-name: Nordic Mint */\n:root { --bg: #F2FAF6; --fg: #122620; --accent: #0F9D58; }".write(to: importSourceCSS, atomically: true, encoding: .utf8)
+        let importCSSRes = try themeStore.importThemeFile(from: importSourceCSS, existingCustomThemes: themeStore.loadCustomThemes())
+        if case let .cssTheme(importedCSS) = importCSSRes {
+            expectEqual(importedCSS.name, "Nordic Mint", "Imported CSS theme name")
+            expectEqual(importedCSS.previewPalette.accent, "#0F9D58", "Imported CSS accent extracted")
+        } else {
+            expect(false, "Expected cssTheme import result")
+        }
+
+        try themeStore.deleteCSSTheme(slug: starterCSS.slug)
+        expectEqual(themeStore.loadCSSThemes().count, 1, "Deleted starter CSS theme leaves imported CSS theme")
+
+        // Regression: long theme names (>= 48 ASCII chars) preserve unique UUID suffixes in generated IDs
+        let longName = String(repeating: "a", count: 60)
+        let draft1 = CustomThemeDefinition(
+            id: CustomThemeDefinition.makeID(from: longName),
+            name: longName,
+            light: ThemeColorPalette(background: "#FFFFFF", text: "#111111", accent: "#0055FF", codeBackground: "#F5F5F5"),
+            dark: ThemeColorPalette(background: "#111111", text: "#EEEEEE", accent: "#66AAFF", codeBackground: "#222222")
+        )
+        let draft2 = CustomThemeDefinition(
+            id: CustomThemeDefinition.makeID(from: longName),
+            name: longName,
+            light: ThemeColorPalette(background: "#FFFFFF", text: "#111111", accent: "#0055FF", codeBackground: "#F5F5F5"),
+            dark: ThemeColorPalette(background: "#111111", text: "#EEEEEE", accent: "#66AAFF", codeBackground: "#222222")
+        )
+        expect(draft1.id.count <= 48 && draft2.id.count <= 48, "Generated IDs stay within 48 chars")
+        expect(draft1.id != draft2.id, "Two drafts from long theme name keep distinct UUID suffixes")
+
+        // Regression: CSS themes with spaces or non-ASCII filenames match their companion `<stem>.user.css`
+        let spacedCSSURL = themesDir.appendingPathComponent("My Theme.css")
+        let spacedOverrideURL = themesDir.appendingPathComponent("My Theme.user.css")
+        try ":root { --bg: #FFFDF7; --fg: #222222; --accent: #2266AA; }".write(to: spacedCSSURL, atomically: true, encoding: .utf8)
+        try "#doc-container h1 { text-transform: uppercase; }".write(to: spacedOverrideURL, atomically: true, encoding: .utf8)
+
+        let cjkCSSURL = themesDir.appendingPathComponent("青墨主题.css")
+        let cjkOverrideURL = themesDir.appendingPathComponent("青墨主题.user.css")
+        try ":root { --bg: #F6F8F5; --fg: #1F2622; --accent: #2B6B5B; }".write(to: cjkCSSURL, atomically: true, encoding: .utf8)
+        try "#doc-container h2 { border-left: 3px solid var(--accent); }".write(to: cjkOverrideURL, atomically: true, encoding: .utf8)
+
+        let discoveredAfterSpaced = themeStore.loadCSSThemes()
+        let resolvedSpaced = themeStore.resolveTheme(selectedID: "css:My Theme", customThemes: reloadedCustom, cssThemes: discoveredAfterSpaced)
+        expect(resolvedSpaced.injectedCSS.contains("text-transform: uppercase;"), "Spaced CSS theme loads matching 'My Theme.user.css'")
+        let resolvedCJK = themeStore.resolveTheme(selectedID: "css:青墨主题", customThemes: reloadedCustom, cssThemes: discoveredAfterSpaced)
+        expect(resolvedCJK.injectedCSS.contains("border-left: 3px solid var(--accent);"), "Non-ASCII CSS theme loads matching '青墨主题.user.css'")
+
+        // 12. Typora-style Paragraph / Format / Insert EditorCommands
         expectEqual(EditorCommands.detectParagraphKind(in: "## 二级标题", atUTF16Location: 3), .heading(2), "Detect H2 paragraph kind")
         expectEqual(EditorCommands.detectParagraphKind(in: "> 引用内容", atUTF16Location: 2), .blockquote, "Detect blockquote kind")
         expectEqual(EditorCommands.detectParagraphKind(in: "- [ ] 任务", atUTF16Location: 6), .taskList, "Detect task list kind")
@@ -474,7 +588,7 @@ enum MakiDuoTestRunner {
         let paraRep = EditorCommands.setParagraph(in: "### 标题文字", selectedRange: NSRange(location: 4, length: 0))
         expectEqual(paraRep.replacementText, "标题文字", "Set paragraph strips heading prefix")
 
-        // 12. SmartPasteConverter: HTML -> GFM Markdown (headings, bold, links, code, nested lists, tables, images)
+        // 13. SmartPasteConverter: HTML -> GFM Markdown (headings, bold, links, code, nested lists, tables, images)
         let webHTML = """
         <h2>设计方案</h2>
         <p>这是 <strong>加粗</strong>、<em>斜体</em>、<u>下划线</u>、<mark>高亮</mark> 和 <a href="https://example.com">示例链接</a>。</p>
@@ -509,7 +623,7 @@ enum MakiDuoTestRunner {
         let singleImgRes = SmartPasteConverter.convertHTMLToMarkdown(singleImgHTML)
         expectEqual(singleImgRes?.isSingleImageOnly, true, "Single <img> HTML detected as image-only")
 
-        // 13. MarkdownTableEngine: locate, mutate, serialize, delimited import & Tab navigation
+        // 14. MarkdownTableEngine: locate, mutate, serialize, delimited import & Tab navigation
         let docWithTable = """
         # 文档
 
@@ -547,7 +661,7 @@ enum MakiDuoTestRunner {
             expectEqual(nextText, "OK", "Tab moves from API cell to OK cell")
         }
 
-        // 14. ImageUploadService: PicGo JSON parsing, CLI URL extraction & Markdown image scanner
+        // 15. ImageUploadService: PicGo JSON parsing, CLI URL extraction & Markdown image scanner
         let picgoJSON = #"{"success":true,"result":["https://img.cdn.com/2026/demo.png"]}"#.data(using: .utf8)!
         let parsedPicGoURL = try ImageUploadService.parsePicGoResponse(picgoJSON)
         expectEqual(parsedPicGoURL, "https://img.cdn.com/2026/demo.png", "Parses PicGo HTTP JSON response")
@@ -567,7 +681,7 @@ enum MakiDuoTestRunner {
         expectEqual(scannedImgs[0].isRemote, false, "First image is local")
         expectEqual(scannedImgs[1].isRemote, true, "Second image is remote")
 
-        // 15. DocumentSearchEngine: case sensitivity, whole-word, regex, capture replace, invalid regex & shortcuts
+        // 16. DocumentSearchEngine: case sensitivity, whole-word, regex, capture replace, invalid regex & shortcuts
         let searchDoc = """
         # Maki Duo 搜索测试
         Alpha beta alpha_2 ALPHA

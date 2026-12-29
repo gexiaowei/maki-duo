@@ -159,7 +159,44 @@ check(document.querySelector('#doc-container img').loading === 'lazy', 'Live pre
 await prepareMakiExport(local);
 check(document.querySelector('#doc-container img').loading !== 'lazy', 'Export should load all local images');
 check(document.querySelector('#doc-container h1').textContent === 'Local image test', 'Missing image hid text');
-return 'Passed diagram checks for both themes';
+
+// Verify custom theme CSS injection, DiagramTheme accent override, and export style retention
+const customPayload = {
+  markdown: '# Custom Theme\n\n~~~mermaid\nflowchart LR\n  A[Start] --> B[End]\n~~~',
+  config: {
+    theme: 'custom:test-mint',
+    isDark: false,
+    forceDark: false,
+    customCSS: 'html[data-theme="custom:test-mint"] { --bg: #f5fbf7; --accent: #0f9d58; }',
+    diagramAccent: '#0f9d58',
+    diagramCanvas: '#f5fbf7'
+  }
+};
+await renderMakiDocument(customPayload);
+check(getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() === '#0f9d58', 'Custom CSS variable applied');
+check(DiagramTheme.colors(false).accent === '#0f9d58', 'Custom diagram accent override applied');
+const customExport = await prepareMakiExport(customPayload);
+check(customExport.inlineStyleText.includes('--accent: #0f9d58'), 'Export snapshot retains custom theme CSS');
+check(customExport.computedBackgroundHex === '#F5FBF7', 'Export snapshot measures opaque custom background');
+document.documentElement.classList.remove('maki-export-clean');
+
+// Verify translucent body background is alpha-composited over root canvas rather than dropping alpha
+const translucentExport = await prepareMakiExport({
+  markdown: '# Translucent Body',
+  config: {
+    theme: 'typora',
+    isDark: false,
+    customCSS: 'html { background: #ffffff; } body { background: rgba(0, 0, 0, 0.05) !important; }'
+  }
+});
+check(translucentExport.computedBackgroundHex === '#F2F2F2', 'Translucent body background should composite to #F2F2F2, got ' + translucentExport.computedBackgroundHex);
+document.documentElement.classList.remove('maki-export-clean');
+
+// Switching back to built-in theme clears custom CSS and diagram overrides
+await renderMakiDocument({markdown: '# Back to Builtin', config: {theme: 'typora', isDark: false}});
+check(document.getElementById('maki-custom-theme-style').textContent === '', 'Custom CSS cleared on built-in theme');
+check(DiagramTheme.colors(false).accent === '#0284c7', 'Diagram accent restored on built-in theme');
+return 'Passed diagram and custom theme checks for both themes';
 """#
 
 func finish(_ status: Int32) -> Never {

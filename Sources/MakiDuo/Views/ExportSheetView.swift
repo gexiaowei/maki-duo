@@ -9,6 +9,7 @@ final class ExportSheetLocalState {
     var format: ExportFormat
     var pdfPagination: PDFPaginationStyle = .continuousSinglePage
     var colorAppearance: ExportColorAppearance = .forceLightPaper
+    var themeSelectionID: String = ""
     var includeTableOfContents: Bool = false
     var openAfterExport: Bool = true
     var isExporting: Bool = false
@@ -23,6 +24,7 @@ final class ExportSheetLocalState {
             format: format,
             pdfPagination: pdfPagination,
             colorAppearance: colorAppearance,
+            themeSelectionID: themeSelectionID.isEmpty ? nil : themeSelectionID,
             includeTableOfContents: includeTableOfContents,
             openAfterExport: openAfterExport
         )
@@ -89,6 +91,14 @@ public struct ExportSheetView: View {
                 }
 
                 Section("选项") {
+                    Picker("主题", selection: $bindableLocal.themeSelectionID) {
+                        Text("当前主题（\(settings.resolvedActiveTheme.displayName)）").tag("")
+                        Divider()
+                        ForEach(settings.allThemeCatalogItems) { item in
+                            Text(item.source == .cssFile ? "\(item.name) (CSS)" : item.name).tag(item.id)
+                        }
+                    }
+
                     Picker("外观", selection: $bindableLocal.colorAppearance) {
                         ForEach(ExportColorAppearance.allCases) { mode in
                             Text(mode.displayName).tag(mode)
@@ -104,7 +114,7 @@ public struct ExportSheetView: View {
             }
             .formStyle(.grouped)
             .scrollDisabled(true)
-            .frame(height: local.format == .pdf ? 236 : 162)
+            .frame(height: local.format == .pdf ? 276 : 202)
 
             if let errorMessage = local.errorMessage {
                 HStack(spacing: 6) {
