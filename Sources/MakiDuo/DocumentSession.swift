@@ -1214,8 +1214,8 @@ public final class DocumentSession: Identifiable {
                     )
                     if uploadConfig.isUploadEnabled {
                         if let uploaded = try? await ImageUploadService.upload(localFileURL: saved.absoluteURL, config: uploadConfig) {
-                            self.replaceImageDestination(from: remoteURL, to: uploaded)
-                            if !uploadConfig.keepLocalCopyOnUpload {
+                            let replaced = self.replaceImageDestination(from: remoteURL, to: uploaded)
+                            if replaced && !uploadConfig.keepLocalCopyOnUpload {
                                 try? FileManager.default.removeItem(at: saved.absoluteURL)
                             }
                         } else {
@@ -1247,23 +1247,18 @@ public final class DocumentSession: Identifiable {
             return
         }
 
+        let uniqueDestinations = Array(NSOrderedSet(array: refs.map(\.destination)).compactMap { $0 as? String })
         let baseDir = effectiveBaseDirectoryURL
         isUploadingImage = true
-        showToast("正在上传 \(refs.count) 张本地图片至图床…")
+        showToast("正在上传 \(uniqueDestinations.count) 张本地图片至图床…")
 
         Task { @MainActor [weak self] in
             defer { self?.isUploadingImage = false }
             var uploadedCount = 0
             var failedCount = 0
-            var cache: [String: String] = [:]
 
-            for ref in refs {
-                if let cached = cache[ref.destination] {
-                    self?.replaceImageDestination(from: ref.destination, to: cached)
-                    uploadedCount += 1
-                    continue
-                }
-                let decodedPath = ref.destination.removingPercentEncoding ?? ref.destination
+            for dest in uniqueDestinations {
+                let decodedPath = dest.removingPercentEncoding ?? dest
                 let localURL: URL
                 if decodedPath.hasPrefix("/") || decodedPath.hasPrefix("~/") {
                     localURL = URL(fileURLWithPath: (decodedPath as NSString).expandingTildeInPath)
@@ -1276,12 +1271,16 @@ public final class DocumentSession: Identifiable {
                 }
                 do {
                     let remoteURL = try await ImageUploadService.upload(localFileURL: localURL, config: config)
-                    cache[ref.destination] = remoteURL
-                    self?.replaceImageDestination(from: ref.destination, to: remoteURL)
-                    if !config.keepLocalCopyOnUpload {
-                        try? FileManager.default.removeItem(at: localURL)
+                    guard let self else { return }
+                    let didWriteBack = self.replaceImageDestination(from: dest, to: remoteURL)
+                    if didWriteBack {
+                        if !config.keepLocalCopyOnUpload {
+                            try? FileManager.default.removeItem(at: localURL)
+                        }
+                        uploadedCount += 1
+                    } else {
+                        failedCount += 1
                     }
-                    uploadedCount += 1
                 } catch {
                     failedCount += 1
                 }
@@ -1333,12 +1332,15 @@ public final class DocumentSession: Identifiable {
         }
     }
 
-    private func replaceImageDestination(from oldDest: String, to newDest: String) {
-        guard oldDest != newDest else { return }
-        let target = "(\(oldDest))"
-        let replacement = "(\(newDest))"
-        guard markdownText.contains(target) else { return }
-        let updated = markdownText.replacingOccurrences(of: target, with: replacement)
+    @discardableResult
+    private func replaceImageDestination(from oldDest: String, to newDest: String) -> Bool {
+        guard oldDest != newDest else { return false }
+        let (updated, replacedCount) = ImageUploadService.replaceImageDestination(
+            in: markdownText,
+            from: oldDest,
+            to: newDest
+        )
+        guard replacedCount > 0, updated != markdownText else { return false }
         let fullRange = NSRange(location: 0, length: (markdownText as NSString).length)
         let safeCursor = min(cursorLocation, (updated as NSString).length)
         applyProgrammaticReplacement(TextReplacement(
@@ -1346,6 +1348,7 @@ public final class DocumentSession: Identifiable {
             replacementText: updated,
             newSelectedRange: NSRange(location: safeCursor, length: 0)
         ))
+        return true
     }
 
     // MARK: - Local Relative Link Routing & ◀/▶ Navigation History

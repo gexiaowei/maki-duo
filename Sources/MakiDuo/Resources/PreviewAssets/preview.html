@@ -889,18 +889,151 @@
       </div>`;
   };
 
+  let lastRenderedMarkdown = '';
+
+  function splitRawMarkdownTableRow(line) {
+    let s = (line || '').trim();
+    if (s.startsWith('|')) s = s.slice(1);
+    if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1);
+    const cells = [];
+    let current = '';
+    let inCode = false;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (ch === '\\' && i + 1 < s.length) {
+        current += ch + s[i + 1];
+        i += 1;
+        continue;
+      }
+      if (ch === '`') {
+        inCode = !inCode;
+        current += ch;
+        continue;
+      }
+      if (ch === '|' && !inCode) {
+        cells.push(current.trim());
+        current = '';
+        continue;
+      }
+      current += ch;
+    }
+    cells.push(current.trim());
+    return cells;
+  }
+
+  function extractRawTableCells(markdown, startLine, endLine) {
+    if (!markdown || !startLine || !endLine) return null;
+    const allLines = markdown.split(/\r?\n/);
+    const slice = allLines.slice(Math.max(0, startLine - 1), Math.min(allLines.length, endLine));
+    if (slice.length < 2) return null;
+    const sepPattern = /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$/;
+    if (!sepPattern.test(slice[1].trim())) return null;
+    const headers = splitRawMarkdownTableRow(slice[0]);
+    const body = slice.slice(2)
+      .filter(l => l.trim().length > 0)
+      .map(splitRawMarkdownTableRow);
+    return { headers, body };
+  }
+
+  function restoreImageDestinationFromPreviewSrc(src) {
+    if (!src) return '';
+    if (src.startsWith('maki://local/')) {
+      try {
+        const u = new URL(src);
+        const p = u.searchParams.get('path');
+        if (p) return p;
+      } catch (_) {}
+    }
+    return src;
+  }
+
+  function escapeTableCellPipes(text) {
+    return text.replace(/(^|[^\\])\|/g, '$1\\|');
+  }
+
+  function serializeInlineNodeToMarkdown(node) {
+    if (!node) return '';
+    if (node.nodeType === Node.TEXT_NODE) {
+      return escapeTableCellPipes((node.nodeValue || '').replace(/\r?\n/g, '<br>'));
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return '';
+
+    const el = node;
+    const tag = el.tagName.toUpperCase();
+
+    if (el.classList && el.classList.contains('katex')) {
+      const ann = el.querySelector('annotation[encoding="application/x-tex"]');
+      if (ann && ann.textContent) {
+        return '$' + escapeTableCellPipes(ann.textContent.trim()) + '$';
+      }
+    }
+
+    if (tag === 'BR') return '<br>';
+
+    if (tag === 'IMG') {
+      const alt = escapeTableCellPipes((el.getAttribute('alt') || '').replace(/\]/g, '\\]'));
+      const rawSrc = el.getAttribute('src') || '';
+      const dest = escapeTableCellPipes(restoreImageDestinationFromPreviewSrc(rawSrc));
+      const title = el.getAttribute('title');
+      const titlePart = title ? ' "' + title.replace(/"/g, '\\"') + '"' : '';
+      return '![' + alt + '](' + dest + titlePart + ')';
+    }
+
+    if (tag === 'CODE') {
+      const raw = escapeTableCellPipes(el.textContent || '');
+      const fence = raw.includes('`') ? '``' : '`';
+      const pad = (raw.startsWith('`') || raw.endsWith('`')) ? ' ' : '';
+      return fence + pad + raw + pad + fence;
+    }
+
+    const inner = Array.from(el.childNodes).map(serializeInlineNodeToMarkdown).join('');
+
+    if (tag === 'MARK') {
+      if (el.classList && el.classList.contains('maki-find-mark')) {
+        return inner;
+      }
+      return inner ? '==' + inner + '==' : '';
+    }
+    if (tag === 'STRONG' || tag === 'B') return inner ? '**' + inner + '**' : '';
+    if (tag === 'EM' || tag === 'I') return inner ? '*' + inner + '*' : '';
+    if (tag === 'DEL' || tag === 'S' || tag === 'STRIKE') return inner ? '~~' + inner + '~~' : '';
+    if (tag === 'U') return inner ? '<u>' + inner + '</u>' : '';
+    if (tag === 'A') {
+      const href = escapeTableCellPipes(el.getAttribute('href') || '');
+      const title = el.getAttribute('title');
+      const titlePart = title ? ' "' + title.replace(/"/g, '\\"') + '"' : '';
+      return '[' + inner + '](' + href + titlePart + ')';
+    }
+    if (tag === 'DIV' || tag === 'P') {
+      return inner;
+    }
+    return inner;
+  }
+
+  function serializeTableCellToMarkdown(cell) {
+    if (cell.dataset && cell.dataset.dirty !== 'true' && typeof cell.dataset.rawMd === 'string') {
+      return cell.dataset.rawMd;
+    }
+    const parts = [];
+    Array.from(cell.childNodes).forEach((child, idx) => {
+      if (child.nodeType === Node.ELEMENT_NODE && (child.tagName === 'DIV' || child.tagName === 'P') && idx > 0) {
+        parts.push('<br>' + serializeInlineNodeToMarkdown(child));
+      } else {
+        parts.push(serializeInlineNodeToMarkdown(child));
+      }
+    });
+    return parts.join('')
+      .replace(/(?:<br>)+$/i, '')
+      .trim();
+  }
+
   function serializeHTMLTableToMarkdown(tbl) {
     const theadRow = tbl.querySelector('thead tr');
     const bodyRows = Array.from(tbl.querySelectorAll('tbody tr'));
     const headerCells = theadRow ? Array.from(theadRow.children) : [];
     if (headerCells.length === 0) return null;
 
-    const cleanCell = (el) => {
-      return (el.innerText || '')
-        .replace(/\r?\n/g, '<br>')
-        .replace(/\|/g, '\\|')
-        .trim();
-    };
+    const cleanCell = (el) => serializeTableCellToMarkdown(el);
 
     const getAlign = (el) => {
       const styleAlign = (el.style && el.style.textAlign || '').toLowerCase();
@@ -947,9 +1080,31 @@
     let activeRowIdx = 0; // -1 = header, >=0 = tbody row index
     let activeColIdx = 0;
 
+    // Seed each cell with its exact original Markdown source so untouched cells never lose links/formatting/images
+    const rawTable = extractRawTableCells(lastRenderedMarkdown, startLine, endLine);
+    if (rawTable) {
+      const ths = Array.from(tbl.querySelectorAll('thead tr th'));
+      ths.forEach((th, c) => {
+        if (c < rawTable.headers.length) th.dataset.rawMd = rawTable.headers[c];
+      });
+      const trs = Array.from(tbl.querySelectorAll('tbody tr'));
+      trs.forEach((tr, r) => {
+        const rawRow = rawTable.body[r] || [];
+        Array.from(tr.children).forEach((td, c) => {
+          if (c < rawRow.length) td.dataset.rawMd = rawRow[c];
+        });
+      });
+    }
+
     const commitTable = () => {
       const mdTable = serializeHTMLTableToMarkdown(tbl);
       if (mdTable) {
+        tbl.querySelectorAll('th, td').forEach((cell) => {
+          if (cell.dataset.dirty === 'true') {
+            cell.dataset.rawMd = serializeTableCellToMarkdown(cell);
+            cell.dataset.dirty = 'false';
+          }
+        });
         postBridge({
           type: 'updateTable',
           startLine: startLine,
@@ -962,6 +1117,9 @@
     const bindEditableCell = (cell) => {
       cell.setAttribute('contenteditable', 'true');
       cell.setAttribute('spellcheck', 'false');
+      if (cell.dataset.dirty === undefined) {
+        cell.dataset.dirty = 'false';
+      }
 
       cell.addEventListener('focus', () => {
         const tr = cell.parentElement;
@@ -975,8 +1133,14 @@
         updateAlignButtons();
       });
 
+      cell.addEventListener('input', () => {
+        cell.dataset.dirty = 'true';
+      });
+
       cell.addEventListener('blur', () => {
-        commitTable();
+        if (cell.dataset.dirty === 'true') {
+          commitTable();
+        }
       });
 
       cell.addEventListener('keydown', (e) => {
@@ -1827,7 +1991,8 @@
     if (window.mermaid) DiagramTheme.configureMermaid(effectiveDark);
 
     const container = document.getElementById('doc-container');
-    container.innerHTML = md.render(payload.markdown || '', {});
+    lastRenderedMarkdown = payload.markdown || '';
+    container.innerHTML = md.render(lastRenderedMarkdown, {});
     upgradeCalloutsAndTaskLists(container);
 
     // KaTeX offline math rendering
@@ -2004,7 +2169,9 @@
       let m;
       while ((m = regex.exec(value)) !== null) {
         if (m[0].length === 0) {
-          regex.lastIndex += 1;
+          if (regex.lastIndex >= value.length) break;
+          const cp = value.codePointAt(regex.lastIndex);
+          regex.lastIndex += (cp !== undefined && cp > 0xFFFF) ? 2 : 1;
           continue;
         }
         ranges.push([m.index, m.index + m[0].length]);

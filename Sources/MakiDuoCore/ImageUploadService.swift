@@ -69,12 +69,20 @@ public enum ImageUploadError: LocalizedError, Sendable {
 
 public struct MarkdownImageReference: Equatable, Sendable {
     public let fullRange: NSRange
+    public let destinationRange: NSRange
     public let altText: String
     public let destination: String
     public let isRemote: Bool
 
-    public init(fullRange: NSRange, altText: String, destination: String, isRemote: Bool) {
+    public init(
+        fullRange: NSRange,
+        destinationRange: NSRange = NSRange(location: 0, length: 0),
+        altText: String,
+        destination: String,
+        isRemote: Bool
+    ) {
         self.fullRange = fullRange
+        self.destinationRange = destinationRange
         self.altText = altText
         self.destination = destination
         self.isRemote = isRemote
@@ -82,7 +90,7 @@ public struct MarkdownImageReference: Equatable, Sendable {
 }
 
 public enum ImageUploadService {
-    private static let markdownImageRegex = try! NSRegularExpression(pattern: #"!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)"#)
+    private static let markdownImageRegex = try! NSRegularExpression(pattern: #"!\[([^\]]*)\]\(([^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\)"#)
     private static let httpURLRegex = try! NSRegularExpression(pattern: #"https?://[^\s"'<>)\]]+"#)
 
     /// Uploads a local image file according to `ImageUploadConfig` and returns the remote URL string.
@@ -231,17 +239,42 @@ public enum ImageUploadService {
                 continue
             }
             let alt = ns.substring(with: m.range(at: 1))
-            let dest = ns.substring(with: m.range(at: 2))
+            let destRange = m.range(at: 2)
+            let dest = ns.substring(with: destRange)
             let lower = dest.lowercased()
             let isRemote = lower.hasPrefix("http://") || lower.hasPrefix("https://")
             refs.append(MarkdownImageReference(
                 fullRange: fullRange,
+                destinationRange: destRange,
                 altText: alt,
                 destination: dest,
                 isRemote: isRemote
             ))
         }
         return refs
+    }
+
+    /// Replaces matching destinations inside parsed Markdown image references while preserving optional titles
+    /// (e.g. `![alt](path.png "caption")`) and ignoring fenced code blocks.
+    public static func replaceImageDestination(
+        in markdown: String,
+        from oldDestination: String,
+        to newDestination: String
+    ) -> (updatedMarkdown: String, replacedCount: Int) {
+        guard !oldDestination.isEmpty, oldDestination != newDestination else {
+            return (markdown, 0)
+        }
+        let matching = findImageReferences(in: markdown).filter { $0.destination == oldDestination }
+        guard !matching.isEmpty else {
+            return (markdown, 0)
+        }
+        let mutable = NSMutableString(string: markdown)
+        for ref in matching.reversed() {
+            guard ref.destinationRange.location >= 0,
+                  NSMaxRange(ref.destinationRange) <= mutable.length else { continue }
+            mutable.replaceCharacters(in: ref.destinationRange, with: newDestination)
+        }
+        return (mutable as String, matching.count)
     }
 
     /// Downloads a remote image URL and returns raw bytes plus inferred file extension.
