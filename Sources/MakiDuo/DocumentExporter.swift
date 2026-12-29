@@ -621,9 +621,8 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
                 let queryStr = rawQueryStr.replacingOccurrences(of: "&amp;", with: "&")
                 if let comps = URLComponents(string: "maki://local/?\(queryStr)"),
                    let rawPath = comps.queryItems?.first(where: { $0.name == "path" })?.value {
-                    let decoded = rawPath.removingPercentEncoding ?? rawPath
                     if let fileURL = PreviewSecurityPolicy.resolveScopedLocalImageURL(
-                        rawPath: decoded,
+                        rawPath: rawPath,
                         baseDirectoryURL: baseDirectoryURL,
                         additionalAllowedDirectories: additionalAllowedDirectories
                     ),

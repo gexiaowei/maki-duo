@@ -239,6 +239,21 @@ struct MakiDuoCoreTests {
         let resolvedValid = PreviewSecurityPolicy.resolveScopedLocalImageURL(rawPath: "./arch.png?v=1", baseDirectoryURL: docsDir)
         expectEqual(resolvedValid, localImg.standardizedFileURL.resolvingSymlinksInPath(), "Allows in-scope relative PNG")
 
+        // Percent-escaped `#` and `?` in actual filenames resolve cleanly even with real query/fragment suffixes
+        let hashImg = docsDir.appendingPathComponent("diagram#one.png")
+        try validPNGBytes.write(to: hashImg)
+        expectEqual(
+            PreviewSecurityPolicy.resolveScopedLocalImageURL(rawPath: "diagram%23one.png?v=2#light", baseDirectoryURL: docsDir),
+            hashImg.standardizedFileURL.resolvingSymlinksInPath(),
+            "Preserves percent-escaped %23 in filename while stripping unescaped query/fragment"
+        )
+
+        // SVG with multi-byte UTF-8 Chinese characters crossing the 2048-byte boundary validates cleanly
+        let cjkPadding = String(repeating: "架构评审手卷双生", count: 120) // >2800 UTF-8 bytes
+        let largeCJKSVG = Data("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\" [\n  <!ENTITY ns \"http://example.com\">\n]>\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 40\"><text>\(cjkPadding)</text></svg>".utf8)
+        expect(PreviewSecurityPolicy.isValidImagePayload(largeCJKSVG, fileExtension: "svg"), "Validates multi-KB UTF-8 CJK SVG without mid-character truncation")
+        expect(!PreviewSecurityPolicy.isValidImagePayload(Data("<!DOCTYPE html><html><body><svg></svg></body></html>".utf8), fileExtension: "svg"), "Rejects HTML document containing inline <svg> when disguised as .svg")
+
         // Traversal outside baseDirectoryURL (no enclosing .git) is rejected
         expectEqual(
             PreviewSecurityPolicy.resolveScopedLocalImageURL(rawPath: "../../OutsideSecret/secret.png", baseDirectoryURL: docsDir),

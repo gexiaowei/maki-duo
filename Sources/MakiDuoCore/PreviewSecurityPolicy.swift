@@ -159,9 +159,11 @@ public enum PreviewSecurityPolicy {
         case "heic", "heif", "avif":
             return bytes.count >= 12 && Array(bytes[4..<8]) == Array("ftyp".utf8)
         case "svg":
-            let headSlice = data.prefix(2048)
-            guard let headText = String(data: headSlice, encoding: .utf8)?.lowercased() else { return false }
-            return headText.contains("<svg") && !headText.contains("<script")
+            // Decode full UTF-8 document (never slicing mid-multibyte scalar!) and verify XML prolog + root <svg> element;
+            // any <script> / <foreignObject> / inline handlers are stripped downstream by sanitizeSVGData(_:).
+            guard let fullText = String(data: data, encoding: .utf8) else { return false }
+            let svgPrologPattern = #"^\u{FEFF}?(?:\s|<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!DOCTYPE\s+svg\b(?:[^>\[]|\[[\s\S]*?\])*>)*<svg\b"#
+            return fullText.range(of: svgPrologPattern, options: [.regularExpression, .caseInsensitive]) != nil
         default:
             return false
         }

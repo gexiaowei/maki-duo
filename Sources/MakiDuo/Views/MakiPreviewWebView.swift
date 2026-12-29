@@ -102,8 +102,7 @@ final class MakiURLSchemeHandler: NSObject, WKURLSchemeHandler {
             return
         }
         let rawPath = comps.queryItems?.first(where: { $0.name == "path" })?.value ?? ""
-        let decodedPath = rawPath.removingPercentEncoding ?? rawPath
-        guard !decodedPath.isEmpty else {
+        guard !rawPath.isEmpty else {
             task.didFailWithError(URLError(.fileDoesNotExist))
             return
         }
@@ -131,7 +130,7 @@ final class MakiURLSchemeHandler: NSObject, WKURLSchemeHandler {
         }
         let operation = BlockOperation {
             guard let fileURL = PreviewSecurityPolicy.resolveScopedLocalImageURL(
-                rawPath: decodedPath,
+                rawPath: rawPath,
                 baseDirectoryURL: baseDirSnapshot,
                 additionalAllowedDirectories: extraDirsSnapshot
             ),
