@@ -891,30 +891,36 @@
 
   let lastRenderedMarkdown = '';
 
+  function hasUnescapedTrailingPipe(str) {
+    if (!str.endsWith('|')) return false;
+    let bs = 0;
+    for (let i = str.length - 2; i >= 0 && str[i] === '\\'; i--) {
+      bs += 1;
+    }
+    return (bs % 2) === 0;
+  }
+
   function splitRawMarkdownTableRow(line) {
     let s = (line || '').trim();
     if (s.startsWith('|')) s = s.slice(1);
-    if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1);
+    if (hasUnescapedTrailingPipe(s)) s = s.slice(0, -1);
     const cells = [];
     let current = '';
-    let inCode = false;
+    let backslashes = 0;
     for (let i = 0; i < s.length; i++) {
       const ch = s[i];
-      if (ch === '\\' && i + 1 < s.length) {
-        current += ch + s[i + 1];
-        i += 1;
-        continue;
-      }
-      if (ch === '`') {
-        inCode = !inCode;
+      if (ch === '\\') {
+        backslashes += 1;
         current += ch;
         continue;
       }
-      if (ch === '|' && !inCode) {
+      if (ch === '|' && (backslashes % 2) === 0) {
         cells.push(current.trim());
         current = '';
+        backslashes = 0;
         continue;
       }
+      backslashes = 0;
       current += ch;
     }
     cells.push(current.trim());
@@ -948,7 +954,7 @@
   }
 
   function escapeTableCellPipes(text) {
-    return text.replace(/(^|[^\\])\|/g, '$1\\|');
+    return text.replace(/\|/g, '\\|');
   }
 
   function serializeInlineNodeToMarkdown(node) {
