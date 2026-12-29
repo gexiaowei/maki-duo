@@ -1155,7 +1155,6 @@
         sideBtn.setAttribute('aria-pressed', String(open));
       }
       sideBtn.addEventListener('click', () => setSide(app.classList.contains('no-side')));
-      if (narrow.matches) { setSide(false); setView('preview'); }
 
       // 按章节同步滚动
       const secs = (pane) => [...pane.querySelectorAll('[data-sec]')];
@@ -1217,6 +1216,9 @@
         setTimeout(() => line.classList.remove('flash'), 900);
         updateCount();
       }));
+
+      // 窄屏默认收起大纲、仅预览（放在所有状态与辅助函数初始化之后）
+      if (narrow.matches) { setSide(false); setView('preview'); }
     })();
 
     // ---------- 下载：区分 Apple Silicon（arm64）与 Intel（x86_64） ----------
