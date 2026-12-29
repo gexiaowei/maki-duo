@@ -167,6 +167,8 @@ public struct MakiPreviewWebView: NSViewRepresentable {
     private var baseDirPath: String { session.effectiveBaseDirectoryURL.path }
     private var scrollLine: Double { session.topVisibleLine }
     private var jumpToken: Int { session.jumpRequestToken }
+    private var findHighlightRev: Int { session.findHighlightRevision }
+    private var findScrollToken: Int { session.findScrollRequestToken }
     private var theme: PreviewTheme { settings.previewTheme }
     private var fontSize: Double { settings.editorFontSize }
     private var lineHeight: Double { settings.lineHeightMultiple }
@@ -179,6 +181,7 @@ public struct MakiPreviewWebView: NSViewRepresentable {
     private var enableNomnoml: Bool { settings.enableNomnoml }
     private var plantUMLMode: PlantUMLRenderMode { settings.plantUMLMode }
     private var plantUMLServer: String { settings.plantUMLCustomServerURL }
+    private var enableTableInlineEdit: Bool { settings.previewTableInlineEditEnabled }
 
     private func isDark(in context: Context) -> Bool {
         if theme == .nordDark { return true }
@@ -235,10 +238,11 @@ public struct MakiPreviewWebView: NSViewRepresentable {
         coord.onOpenMarkdownInNewWindow = onOpenMarkdownInNewWindow
 
         coord.isDark = isDark(in: context)
-        let renderSignature = "\(markdown.hashValue)|\(baseDirPath)|\(theme.rawValue)|\(coord.isDark)|\(fontSize)|\(lineHeight)|\(maxWidth)|\(enableKaTeX)|\(enableMermaid)|\(enableGraphviz)|\(enableMarkmap)|\(enableNomnoml)|\(plantUMLMode.rawValue)|\(plantUMLServer)"
+        let renderSignature = "\(markdown.hashValue)|\(baseDirPath)|\(theme.rawValue)|\(coord.isDark)|\(fontSize)|\(lineHeight)|\(maxWidth)|\(enableKaTeX)|\(enableMermaid)|\(enableGraphviz)|\(enableMarkmap)|\(enableNomnoml)|\(plantUMLMode.rawValue)|\(plantUMLServer)|\(enableTableInlineEdit)"
 
         if renderSignature != coord.lastRenderSignature {
             coord.lastRenderSignature = renderSignature
+            coord.lastPreviewFindQuerySignature = ""
             coord.scheduleRender()
         }
 
@@ -254,6 +258,14 @@ public struct MakiPreviewWebView: NSViewRepresentable {
             } else if let targetLine = session.pendingPreviewScrollLine {
                 coord.syncScroll(to: Double(targetLine))
             }
+        }
+
+        let findRevChanged = (findHighlightRev != coord.lastHandledFindHighlightRev)
+        let findScrollChanged = (findScrollToken != coord.lastHandledFindScrollToken)
+        if findRevChanged || findScrollChanged {
+            coord.lastHandledFindHighlightRev = findHighlightRev
+            coord.lastHandledFindScrollToken = findScrollToken
+            coord.pushFindState(shouldScroll: findScrollChanged)
         }
     }
 
@@ -280,6 +292,9 @@ public struct MakiPreviewWebView: NSViewRepresentable {
         var lastRenderSignature = ""
         var lastSyncedLine: Double = 1.0
         var lastHandledJumpToken: Int = 0
+        var lastHandledFindHighlightRev: Int = 0
+        var lastHandledFindScrollToken: Int = 0
+        var lastPreviewFindQuerySignature: String = ""
         private var renderDebounceTask: Task<Void, Never>?
 
         init(session: DocumentSession, settings: AppSettingsStore, onOpenMarkdownInNewWindow: ((URL) -> Void)?) {
@@ -299,6 +314,16 @@ public struct MakiPreviewWebView: NSViewRepresentable {
                 if settings.syncScrollEnabled {
                     syncScroll(to: session.topVisibleLine)
                 }
+                if session.isFindBarPresented {
+                    pushFindState(shouldScroll: false)
+                }
+
+            case "previewFindState":
+                let total = (body["total"] as? Int) ?? 0
+                let rawIdx = body["activeIndex"] as? Int
+                let activeIdx = (rawIdx != nil && rawIdx! >= 0) ? rawIdx : nil
+                let err = body["error"] as? String
+                session.updatePreviewFindState(total: total, activeIndex: activeIdx, error: err)
 
             case "openLink":
                 if let href = body["href"] as? String {
@@ -313,6 +338,23 @@ public struct MakiPreviewWebView: NSViewRepresentable {
             case "toggleCheckbox":
                 if let line = body["line"] as? Int {
                     session.toggleCheckboxFromPreview(oneBasedLine: line)
+                }
+
+            case "updateTable":
+                if let startLine = body["startLine"] as? Int,
+                   let endLine = body["endLine"] as? Int,
+                   let markdownTable = body["markdown"] as? String {
+                    session.updateTableFromPreview(
+                        startLine: startLine,
+                        endLine: endLine,
+                        newMarkdownTable: markdownTable
+                    )
+                }
+
+            case "openTableEditor":
+                if let startLine = body["startLine"] as? Int,
+                   let endLine = body["endLine"] as? Int {
+                    session.presentTableEditorFromPreview(startLine: startLine, endLine: endLine)
                 }
 
             case "jumpToLine":
@@ -374,7 +416,8 @@ public struct MakiPreviewWebView: NSViewRepresentable {
                     "enableMarkmap": settings.enableMarkmap,
                     "enableNomnoml": settings.enableNomnoml,
                     "plantUMLMode": settings.plantUMLMode.displayName,
-                    "plantUMLServer": settings.plantUMLCustomServerURL
+                    "plantUMLServer": settings.plantUMLCustomServerURL,
+                    "enableTableInlineEdit": settings.previewTableInlineEditEnabled
                 ]
             ]
             guard let jsonData = try? JSONSerialization.data(withJSONObject: payload),
@@ -391,6 +434,51 @@ public struct MakiPreviewWebView: NSViewRepresentable {
             guard isWebReady, let webView else { return }
             let escaped = slug.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'")
             webView.evaluateJavaScript("window.scrollToHeadingAnchor('\(escaped)');", completionHandler: nil)
+        }
+
+        func pushFindState(shouldScroll: Bool) {
+            guard isWebReady, let webView else { return }
+            let isActive = session.isFindBarPresented && !session.findQuery.isEmpty
+            let querySig = "\(isActive)|\(session.findQuery)|\(session.findCaseSensitive)|\(session.findUseRegex)|\(session.findWholeWord)|\(session.usesPreviewDOMSearch)"
+
+            if isActive,
+               session.usesPreviewDOMSearch,
+               querySig == lastPreviewFindQuerySignature,
+               let activeIdx = session.previewActiveFindMatchIndex {
+                webView.evaluateJavaScript("window.focusMakiFindMatch(\(activeIdx), \(shouldScroll ? "true" : "false"));", completionHandler: nil)
+                return
+            }
+
+            lastPreviewFindQuerySignature = querySig
+            let activeIndex: Int = {
+                if session.usesPreviewDOMSearch {
+                    return session.previewActiveFindMatchIndex ?? 0
+                }
+                return session.activeFindMatchIndex ?? 0
+            }()
+            let targetLine = session.activeFindMatch?.line ?? 0
+            let occurrenceOnLine: Int = {
+                guard let activeIdx = session.activeFindMatchIndex,
+                      activeIdx >= 0, activeIdx < session.findMatches.count else { return 0 }
+                let line = session.findMatches[activeIdx].line
+                return session.findMatches[..<activeIdx].filter { $0.line == line }.count
+            }()
+            let payload: [String: Any] = [
+                "active": isActive,
+                "query": session.findQuery,
+                "caseSensitive": session.findCaseSensitive,
+                "useRegex": session.findUseRegex,
+                "wholeWord": session.findWholeWord,
+                "mode": session.usesPreviewDOMSearch ? "previewDOM" : "syncLine",
+                "activeIndex": activeIndex,
+                "targetLine": targetLine,
+                "occurrenceOnLine": occurrenceOnLine,
+                "scroll": shouldScroll,
+                "reportState": session.usesPreviewDOMSearch
+            ]
+            guard let jsonData = try? JSONSerialization.data(withJSONObject: payload),
+                  let jsonStr = String(data: jsonData, encoding: .utf8) else { return }
+            webView.evaluateJavaScript("window.setMakiFindState(\(jsonStr));", completionHandler: nil)
         }
 
         // MARK: - Privacy-First PlantUML Renderer (Local CLI First, Optional Intranet/Public)

@@ -178,50 +178,142 @@ struct MakiMenuCommands: Commands {
             .disabled(session == nil)
         }
 
+        // Edit Menu Enhancements (Paste as Plain Text, Copy as Plain/HTML, Image Batch Tools)
+        CommandGroup(after: .pasteboard) {
+            Button("粘贴为纯文本") {
+                session?.dispatchEditorAction(.pasteAsPlainText)
+            }
+            .optionalKeyboardShortcut(settings.shortcut(for: .pasteAsPlainText))
+            .disabled(session == nil)
+
+            Button("智能粘贴为 Markdown") {
+                session?.dispatchEditorAction(.smartPasteMarkdown)
+            }
+            .disabled(session == nil)
+
+            Menu("复制为") {
+                Button("拷贝为纯文本") {
+                    session?.copySelectionAsPlainText()
+                }
+                Button("拷贝为 HTML") {
+                    session?.copySelectionAsHTML()
+                }
+            }
+            .disabled(session == nil)
+
+            Divider()
+
+            Menu("查找") {
+                Button("查找…") {
+                    session?.openFindBar(showReplace: false)
+                }
+                .optionalKeyboardShortcut(settings.shortcut(for: .findInDocument))
+
+                Button("查找与替换…") {
+                    session?.openFindBar(showReplace: true)
+                }
+                .optionalKeyboardShortcut(settings.shortcut(for: .findAndReplace))
+
+                Divider()
+
+                Button("查找下一个") {
+                    session?.findNext()
+                }
+                .optionalKeyboardShortcut(settings.shortcut(for: .findNext))
+
+                Button("查找上一个") {
+                    session?.findPrevious()
+                }
+                .optionalKeyboardShortcut(settings.shortcut(for: .findPrevious))
+            }
+            .disabled(session == nil)
+        }
+
         // Insert Menu
         CommandMenu("插入") {
-            Button("模板…") {
+            Button("图像…") {
+                session?.promptInsertImagePanel()
+            }
+            .optionalKeyboardShortcut(settings.shortcut(for: .insertImage))
+            .disabled(session == nil)
+
+            Divider()
+
+            Button("代码块") {
+                session?.dispatchEditorAction(.insertCodeBlock)
+            }
+            .optionalKeyboardShortcut(settings.shortcut(for: .insertCodeBlock))
+            .disabled(session == nil)
+
+            Button("公式块") {
+                session?.dispatchEditorAction(.insertMathBlock)
+            }
+            .optionalKeyboardShortcut(settings.shortcut(for: .insertMathBlock))
+            .disabled(session == nil)
+
+            Button("表格…") {
+                session?.presentTableEditorAtCursor()
+            }
+            .optionalKeyboardShortcut(settings.shortcut(for: .insertOrEditTable))
+            .disabled(session == nil)
+
+            Divider()
+
+            Button("水平分割线") {
+                session?.dispatchEditorAction(.insertHorizontalRule)
+            }
+            .optionalKeyboardShortcut(settings.shortcut(for: .insertHorizontalRule))
+            .disabled(session == nil)
+
+            Button("在上方插入段落") {
+                session?.dispatchEditorAction(.insertParagraphAbove)
+            }
+            .disabled(session == nil)
+
+            Button("在下方插入段落") {
+                session?.dispatchEditorAction(.insertParagraphBelow)
+            }
+            .disabled(session == nil)
+
+            Divider()
+
+            Button("超链接") {
+                session?.dispatchEditorAction(.wrapLink)
+            }
+            .optionalKeyboardShortcut(settings.shortcut(for: .wrapLink))
+            .disabled(session == nil)
+
+            Button("图表与扩展模板…") {
                 session?.isQuickInsertPresented = true
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .quickInsert))
             .disabled(session == nil)
 
-            Divider()
-
-            ForEach(DiagramTemplates.all.prefix(6)) { tpl in
-                Button(tpl.title) {
-                    session?.dispatchEditorAction(.insertSnippet(tpl.snippet))
-                }
-                .disabled(session == nil)
-            }
-
-            Divider()
-
-            Button("表格") {
-                if let tbl = DiagramTemplates.all.first(where: { $0.id == "api-spec-table" }) {
-                    session?.dispatchEditorAction(.insertSnippet(tbl.snippet))
-                }
-            }
-            .keyboardShortcut("t", modifiers: [.command, .option])
-            .disabled(session == nil)
-
-            Button("公式") {
-                if let math = DiagramTemplates.all.first(where: { $0.id == "katex-complexity" }) {
-                    session?.dispatchEditorAction(.insertSnippet(math.snippet))
+            Menu("快速插入图表") {
+                ForEach(DiagramTemplates.all.prefix(6)) { tpl in
+                    Button(tpl.title) {
+                        session?.dispatchEditorAction(.insertSnippet(tpl.snippet))
+                    }
                 }
             }
             .disabled(session == nil)
 
-            Button("链接") {
-                session?.dispatchEditorAction(.wrapLink)
+            Divider()
+
+            Menu("图片批量整理") {
+                Button("上传文稿所有本地图片至图床") {
+                    session?.uploadAllLocalImagesToImageHost()
+                }
+                Button("下载文稿所有远程图片到本地") {
+                    session?.downloadAllRemoteImagesToLocal()
+                }
             }
-            .optionalKeyboardShortcut(settings.shortcut(for: .wrapLink))
             .disabled(session == nil)
         }
 
         // Format Menu
         CommandMenu("格式") {
-            Button("粗体") {
+            Button("加粗") {
                 session?.dispatchEditorAction(.toggleBold)
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .toggleBold))
@@ -231,6 +323,12 @@ struct MakiMenuCommands: Commands {
                 session?.dispatchEditorAction(.toggleItalic)
             }
             .optionalKeyboardShortcut(settings.shortcut(for: .toggleItalic))
+            .disabled(session == nil)
+
+            Button("下划线") {
+                session?.dispatchEditorAction(.toggleUnderline)
+            }
+            .optionalKeyboardShortcut(settings.shortcut(for: .toggleUnderline))
             .disabled(session == nil)
 
             Button("行内代码") {
@@ -245,15 +343,53 @@ struct MakiMenuCommands: Commands {
             .optionalKeyboardShortcut(settings.shortcut(for: .toggleStrikethrough))
             .disabled(session == nil)
 
+            Button("高亮") {
+                session?.dispatchEditorAction(.toggleHighlight)
+            }
+            .optionalKeyboardShortcut(settings.shortcut(for: .toggleHighlight))
+            .disabled(session == nil)
+
             Divider()
 
-            ForEach(1...4, id: \.self) { level in
-                Button("标题 \(level)") {
-                    session?.dispatchEditorAction(.setHeading(level))
-                }
-                .keyboardShortcut(KeyEquivalent(Character("\(level)")), modifiers: [.command, .control])
-                .disabled(session == nil)
+            Button("清除样式") {
+                session?.dispatchEditorAction(.clearFormatting)
             }
+            .optionalKeyboardShortcut(settings.shortcut(for: .clearFormatting))
+            .disabled(session == nil)
+
+            Divider()
+
+            Menu("段落") {
+                ForEach(1...6, id: \.self) { level in
+                    Button("\(level) 级标题") {
+                        session?.dispatchEditorAction(.setHeading(level))
+                    }
+                    .keyboardShortcut(KeyEquivalent(Character("\(level)")), modifiers: [.command, .control])
+                }
+                Divider()
+                Button("引用") {
+                    session?.dispatchEditorAction(.toggleBlockquote)
+                }
+                .optionalKeyboardShortcut(settings.shortcut(for: .toggleBlockquote))
+                Button("有序列表") {
+                    session?.dispatchEditorAction(.toggleOrderedList)
+                }
+                .optionalKeyboardShortcut(settings.shortcut(for: .toggleOrderedList))
+                Button("无序列表") {
+                    session?.dispatchEditorAction(.toggleUnorderedList)
+                }
+                .optionalKeyboardShortcut(settings.shortcut(for: .toggleUnorderedList))
+                Button("任务列表") {
+                    session?.dispatchEditorAction(.toggleTaskList)
+                }
+                .optionalKeyboardShortcut(settings.shortcut(for: .toggleTaskList))
+                Divider()
+                Button("还原为段落") {
+                    session?.dispatchEditorAction(.setParagraph)
+                }
+                .optionalKeyboardShortcut(settings.shortcut(for: .setParagraph))
+            }
+            .disabled(session == nil)
 
             Divider()
 

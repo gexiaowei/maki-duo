@@ -138,8 +138,25 @@
     margin: 1.8em 0;
   }
 
+  mark {
+    background: color-mix(in srgb, #facc15 38%, transparent);
+    color: inherit;
+    padding: 0.06em 0.28em;
+    border-radius: 4px;
+  }
+  html[data-dark="true"] mark {
+    background: color-mix(in srgb, #eab308 32%, transparent);
+  }
+  u {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1.5px;
+    text-decoration-color: color-mix(in srgb, var(--accent) 65%, currentColor);
+  }
+
   /* Unified Rounded Engineering Tables (Fixes border-collapse killing border-radius!) */
   .maki-table-wrap {
+    position: relative;
     width: 100%;
     overflow-x: auto;
     border: 1px solid var(--border);
@@ -147,6 +164,73 @@
     background: var(--bg);
     margin: 0 0 1.2em 0;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  }
+  .maki-table-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 9px;
+    background: color-mix(in srgb, var(--card) 92%, var(--bg));
+    border-bottom: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--fg-sub);
+    user-select: none;
+    opacity: 0.88;
+    transition: opacity 0.14s ease;
+  }
+  .maki-table-wrap:hover .maki-table-toolbar,
+  .maki-table-wrap:focus-within .maki-table-toolbar {
+    opacity: 1;
+  }
+  .maki-table-toolbar-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .maki-table-btn {
+    appearance: none;
+    border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+    background: var(--bg);
+    color: var(--fg-sub);
+    border-radius: 5px;
+    padding: 2px 7px;
+    font-size: 11px;
+    line-height: 1.4;
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  }
+  .maki-table-btn:hover {
+    color: var(--fg);
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+    background: color-mix(in srgb, var(--accent) 8%, var(--bg));
+  }
+  .maki-table-btn.active {
+    color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+    background: color-mix(in srgb, var(--accent) 12%, var(--bg));
+    font-weight: 600;
+  }
+  .maki-table-sep {
+    width: 1px;
+    height: 13px;
+    background: var(--border);
+    margin: 0 2px;
+  }
+  .maki-table-wrap td[contenteditable="true"],
+  .maki-table-wrap th[contenteditable="true"] {
+    outline: none;
+    cursor: text;
+    transition: box-shadow 0.12s ease, background 0.12s ease;
+  }
+  .maki-table-wrap td[contenteditable="true"]:focus,
+  .maki-table-wrap th[contenteditable="true"]:focus {
+    background: color-mix(in srgb, var(--accent) 10%, var(--bg)) !important;
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 68%, transparent);
+  }
+  html.maki-export-clean .maki-table-toolbar {
+    display: none !important;
   }
   .maki-table-wrap table {
     width: 100%;
@@ -526,6 +610,29 @@
     gap: 5px;
     font-size: 12px;
   }
+
+  /* In-Document Search Highlights */
+  mark.maki-find-mark {
+    background: rgba(255, 212, 59, 0.44);
+    color: inherit;
+    padding: 0 1px;
+    border-radius: 3px;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+  :root[data-dark="true"] mark.maki-find-mark {
+    background: rgba(250, 204, 21, 0.30);
+  }
+  mark.maki-find-mark.maki-find-current {
+    background: rgba(255, 149, 0, 0.72);
+    color: #111827;
+    box-shadow: 0 0 0 1.5px rgba(255, 149, 0, 0.88);
+  }
+  :root[data-dark="true"] mark.maki-find-mark.maki-find-current {
+    background: rgba(251, 146, 60, 0.82);
+    color: #0b1120;
+    box-shadow: 0 0 0 1.5px rgba(251, 146, 60, 0.94);
+  }
 </style>
 </head>
 <body>
@@ -605,7 +712,8 @@
     enableMarkmap: true,
     enableNomnoml: true,
     plantUMLMode: 'local_cli',
-    plantUMLServer: ''
+    plantUMLServer: '',
+    enableTableInlineEdit: true
   };
   let renderSeq = 0;
 
@@ -630,11 +738,31 @@
     return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
-  // Configure markdown-it with source-line injection, callouts, task-lists, local images, and diagram cards
+  // Configure markdown-it with source-line injection, ==highlight==, callouts, task-lists, local images, and diagram cards
   const md = window.markdownit({
     html: true,
     linkify: true,
     typographer: false
+  });
+
+  // Inline rule for `==highlight==` -> `<mark>highlight</mark>`
+  md.inline.ruler.before('emphasis', 'maki_mark', function(state, silent) {
+    const start = state.pos;
+    if (state.src.charCodeAt(start) !== 0x3D || state.src.charCodeAt(start + 1) !== 0x3D) return false;
+    const end = state.src.indexOf('==', start + 2);
+    if (end < 0 || end === start + 2) return false;
+    const inner = state.src.slice(start + 2, end);
+    if (inner.includes('\n')) return false;
+    if (!silent) {
+      const openTok = state.push('mark_open', 'mark', 1);
+      openTok.markup = '==';
+      const textTok = state.push('text', '', 0);
+      textTok.content = inner;
+      const closeTok = state.push('mark_close', 'mark', -1);
+      closeTok.markup = '==';
+    }
+    state.pos = end + 2;
+    return true;
   });
 
   // Inject `data-line-start` and `data-line-end` on block tokens for accurate scroll sync
@@ -760,8 +888,291 @@
       </div>`;
   };
 
+  function serializeHTMLTableToMarkdown(tbl) {
+    const theadRow = tbl.querySelector('thead tr');
+    const bodyRows = Array.from(tbl.querySelectorAll('tbody tr'));
+    const headerCells = theadRow ? Array.from(theadRow.children) : [];
+    if (headerCells.length === 0) return null;
+
+    const cleanCell = (el) => {
+      return (el.innerText || '')
+        .replace(/\r?\n/g, '<br>')
+        .replace(/\|/g, '\\|')
+        .trim();
+    };
+
+    const getAlign = (el) => {
+      const styleAlign = (el.style && el.style.textAlign || '').toLowerCase();
+      const attrAlign = (el.getAttribute('align') || '').toLowerCase();
+      const a = styleAlign || attrAlign;
+      if (a === 'center') return 'center';
+      if (a === 'right') return 'right';
+      return 'left';
+    };
+
+    const colCount = headerCells.length;
+    const headers = headerCells.map(cleanCell);
+    const aligns = headerCells.map(getAlign);
+    const sep = aligns.map(a => a === 'center' ? ':---:' : (a === 'right' ? '---:' : '---'));
+
+    const lines = [
+      '| ' + headers.join(' | ') + ' |',
+      '| ' + sep.join(' | ') + ' |'
+    ];
+
+    if (bodyRows.length === 0) {
+      lines.push('| ' + Array(colCount).fill('').join(' | ') + ' |');
+    } else {
+      bodyRows.forEach(tr => {
+        const tds = Array.from(tr.children);
+        const vals = [];
+        for (let c = 0; c < colCount; c++) {
+          vals.push(c < tds.length ? cleanCell(tds[c]) : '');
+        }
+        lines.push('| ' + vals.join(' | ') + ' |');
+      });
+    }
+    return lines.join('\n');
+  }
+
+  function enhanceInteractiveTable(wrap, tbl) {
+    if (!currentConfig.enableTableInlineEdit || document.documentElement.classList.contains('maki-export-clean')) {
+      return;
+    }
+    const startLine = parseInt(wrap.dataset.lineStart || tbl.dataset.lineStart || '0', 10);
+    const endLine = parseInt(wrap.dataset.lineEnd || tbl.dataset.lineEnd || '0', 10);
+    if (!startLine || !endLine) return;
+
+    let activeRowIdx = 0; // -1 = header, >=0 = tbody row index
+    let activeColIdx = 0;
+
+    const commitTable = () => {
+      const mdTable = serializeHTMLTableToMarkdown(tbl);
+      if (mdTable) {
+        postBridge({
+          type: 'updateTable',
+          startLine: startLine,
+          endLine: endLine,
+          markdown: mdTable
+        });
+      }
+    };
+
+    const bindEditableCell = (cell) => {
+      cell.setAttribute('contenteditable', 'true');
+      cell.setAttribute('spellcheck', 'false');
+
+      cell.addEventListener('focus', () => {
+        const tr = cell.parentElement;
+        const tbody = tbl.querySelector('tbody');
+        activeColIdx = Array.from(tr.children).indexOf(cell);
+        if (tr.parentElement && tr.parentElement.tagName === 'THEAD') {
+          activeRowIdx = -1;
+        } else if (tbody) {
+          activeRowIdx = Array.from(tbody.children).indexOf(tr);
+        }
+        updateAlignButtons();
+      });
+
+      cell.addEventListener('blur', () => {
+        commitTable();
+      });
+
+      cell.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          cell.blur();
+          return;
+        }
+        if (e.key === 'Tab') {
+          e.preventDefault();
+          const allCells = Array.from(tbl.querySelectorAll('thead th, tbody td'));
+          const idx = allCells.indexOf(cell);
+          if (e.shiftKey) {
+            if (idx > 0) allCells[idx - 1].focus();
+          } else if (idx >= 0 && idx + 1 < allCells.length) {
+            allCells[idx + 1].focus();
+          } else {
+            appendRowAndFocus();
+          }
+        }
+      });
+    };
+
+    const appendRowAndFocus = () => {
+      let tbody = tbl.querySelector('tbody');
+      if (!tbody) {
+        tbody = document.createElement('tbody');
+        tbl.appendChild(tbody);
+      }
+      const cols = tbl.querySelectorAll('thead th').length || 1;
+      const tr = document.createElement('tr');
+      for (let c = 0; c < cols; c++) {
+        const td = document.createElement('td');
+        const headCell = tbl.querySelectorAll('thead th')[c];
+        if (headCell && headCell.style.textAlign) td.style.textAlign = headCell.style.textAlign;
+        bindEditableCell(td);
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+      commitTable();
+      if (tr.firstElementChild) tr.firstElementChild.focus();
+    };
+
+    tbl.querySelectorAll('th, td').forEach(bindEditableCell);
+
+    const toolbar = document.createElement('div');
+    toolbar.className = 'maki-table-toolbar';
+
+    const leftGroup = document.createElement('div');
+    leftGroup.className = 'maki-table-toolbar-group';
+
+    const rightGroup = document.createElement('div');
+    rightGroup.className = 'maki-table-toolbar-group';
+
+    const mkBtn = (label, title, onClick) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'maki-table-btn';
+      b.textContent = label;
+      b.title = title;
+      b.addEventListener('mousedown', (e) => e.preventDefault());
+      b.addEventListener('click', onClick);
+      return b;
+    };
+
+    const mkSep = () => {
+      const s = document.createElement('span');
+      s.className = 'maki-table-sep';
+      return s;
+    };
+
+    leftGroup.appendChild(mkBtn('+ 行', '在当前行下方插入一行', () => {
+      let tbody = tbl.querySelector('tbody');
+      if (!tbody) {
+        tbody = document.createElement('tbody');
+        tbl.appendChild(tbody);
+      }
+      const cols = tbl.querySelectorAll('thead th').length || 1;
+      const tr = document.createElement('tr');
+      for (let c = 0; c < cols; c++) {
+        const td = document.createElement('td');
+        const headCell = tbl.querySelectorAll('thead th')[c];
+        if (headCell && headCell.style.textAlign) td.style.textAlign = headCell.style.textAlign;
+        bindEditableCell(td);
+        tr.appendChild(td);
+      }
+      const rows = Array.from(tbody.children);
+      const insertPos = activeRowIdx >= 0 && activeRowIdx < rows.length ? activeRowIdx + 1 : rows.length;
+      tbody.insertBefore(tr, rows[insertPos] || null);
+      commitTable();
+    }));
+
+    leftGroup.appendChild(mkBtn('− 行', '删除当前行', () => {
+      const tbody = tbl.querySelector('tbody');
+      if (!tbody || tbody.children.length <= 1) return;
+      const targetIdx = (activeRowIdx >= 0 && activeRowIdx < tbody.children.length) ? activeRowIdx : tbody.children.length - 1;
+      tbody.removeChild(tbody.children[targetIdx]);
+      activeRowIdx = Math.max(0, targetIdx - 1);
+      commitTable();
+    }));
+
+    leftGroup.appendChild(mkBtn('↑', '上移当前行', () => {
+      const tbody = tbl.querySelector('tbody');
+      if (!tbody || activeRowIdx <= 0 || activeRowIdx >= tbody.children.length) return;
+      const row = tbody.children[activeRowIdx];
+      tbody.insertBefore(row, tbody.children[activeRowIdx - 1]);
+      activeRowIdx -= 1;
+      commitTable();
+    }));
+
+    leftGroup.appendChild(mkBtn('↓', '下移当前行', () => {
+      const tbody = tbl.querySelector('tbody');
+      if (!tbody || activeRowIdx < 0 || activeRowIdx >= tbody.children.length - 1) return;
+      const row = tbody.children[activeRowIdx];
+      tbody.insertBefore(row, tbody.children[activeRowIdx + 2] || null);
+      activeRowIdx += 1;
+      commitTable();
+    }));
+
+    leftGroup.appendChild(mkSep());
+
+    leftGroup.appendChild(mkBtn('+ 列', '在当前列右侧插入一列', () => {
+      const headTr = tbl.querySelector('thead tr');
+      if (!headTr) return;
+      const insertCol = Math.min(headTr.children.length, activeColIdx + 1);
+      const th = document.createElement('th');
+      th.textContent = '列 ' + (headTr.children.length + 1);
+      bindEditableCell(th);
+      headTr.insertBefore(th, headTr.children[insertCol] || null);
+      tbl.querySelectorAll('tbody tr').forEach(tr => {
+        const td = document.createElement('td');
+        bindEditableCell(td);
+        tr.insertBefore(td, tr.children[insertCol] || null);
+      });
+      commitTable();
+    }));
+
+    leftGroup.appendChild(mkBtn('− 列', '删除当前列', () => {
+      const headTr = tbl.querySelector('thead tr');
+      if (!headTr || headTr.children.length <= 1) return;
+      const targetCol = Math.min(headTr.children.length - 1, Math.max(0, activeColIdx));
+      headTr.removeChild(headTr.children[targetCol]);
+      tbl.querySelectorAll('tbody tr').forEach(tr => {
+        if (targetCol < tr.children.length) tr.removeChild(tr.children[targetCol]);
+      });
+      activeColIdx = Math.max(0, targetCol - 1);
+      commitTable();
+    }));
+
+    leftGroup.appendChild(mkSep());
+
+    const setColAlign = (align) => {
+      const headTr = tbl.querySelector('thead tr');
+      if (!headTr) return;
+      const col = Math.min(headTr.children.length - 1, Math.max(0, activeColIdx));
+      if (headTr.children[col]) headTr.children[col].style.textAlign = align;
+      tbl.querySelectorAll('tbody tr').forEach(tr => {
+        if (tr.children[col]) tr.children[col].style.textAlign = align;
+      });
+      updateAlignButtons();
+      commitTable();
+    };
+
+    const alignLeftBtn = mkBtn('左', '当前列左对齐', () => setColAlign('left'));
+    const alignCenterBtn = mkBtn('中', '当前列居中', () => setColAlign('center'));
+    const alignRightBtn = mkBtn('右', '当前列右对齐', () => setColAlign('right'));
+
+    const updateAlignButtons = () => {
+      const headTr = tbl.querySelector('thead tr');
+      if (!headTr) return;
+      const col = Math.min(headTr.children.length - 1, Math.max(0, activeColIdx));
+      const cell = headTr.children[col];
+      const cur = (cell && (cell.style.textAlign || cell.getAttribute('align')) || 'left').toLowerCase();
+      alignLeftBtn.classList.toggle('active', cur !== 'center' && cur !== 'right');
+      alignCenterBtn.classList.toggle('active', cur === 'center');
+      alignRightBtn.classList.toggle('active', cur === 'right');
+    };
+    updateAlignButtons();
+
+    leftGroup.appendChild(alignLeftBtn);
+    leftGroup.appendChild(alignCenterBtn);
+    leftGroup.appendChild(alignRightBtn);
+
+    rightGroup.appendChild(mkBtn('弹窗编辑', '在可视化弹窗中编辑此表格', () => {
+      postBridge({ type: 'openTableEditor', startLine: startLine, endLine: endLine });
+    }));
+    rightGroup.appendChild(mkBtn('源码', '跳转到表格源码', () => {
+      jumpToSource(startLine);
+    }));
+
+    toolbar.appendChild(leftGroup);
+    toolbar.appendChild(rightGroup);
+    wrap.insertBefore(toolbar, tbl);
+  }
+
   function upgradeCalloutsAndTaskLists(root) {
-    // 0. Wrap every rendered `<table>` in `.maki-table-wrap` (preserves 9px rounded corners + horizontal overflow + line-sync attributes!)
+    // 0. Wrap every rendered `<table>` in `.maki-table-wrap` + attach interactive inline editor!
     root.querySelectorAll('table').forEach(tbl => {
       if (tbl.parentElement && tbl.parentElement.classList.contains('maki-table-wrap')) return;
       const wrap = document.createElement('div');
@@ -770,6 +1181,7 @@
       if (tbl.dataset.lineEnd) wrap.dataset.lineEnd = tbl.dataset.lineEnd;
       tbl.parentNode.insertBefore(wrap, tbl);
       wrap.appendChild(tbl);
+      enhanceInteractiveTable(wrap, tbl);
     });
 
     // 1. GitHub 5-level Callouts `> [!NOTE]` etc. — Unified Monochrome Linear SVG Icons (No 3D Emojis!)
@@ -1412,6 +1824,220 @@
     }
 
     await renderAllDiagrams(seq);
+
+    if (seq === renderSeq && activeFindPayload && activeFindPayload.active) {
+      applyMakiFindHighlights(Object.assign({}, activeFindPayload, { scroll: false }));
+    }
+  };
+
+  // In-Document Preview Search & Highlighting
+  let activeFindPayload = null;
+  let activeFindMarks = [];
+
+  function escapeRegExp(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  function clearMakiFindMarks() {
+    const container = document.getElementById('doc-container');
+    if (!container) {
+      activeFindMarks = [];
+      return;
+    }
+    const marks = container.querySelectorAll('mark.maki-find-mark');
+    const touchedParents = new Set();
+    marks.forEach((mark) => {
+      const parent = mark.parentNode;
+      if (!parent) return;
+      parent.replaceChild(document.createTextNode(mark.textContent || ''), mark);
+      touchedParents.add(parent);
+    });
+    touchedParents.forEach((p) => p.normalize());
+    activeFindMarks = [];
+  }
+
+  function buildPreviewFindRegex(query, payload) {
+    const base = payload.useRegex ? query : escapeRegExp(query);
+    const flags = payload.caseSensitive ? 'gu' : 'giu';
+    if (payload.wholeWord) {
+      try {
+        return new RegExp('(?<![\\p{L}\\p{N}_])(?:' + base + ')(?![\\p{L}\\p{N}_])', flags);
+      } catch (_) {
+        return new RegExp('\\b(?:' + base + ')\\b', payload.caseSensitive ? 'g' : 'gi');
+      }
+    }
+    return new RegExp(base, flags);
+  }
+
+  function shouldSkipFindNode(node) {
+    let el = node.parentElement;
+    while (el && el.id !== 'doc-container') {
+      const tag = el.tagName;
+      if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'BUTTON') {
+        return true;
+      }
+      if (el.classList && (
+        el.classList.contains('diagram-toolbar') ||
+        el.classList.contains('code-copy-btn') ||
+        el.classList.contains('katex-mathml') ||
+        el.classList.contains('table-edit-fab')
+      )) {
+        return true;
+      }
+      el = el.parentElement;
+    }
+    return false;
+  }
+
+  function setActiveFindMark(index, shouldScroll) {
+    if (!activeFindMarks.length) return -1;
+    const clamped = Math.max(0, Math.min(index, activeFindMarks.length - 1));
+    activeFindMarks.forEach((m, i) => {
+      if (i === clamped) {
+        m.classList.add('maki-find-current');
+      } else {
+        m.classList.remove('maki-find-current');
+      }
+    });
+    if (shouldScroll) {
+      const target = activeFindMarks[clamped];
+      if (target && target.scrollIntoView) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+    return clamped;
+  }
+
+  function chooseSyncLineMarkIndex(targetLine, occurrenceOnLine, fallbackIndex) {
+    if (!activeFindMarks.length) return -1;
+    if (targetLine && targetLine > 0) {
+      const inBlockIndices = [];
+      let bestIdx = -1;
+      let bestDist = Infinity;
+      for (let i = 0; i < activeFindMarks.length; i++) {
+        const block = activeFindMarks[i].closest('[data-line-start]');
+        if (!block) continue;
+        const start = parseInt(block.dataset.lineStart || '0', 10);
+        const end = parseInt(block.dataset.lineEnd || String(start), 10);
+        if (targetLine >= start && targetLine <= Math.max(start, end)) {
+          inBlockIndices.push(i);
+        }
+        const dist = Math.min(Math.abs(targetLine - start), Math.abs(targetLine - end));
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = i;
+        }
+      }
+      if (inBlockIndices.length > 0) {
+        return inBlockIndices[Math.min(occurrenceOnLine || 0, inBlockIndices.length - 1)];
+      }
+      if (bestIdx >= 0) return bestIdx;
+    }
+    return Math.max(0, Math.min(fallbackIndex || 0, activeFindMarks.length - 1));
+  }
+
+  function applyMakiFindHighlights(payload) {
+    clearMakiFindMarks();
+    if (!payload || !payload.active || !payload.query) {
+      activeFindPayload = null;
+      if (payload && payload.reportState) {
+        postBridge({ type: 'previewFindState', total: 0, activeIndex: -1, error: null });
+      }
+      return;
+    }
+
+    activeFindPayload = payload;
+    const container = document.getElementById('doc-container');
+    if (!container) return;
+
+    let regex;
+    try {
+      regex = buildPreviewFindRegex(payload.query, payload);
+    } catch (err) {
+      if (payload.reportState) {
+        postBridge({
+          type: 'previewFindState',
+          total: 0,
+          activeIndex: -1,
+          error: (err && err.message) ? err.message : '无效正则表达式'
+        });
+      }
+      return;
+    }
+
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, null);
+    const textNodes = [];
+    let current;
+    while ((current = walker.nextNode())) {
+      if (!current.nodeValue || !current.nodeValue.length) continue;
+      if (shouldSkipFindNode(current)) continue;
+      textNodes.push(current);
+    }
+
+    const marks = [];
+    for (const textNode of textNodes) {
+      const value = textNode.nodeValue;
+      regex.lastIndex = 0;
+      const ranges = [];
+      let m;
+      while ((m = regex.exec(value)) !== null) {
+        if (m[0].length === 0) {
+          regex.lastIndex += 1;
+          continue;
+        }
+        ranges.push([m.index, m.index + m[0].length]);
+      }
+      if (!ranges.length) continue;
+
+      const frag = document.createDocumentFragment();
+      let cursor = 0;
+      for (const [start, end] of ranges) {
+        if (start > cursor) {
+          frag.appendChild(document.createTextNode(value.slice(cursor, start)));
+        }
+        const mark = document.createElement('mark');
+        mark.className = 'maki-find-mark';
+        mark.textContent = value.slice(start, end);
+        frag.appendChild(mark);
+        marks.push(mark);
+        cursor = end;
+      }
+      if (cursor < value.length) {
+        frag.appendChild(document.createTextNode(value.slice(cursor)));
+      }
+      if (textNode.parentNode) {
+        textNode.parentNode.replaceChild(frag, textNode);
+      }
+    }
+
+    activeFindMarks = marks;
+    let chosenIdx = -1;
+    if (marks.length > 0) {
+      if (payload.mode === 'syncLine') {
+        chosenIdx = chooseSyncLineMarkIndex(payload.targetLine, payload.occurrenceOnLine, payload.activeIndex);
+      } else {
+        chosenIdx = Math.max(0, Math.min(payload.activeIndex || 0, marks.length - 1));
+      }
+      setActiveFindMark(chosenIdx, !!payload.scroll);
+    }
+
+    if (payload.reportState) {
+      postBridge({
+        type: 'previewFindState',
+        total: marks.length,
+        activeIndex: chosenIdx,
+        error: null
+      });
+    }
+  }
+
+  window.setMakiFindState = function(payload) {
+    applyMakiFindHighlights(payload);
+  };
+
+  window.focusMakiFindMatch = function(index, shouldScroll) {
+    if (!activeFindMarks.length) return;
+    setActiveFindMark(index, shouldScroll !== false);
   };
 
   // Line-Mapped Scroll Synchronization (Handles huge diagrams smoothly via block interpolation!)
@@ -1603,6 +2229,8 @@
 
   // Export pipeline helper: renders full document in clean export mode, awaits all diagrams/images/fonts, and returns exact dimensions & HTML
   window.prepareMakiExport = async function(payload) {
+    activeFindPayload = null;
+    clearMakiFindMarks();
     document.documentElement.classList.add('maki-export-clean');
     await window.renderMakiDocument(payload);
 

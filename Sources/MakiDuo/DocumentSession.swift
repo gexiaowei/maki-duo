@@ -10,9 +10,29 @@ public final class DocumentSession: Identifiable {
     public let id = UUID()
     public let assetManager = ImageAssetManager()
 
-    public var fileURL: URL?
-    public var markdownText: String
+    public var fileURL: URL? {
+        didSet {
+            if fileURL != oldValue {
+                documentRevision &+= 1
+            }
+        }
+    }
+    public var markdownText: String {
+        didSet {
+            if markdownText != oldValue {
+                documentRevision &+= 1
+                if isFindBarPresented {
+                    let loc = pendingFindLocationAfterEdit ?? cursorLocation
+                    let shouldScroll = pendingFindScrollAfterEdit
+                    pendingFindLocationAfterEdit = nil
+                    pendingFindScrollAfterEdit = false
+                    recomputeFindMatches(preferredLocation: loc, shouldScrollToMatch: shouldScroll)
+                }
+            }
+        }
+    }
     public var isDirty: Bool = false
+    private var documentRevision: UInt64 = 0
 
     public var viewMode: EditorViewMode = .split
     private var previousPreviewMode: EditorViewMode = .split
@@ -41,6 +61,19 @@ public final class DocumentSession: Identifiable {
         public let timedOut: Bool
     }
 
+    public struct TableEditorContext: Identifiable, Equatable {
+        public let id = UUID()
+        public let table: MarkdownTable
+        public let targetUTF16Range: NSRange?
+        public let isEditingExisting: Bool
+
+        public init(table: MarkdownTable, targetUTF16Range: NSRange?, isEditingExisting: Bool) {
+            self.table = table
+            self.targetUTF16Range = targetUTF16Range
+            self.isEditingExisting = isEditingExisting
+        }
+    }
+
     public var isSidebarVisible: Bool = true
     public var sidebarTab: SidebarTab = .outline
     public var isAuxiliaryPreviewOpen: Bool = false
@@ -49,8 +82,10 @@ public final class DocumentSession: Identifiable {
     public var isCommandPalettePresented: Bool = false
     public var isCustomCommandsManagerPresented: Bool = false
     public var customCommandEditorDraft: CustomCommand?
+    public var tableEditorContext: TableEditorContext?
     public var commandOutputPresentation: CommandOutputPresentation?
     public var isRunningShellCommand: Bool = false
+    public var isUploadingImage: Bool = false
     public var preferredExportFormat: ExportFormat = .pdf
 
     public var analysis: MarkdownAnalysis
@@ -71,6 +106,26 @@ public final class DocumentSession: Identifiable {
     public var commandToken: Int = 0
     public var pendingEditorAction: PendingEditorAction?
 
+    // In-document Find & Replace state (shared across Source, Split, and Preview modes)
+    public var isFindBarPresented: Bool = false
+    public var isReplaceBarExpanded: Bool = false
+    public var findQuery: String = ""
+    public var replaceText: String = ""
+    public var findCaseSensitive: Bool = false
+    public var findUseRegex: Bool = false
+    public var findWholeWord: Bool = false
+    public var findMatches: [DocumentSearchMatch] = []
+    public var activeFindMatchIndex: Int? = nil
+    public var findRegexError: String? = nil
+    public var previewFindMatchCount: Int = 0
+    public var previewActiveFindMatchIndex: Int? = nil
+    public var findBarFocusToken: Int = 0
+    public var findHighlightRevision: Int = 0
+    public var findScrollRequestToken: Int = 0
+    public var editorFocusRestoreToken: Int = 0
+    private var pendingFindLocationAfterEdit: Int? = nil
+    private var pendingFindScrollAfterEdit: Bool = false
+
     // Local .md navigation history stack (◀ / ▶)
     public var backStack: [URL] = []
     public var forwardStack: [URL] = []
@@ -88,10 +143,25 @@ public final class DocumentSession: Identifiable {
     public enum PendingEditorAction: Equatable {
         case toggleBold
         case toggleItalic
+        case toggleUnderline
         case toggleInlineCode
         case toggleStrikethrough
+        case toggleHighlight
         case wrapLink
+        case clearFormatting
         case setHeading(Int)
+        case setParagraph
+        case toggleBlockquote
+        case toggleOrderedList
+        case toggleUnorderedList
+        case toggleTaskList
+        case insertCodeBlock
+        case insertMathBlock
+        case insertHorizontalRule
+        case insertParagraphAbove
+        case insertParagraphBelow
+        case pasteAsPlainText
+        case smartPasteMarkdown
         case insertSnippet(String)
         case replaceRange(TextReplacement)
     }
@@ -362,8 +432,10 @@ public final class DocumentSession: Identifiable {
                 return
             }
             isRunningShellCommand = true
+            let capturedRevision = documentRevision
+            let capturedFileURL = fileURL
+            let capturedDocumentText = markdownText
             let capturedSelection = ctx.clampedSelectedRange
-            let capturedDocLen = (markdownText as NSString).length
             Task { @MainActor [weak self] in
                 let result = await CustomCommandEngine.runShellCommand(command: command, context: ctx)
                 guard let self else { return }
@@ -381,13 +453,30 @@ public final class DocumentSession: Identifiable {
                     return
                 }
 
+                let documentChanged = (
+                    self.documentRevision != capturedRevision ||
+                    self.fileURL != capturedFileURL ||
+                    self.markdownText != capturedDocumentText
+                )
+
                 switch command.shellOutputMode {
                 case .replaceSelectionOrDocument:
+                    if documentChanged {
+                        let notice = "文稿在命令执行期间已修改或切换，为避免覆盖最新内容，请手动查看、复制或插入输出。"
+                        let combinedStderr = result.stderr.isEmpty ? notice : "\(result.stderr)\n\n\(notice)"
+                        self.commandOutputPresentation = CommandOutputPresentation(
+                            commandName: command.name,
+                            exitCode: result.exitCode,
+                            stdout: result.stdout,
+                            stderr: combinedStderr,
+                            timedOut: false
+                        )
+                        self.showToast("⚠ 文稿已变更，已改为弹窗展示「\(command.name)」输出")
+                        return
+                    }
                     let targetRange: NSRange
-                    if capturedSelection.length > 0 && NSMaxRange(capturedSelection) <= (self.markdownText as NSString).length {
+                    if capturedSelection.length > 0 {
                         targetRange = capturedSelection
-                    } else if capturedDocLen == (self.markdownText as NSString).length {
-                        targetRange = NSRange(location: 0, length: (self.markdownText as NSString).length)
                     } else {
                         targetRange = NSRange(location: 0, length: (self.markdownText as NSString).length)
                     }
@@ -403,6 +492,19 @@ public final class DocumentSession: Identifiable {
                     self.showToast("✓ 已执行：\(command.name)")
 
                 case .insertAtCursor:
+                    if self.fileURL != capturedFileURL {
+                        let notice = "当前已切换至其他文稿，为避免误插入，请手动查看或复制输出。"
+                        let combinedStderr = result.stderr.isEmpty ? notice : "\(result.stderr)\n\n\(notice)"
+                        self.commandOutputPresentation = CommandOutputPresentation(
+                            commandName: command.name,
+                            exitCode: result.exitCode,
+                            stdout: result.stdout,
+                            stderr: combinedStderr,
+                            timedOut: false
+                        )
+                        self.showToast("⚠ 文稿已切换，已改为弹窗展示「\(command.name)」输出")
+                        return
+                    }
                     let ns = self.markdownText as NSString
                     let loc = min(self.selectedRange.location, ns.length)
                     let len = min(self.selectedRange.length, ns.length - loc)
@@ -481,6 +583,10 @@ public final class DocumentSession: Identifiable {
             _ = saveAs()
         case .openDocument:
             promptOpenPanel()
+        case .findInDocument:
+            openFindBar(showReplace: false)
+        case .findAndReplace:
+            openFindBar(showReplace: true)
         case .presentExport(let fmt):
             switch fmt {
             case "html": presentExportSheet(format: .html)
@@ -512,14 +618,46 @@ public final class DocumentSession: Identifiable {
             dispatchEditorAction(.toggleBold)
         case .toggleItalic:
             dispatchEditorAction(.toggleItalic)
+        case .toggleUnderline:
+            dispatchEditorAction(.toggleUnderline)
         case .toggleInlineCode:
             dispatchEditorAction(.toggleInlineCode)
         case .toggleStrikethrough:
             dispatchEditorAction(.toggleStrikethrough)
+        case .toggleHighlight:
+            dispatchEditorAction(.toggleHighlight)
         case .wrapLink:
             dispatchEditorAction(.wrapLink)
+        case .clearFormatting:
+            dispatchEditorAction(.clearFormatting)
         case .setHeading(let level):
             dispatchEditorAction(.setHeading(level))
+        case .setParagraph:
+            dispatchEditorAction(.setParagraph)
+        case .toggleBlockquote:
+            dispatchEditorAction(.toggleBlockquote)
+        case .toggleOrderedList:
+            dispatchEditorAction(.toggleOrderedList)
+        case .toggleUnorderedList:
+            dispatchEditorAction(.toggleUnorderedList)
+        case .toggleTaskList:
+            dispatchEditorAction(.toggleTaskList)
+        case .insertImage:
+            promptInsertImagePanel()
+        case .insertCodeBlock:
+            dispatchEditorAction(.insertCodeBlock)
+        case .insertMathBlock:
+            dispatchEditorAction(.insertMathBlock)
+        case .insertOrEditTable:
+            presentTableEditorAtCursor()
+        case .insertHorizontalRule:
+            dispatchEditorAction(.insertHorizontalRule)
+        case .pasteAsPlainText:
+            dispatchEditorAction(.pasteAsPlainText)
+        case .uploadAllLocalImages:
+            uploadAllLocalImagesToImageHost()
+        case .downloadAllRemoteImages:
+            downloadAllRemoteImagesToLocal()
 
         case .insertTemplate(let id):
             if let tpl = DiagramTemplates.all.first(where: { $0.id == id }) {
@@ -538,6 +676,9 @@ public final class DocumentSession: Identifiable {
             previousPreviewMode = mode
         }
         viewMode = mode
+        if isFindBarPresented {
+            recomputeFindMatches(preferredLocation: cursorLocation, shouldScrollToMatch: false)
+        }
     }
 
     /// Typora-inspired `⌘/` instant toggle between Source Only and Split/Preview
@@ -548,6 +689,266 @@ public final class DocumentSession: Identifiable {
             previousPreviewMode = viewMode
             viewMode = .editorOnly
         }
+        if isFindBarPresented {
+            recomputeFindMatches(preferredLocation: cursorLocation, shouldScrollToMatch: false)
+        }
+    }
+
+    // MARK: - In-Document Find & Replace (Source, Split & Preview)
+
+    public var findOptions: DocumentSearchOptions {
+        DocumentSearchOptions(
+            caseSensitive: findCaseSensitive,
+            useRegex: findUseRegex,
+            wholeWord: findWholeWord
+        )
+    }
+
+    /// When in Preview-only mode without Replace open, navigation and counts track visible rendered DOM matches.
+    public var usesPreviewDOMSearch: Bool {
+        viewMode == .previewOnly && !isReplaceBarExpanded
+    }
+
+    public var displayedFindMatchCount: Int {
+        usesPreviewDOMSearch ? previewFindMatchCount : findMatches.count
+    }
+
+    public var displayedActiveFindMatchIndex: Int? {
+        usesPreviewDOMSearch ? previewActiveFindMatchIndex : activeFindMatchIndex
+    }
+
+    public var activeFindMatch: DocumentSearchMatch? {
+        guard let idx = activeFindMatchIndex, idx >= 0, idx < findMatches.count else { return nil }
+        return findMatches[idx]
+    }
+
+    public func openFindBar(showReplace: Bool) {
+        let wasPresented = isFindBarPresented
+        if viewMode != .previewOnly {
+            let ns = markdownText as NSString
+            let loc = max(0, min(selectedRange.location, ns.length))
+            let len = max(0, min(selectedRange.length, ns.length - loc))
+            if len > 0 && len <= 120 {
+                let selected = ns.substring(with: NSRange(location: loc, length: len))
+                if !selected.contains("\n") && !selected.contains("\r") {
+                    findQuery = selected
+                }
+            }
+        }
+        isFindBarPresented = true
+        if showReplace {
+            isReplaceBarExpanded = true
+        } else if !wasPresented {
+            isReplaceBarExpanded = false
+        }
+        recomputeFindMatches(preferredLocation: cursorLocation, shouldScrollToMatch: !findQuery.isEmpty)
+        findBarFocusToken &+= 1
+    }
+
+    public func closeFindBar() {
+        guard isFindBarPresented else { return }
+        let restoreRange = activeFindMatch?.range
+        isFindBarPresented = false
+        findMatches = []
+        activeFindMatchIndex = nil
+        findRegexError = nil
+        previewFindMatchCount = 0
+        previewActiveFindMatchIndex = nil
+        findHighlightRevision &+= 1
+        if viewMode != .previewOnly {
+            if let restoreRange {
+                pendingJumpRange = restoreRange
+            }
+            editorFocusRestoreToken &+= 1
+        }
+    }
+
+    public func toggleReplaceBarExpanded() {
+        isReplaceBarExpanded.toggle()
+        recomputeFindMatches(preferredLocation: cursorLocation, shouldScrollToMatch: false)
+    }
+
+    public func updateFindQuery(_ newQuery: String) {
+        guard newQuery != findQuery else { return }
+        findQuery = newQuery
+        recomputeFindMatches(preferredLocation: cursorLocation, shouldScrollToMatch: !newQuery.isEmpty)
+    }
+
+    public func toggleFindCaseSensitive() {
+        findCaseSensitive.toggle()
+        recomputeFindMatches(preferredLocation: cursorLocation, shouldScrollToMatch: true)
+    }
+
+    public func toggleFindWholeWord() {
+        findWholeWord.toggle()
+        recomputeFindMatches(preferredLocation: cursorLocation, shouldScrollToMatch: true)
+    }
+
+    public func toggleFindUseRegex() {
+        findUseRegex.toggle()
+        recomputeFindMatches(preferredLocation: cursorLocation, shouldScrollToMatch: true)
+    }
+
+    public func recomputeFindMatches(preferredLocation: Int? = nil, shouldScrollToMatch: Bool = false) {
+        guard isFindBarPresented else {
+            findMatches = []
+            activeFindMatchIndex = nil
+            findRegexError = nil
+            previewFindMatchCount = 0
+            previewActiveFindMatchIndex = nil
+            findHighlightRevision &+= 1
+            return
+        }
+
+        if findQuery.isEmpty {
+            findMatches = []
+            activeFindMatchIndex = nil
+            findRegexError = nil
+            previewFindMatchCount = 0
+            previewActiveFindMatchIndex = nil
+            findHighlightRevision &+= 1
+            return
+        }
+
+        let result = DocumentSearchEngine.search(query: findQuery, in: markdownText, options: findOptions)
+        findMatches = result.matches
+        findRegexError = result.errorMessage
+
+        if result.matches.isEmpty {
+            activeFindMatchIndex = nil
+        } else {
+            let anchor = preferredLocation ?? cursorLocation
+            activeFindMatchIndex = DocumentSearchEngine.nearestMatchIndex(in: result.matches, fromUTF16Location: anchor)
+        }
+
+        if previewFindMatchCount > 0 {
+            if let cur = previewActiveFindMatchIndex {
+                previewActiveFindMatchIndex = min(cur, previewFindMatchCount - 1)
+            } else {
+                previewActiveFindMatchIndex = 0
+            }
+        } else {
+            previewActiveFindMatchIndex = nil
+        }
+
+        findHighlightRevision &+= 1
+        if shouldScrollToMatch {
+            findScrollRequestToken &+= 1
+        }
+    }
+
+    public func findNext() {
+        guard !findQuery.isEmpty else {
+            openFindBar(showReplace: false)
+            return
+        }
+        if !isFindBarPresented {
+            openFindBar(showReplace: false)
+            return
+        }
+
+        if usesPreviewDOMSearch {
+            guard previewFindMatchCount > 0 else { return }
+            let current = previewActiveFindMatchIndex ?? -1
+            previewActiveFindMatchIndex = (current + 1) % previewFindMatchCount
+            findHighlightRevision &+= 1
+            findScrollRequestToken &+= 1
+            return
+        }
+
+        guard !findMatches.isEmpty else { return }
+        if let cur = activeFindMatchIndex {
+            activeFindMatchIndex = (cur + 1) % findMatches.count
+        } else {
+            activeFindMatchIndex = 0
+        }
+        findHighlightRevision &+= 1
+        findScrollRequestToken &+= 1
+    }
+
+    public func findPrevious() {
+        guard !findQuery.isEmpty else {
+            openFindBar(showReplace: false)
+            return
+        }
+        if !isFindBarPresented {
+            openFindBar(showReplace: false)
+            return
+        }
+
+        if usesPreviewDOMSearch {
+            guard previewFindMatchCount > 0 else { return }
+            let current = previewActiveFindMatchIndex ?? 0
+            previewActiveFindMatchIndex = (current - 1 + previewFindMatchCount) % previewFindMatchCount
+            findHighlightRevision &+= 1
+            findScrollRequestToken &+= 1
+            return
+        }
+
+        guard !findMatches.isEmpty else { return }
+        if let cur = activeFindMatchIndex {
+            activeFindMatchIndex = (cur - 1 + findMatches.count) % findMatches.count
+        } else {
+            activeFindMatchIndex = findMatches.count - 1
+        }
+        findHighlightRevision &+= 1
+        findScrollRequestToken &+= 1
+    }
+
+    public func updatePreviewFindState(total: Int, activeIndex: Int?, error: String?) {
+        previewFindMatchCount = max(0, total)
+        if total > 0 {
+            if let activeIndex, activeIndex >= 0, activeIndex < total {
+                previewActiveFindMatchIndex = activeIndex
+            } else {
+                previewActiveFindMatchIndex = 0
+            }
+        } else {
+            previewActiveFindMatchIndex = nil
+        }
+        if usesPreviewDOMSearch, let error, !error.isEmpty {
+            findRegexError = error
+        }
+    }
+
+    public func replaceCurrentFindMatch() {
+        guard isFindBarPresented, !findQuery.isEmpty, findRegexError == nil else { return }
+        if findMatches.isEmpty {
+            recomputeFindMatches(preferredLocation: cursorLocation, shouldScrollToMatch: false)
+        }
+        guard !findMatches.isEmpty else { return }
+        let idx = activeFindMatchIndex ?? 0
+        let safeIdx = max(0, min(idx, findMatches.count - 1))
+        let targetMatch = findMatches[safeIdx]
+
+        guard let rep = DocumentSearchEngine.replaceMatch(
+            in: markdownText,
+            matchRange: targetMatch.range,
+            query: findQuery,
+            replacement: replaceText,
+            options: findOptions
+        ) else { return }
+
+        pendingFindLocationAfterEdit = rep.replaceRange.location + (rep.replacementText as NSString).length
+        pendingFindScrollAfterEdit = true
+        applyProgrammaticReplacement(rep)
+    }
+
+    public func replaceAllFindMatches() {
+        guard isFindBarPresented, !findQuery.isEmpty, findRegexError == nil else { return }
+        guard let res = DocumentSearchEngine.replaceAll(
+            in: markdownText,
+            query: findQuery,
+            replacement: replaceText,
+            options: findOptions
+        ) else {
+            showToast("未找到可替换的匹配项")
+            return
+        }
+        pendingFindLocationAfterEdit = res.replacement.newSelectedRange.location
+        pendingFindScrollAfterEdit = false
+        applyProgrammaticReplacement(res.replacement)
+        showToast("✓ 已替换 \(res.count) 处匹配")
     }
 
     public func willOpenAuxiliaryPreview() {
@@ -604,7 +1005,7 @@ public final class DocumentSession: Identifiable {
         commandToken &+= 1
     }
 
-    // MARK: - Preview Checkbox Writeback
+    // MARK: - Preview Checkbox & Inline Table Writeback
 
     public func toggleCheckboxFromPreview(oneBasedLine: Int) {
         guard AppSettingsStore.shared.checkboxWritebackEnabled else { return }
@@ -615,7 +1016,107 @@ public final class DocumentSession: Identifiable {
         }
     }
 
-    // MARK: - Clipboard / Drag-Drop Image Saving
+    public func presentTableEditorAtCursor() {
+        if let located = MarkdownTableEngine.locateTable(in: markdownText, atUTF16Location: selectedRange.location) {
+            tableEditorContext = TableEditorContext(
+                table: located.table,
+                targetUTF16Range: located.utf16Range,
+                isEditingExisting: true
+            )
+        } else {
+            tableEditorContext = TableEditorContext(
+                table: .blank(columns: 3, rows: 3),
+                targetUTF16Range: nil,
+                isEditingExisting: false
+            )
+        }
+    }
+
+    public func presentTableEditorFromPreview(startLine: Int, endLine: Int) {
+        if let located = MarkdownTableEngine.locateTable(in: markdownText, startLine: startLine, endLine: endLine) {
+            tableEditorContext = TableEditorContext(
+                table: located.table,
+                targetUTF16Range: located.utf16Range,
+                isEditingExisting: true
+            )
+        } else {
+            presentTableEditorAtCursor()
+        }
+    }
+
+    public func commitTableEditor(table: MarkdownTable, context: TableEditorContext) {
+        let serialized = MarkdownTableEngine.serialize(table, alignColumns: true)
+        if let range = context.targetUTF16Range,
+           NSMaxRange(range) <= (markdownText as NSString).length {
+            let rep = TextReplacement(
+                replaceRange: range,
+                replacementText: serialized,
+                newSelectedRange: NSRange(location: range.location + (serialized as NSString).length, length: 0)
+            )
+            applyProgrammaticReplacement(rep)
+            showToast("✓ 已更新表格")
+        } else {
+            dispatchEditorAction(.insertSnippet(serialized))
+            showToast("✓ 已插入表格")
+        }
+        tableEditorContext = nil
+    }
+
+    public func updateTableFromPreview(startLine: Int, endLine: Int, newMarkdownTable: String) {
+        guard AppSettingsStore.shared.previewTableInlineEditEnabled else { return }
+        guard let located = MarkdownTableEngine.locateTable(in: markdownText, startLine: startLine, endLine: endLine) else {
+            return
+        }
+        let formatted: String
+        if let parsed = MarkdownTableEngine.parse(lines: newMarkdownTable.components(separatedBy: "\n")) {
+            formatted = MarkdownTableEngine.serialize(parsed, alignColumns: true)
+        } else {
+            formatted = newMarkdownTable
+        }
+
+        let currentSlice = (markdownText as NSString).substring(with: located.utf16Range)
+        guard formatted != currentSlice else { return }
+
+        let safeCursor = min(cursorLocation, max(0, (markdownText as NSString).length - located.utf16Range.length + (formatted as NSString).length))
+        let rep = TextReplacement(
+            replaceRange: located.utf16Range,
+            replacementText: formatted,
+            newSelectedRange: NSRange(location: safeCursor, length: 0)
+        )
+        applyProgrammaticReplacement(rep)
+    }
+
+    // MARK: - Copy Helpers (Plain Text / HTML)
+
+    public func copySelectionAsPlainText() {
+        let source = activeSelectionOrDocumentText()
+        let plain = EditorCommands.stripMarkdownToPlainText(source)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(plain, forType: .string)
+        showToast("✓ 已拷贝为纯文本")
+    }
+
+    public func copySelectionAsHTML() {
+        let source = activeSelectionOrDocumentText()
+        let html = SmartPasteConverter.convertMarkdownToHTML(source)
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(html, forType: .html)
+        pb.setString(html, forType: .string)
+        showToast("✓ 已拷贝为 HTML")
+    }
+
+    private func activeSelectionOrDocumentText() -> String {
+        let ns = markdownText as NSString
+        let loc = max(0, min(selectedRange.location, ns.length))
+        let len = max(0, min(selectedRange.length, ns.length - loc))
+        if len > 0 {
+            return ns.substring(with: NSRange(location: loc, length: len))
+        }
+        return markdownText
+    }
+
+    // MARK: - Clipboard / Drag-Drop Image Saving & Image Host Upload
 
     public func savePastedImageData(_ pngData: Data, fileExtension: String = "png", altText: String = "截图") -> String? {
         do {
@@ -626,7 +1127,13 @@ public final class DocumentSession: Identifiable {
                 policy: AppSettingsStore.shared.assetFolderPolicy,
                 altText: altText
             )
-            showToast("✓ 图片已保存至 \(saved.relativeMarkdownPath)")
+            let uploadConfig = AppSettingsStore.shared.imageUploadConfig
+            if uploadConfig.isUploadEnabled {
+                showToast("✓ 已落盘本地，正在上传至图床…")
+                scheduleImageUpload(for: saved, config: uploadConfig)
+            } else {
+                showToast("✓ 图片已保存至 \(saved.relativeMarkdownPath)")
+            }
             return saved.markdownSnippet
         } catch {
             showToast("⚠ 图片保存失败：\(error.localizedDescription)")
@@ -641,12 +1148,204 @@ public final class DocumentSession: Identifiable {
                 documentURL: fileURL,
                 policy: AppSettingsStore.shared.assetFolderPolicy
             )
-            showToast("✓ 已导入图片 \(saved.relativeMarkdownPath)")
+            let uploadConfig = AppSettingsStore.shared.imageUploadConfig
+            if uploadConfig.isUploadEnabled {
+                showToast("✓ 已导入图片，正在上传至图床…")
+                scheduleImageUpload(for: saved, config: uploadConfig)
+            } else {
+                showToast("✓ 已导入图片 \(saved.relativeMarkdownPath)")
+            }
             return saved.markdownSnippet
         } catch {
             showToast("⚠ 导入图片失败：\(error.localizedDescription)")
             return nil
         }
+    }
+
+    public func promptInsertImagePanel() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.image]
+        panel.prompt = "插入图像"
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+        let snippets = panel.urls.compactMap { importDroppedImageFile($0) }
+        guard !snippets.isEmpty else { return }
+        dispatchEditorAction(.insertSnippet(snippets.joined(separator: "\n")))
+    }
+
+    private func scheduleImageUpload(for saved: SavedImageAsset, config: ImageUploadConfig) {
+        let localURL = saved.absoluteURL
+        let localRelPath = saved.relativeMarkdownPath
+        isUploadingImage = true
+        Task { @MainActor [weak self] in
+            defer { self?.isUploadingImage = false }
+            do {
+                let remoteURL = try await ImageUploadService.upload(localFileURL: localURL, config: config)
+                guard let self else { return }
+                self.replaceImageDestination(from: localRelPath, to: remoteURL)
+                if !config.keepLocalCopyOnUpload {
+                    try? FileManager.default.removeItem(at: localURL)
+                }
+                self.showToast("✓ 已上传图床并替换链接")
+            } catch {
+                self?.showToast("⚠ 图床上传失败（已保留本地图）：\(error.localizedDescription)")
+            }
+        }
+    }
+
+    public func localizeRemoteImages(_ urls: [String]) {
+        guard !urls.isEmpty else { return }
+        let policy = AppSettingsStore.shared.assetFolderPolicy
+        let uploadConfig = AppSettingsStore.shared.imageUploadConfig
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            var localizedCount = 0
+            for remoteURL in urls {
+                do {
+                    let (data, ext) = try await ImageUploadService.downloadRemoteImage(urlString: remoteURL)
+                    let saved = try self.assetManager.saveImageData(
+                        data,
+                        fileExtension: ext,
+                        documentURL: self.fileURL,
+                        policy: policy,
+                        altText: ""
+                    )
+                    if uploadConfig.isUploadEnabled {
+                        if let uploaded = try? await ImageUploadService.upload(localFileURL: saved.absoluteURL, config: uploadConfig) {
+                            self.replaceImageDestination(from: remoteURL, to: uploaded)
+                            if !uploadConfig.keepLocalCopyOnUpload {
+                                try? FileManager.default.removeItem(at: saved.absoluteURL)
+                            }
+                        } else {
+                            self.replaceImageDestination(from: remoteURL, to: saved.relativeMarkdownPath)
+                        }
+                    } else {
+                        self.replaceImageDestination(from: remoteURL, to: saved.relativeMarkdownPath)
+                    }
+                    localizedCount += 1
+                } catch {
+                    continue
+                }
+            }
+            if localizedCount > 0 {
+                self.showToast("✓ 已自动转存 \(localizedCount) 张网页图片")
+            }
+        }
+    }
+
+    public func uploadAllLocalImagesToImageHost() {
+        let config = AppSettingsStore.shared.imageUploadConfig
+        guard config.isUploadEnabled else {
+            showToast("⚠ 请先在「设置 → 文件与链接」中启用并配置图床")
+            return
+        }
+        let refs = ImageUploadService.findImageReferences(in: markdownText).filter { !$0.isRemote }
+        guard !refs.isEmpty else {
+            showToast("文稿中没有需要上传的本地图片")
+            return
+        }
+
+        let baseDir = effectiveBaseDirectoryURL
+        isUploadingImage = true
+        showToast("正在上传 \(refs.count) 张本地图片至图床…")
+
+        Task { @MainActor [weak self] in
+            defer { self?.isUploadingImage = false }
+            var uploadedCount = 0
+            var failedCount = 0
+            var cache: [String: String] = [:]
+
+            for ref in refs {
+                if let cached = cache[ref.destination] {
+                    self?.replaceImageDestination(from: ref.destination, to: cached)
+                    uploadedCount += 1
+                    continue
+                }
+                let decodedPath = ref.destination.removingPercentEncoding ?? ref.destination
+                let localURL: URL
+                if decodedPath.hasPrefix("/") || decodedPath.hasPrefix("~/") {
+                    localURL = URL(fileURLWithPath: (decodedPath as NSString).expandingTildeInPath)
+                } else {
+                    localURL = baseDir.appendingPathComponent(decodedPath).standardizedFileURL
+                }
+                guard FileManager.default.fileExists(atPath: localURL.path) else {
+                    failedCount += 1
+                    continue
+                }
+                do {
+                    let remoteURL = try await ImageUploadService.upload(localFileURL: localURL, config: config)
+                    cache[ref.destination] = remoteURL
+                    self?.replaceImageDestination(from: ref.destination, to: remoteURL)
+                    if !config.keepLocalCopyOnUpload {
+                        try? FileManager.default.removeItem(at: localURL)
+                    }
+                    uploadedCount += 1
+                } catch {
+                    failedCount += 1
+                }
+            }
+
+            if failedCount == 0 {
+                self?.showToast("✓ 已上传 \(uploadedCount) 张图片至图床")
+            } else {
+                self?.showToast("⚠ 上传完成：成功 \(uploadedCount) 张，失败 \(failedCount) 张")
+            }
+        }
+    }
+
+    public func downloadAllRemoteImagesToLocal() {
+        let refs = ImageUploadService.findImageReferences(in: markdownText).filter(\.isRemote)
+        guard !refs.isEmpty else {
+            showToast("文稿中没有远程图片链接")
+            return
+        }
+        let uniqueURLs = Array(NSOrderedSet(array: refs.map(\.destination)).compactMap { $0 as? String })
+        showToast("正在下载 \(uniqueURLs.count) 张远程图片到本地…")
+        let policy = AppSettingsStore.shared.assetFolderPolicy
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            var okCount = 0
+            var failCount = 0
+            for remoteURL in uniqueURLs {
+                do {
+                    let (data, ext) = try await ImageUploadService.downloadRemoteImage(urlString: remoteURL)
+                    let saved = try self.assetManager.saveImageData(
+                        data,
+                        fileExtension: ext,
+                        documentURL: self.fileURL,
+                        policy: policy,
+                        altText: ""
+                    )
+                    self.replaceImageDestination(from: remoteURL, to: saved.relativeMarkdownPath)
+                    okCount += 1
+                } catch {
+                    failCount += 1
+                }
+            }
+            if failCount == 0 {
+                self.showToast("✓ 已将 \(okCount) 张远程图片下载到本地")
+            } else {
+                self.showToast("⚠ 本地化完成：成功 \(okCount) 张，失败 \(failCount) 张")
+            }
+        }
+    }
+
+    private func replaceImageDestination(from oldDest: String, to newDest: String) {
+        guard oldDest != newDest else { return }
+        let target = "(\(oldDest))"
+        let replacement = "(\(newDest))"
+        guard markdownText.contains(target) else { return }
+        let updated = markdownText.replacingOccurrences(of: target, with: replacement)
+        let fullRange = NSRange(location: 0, length: (markdownText as NSString).length)
+        let safeCursor = min(cursorLocation, (updated as NSString).length)
+        applyProgrammaticReplacement(TextReplacement(
+            replaceRange: fullRange,
+            replacementText: updated,
+            newSelectedRange: NSRange(location: safeCursor, length: 0)
+        ))
     }
 
     // MARK: - Local Relative Link Routing & ◀/▶ Navigation History

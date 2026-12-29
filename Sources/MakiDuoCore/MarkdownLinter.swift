@@ -349,22 +349,34 @@ public enum MarkdownLinter {
                 consecutiveBlankCount = 0
             }
 
-            // 4. Trailing whitespace check
+        // Trailing whitespace check (preserving semantic Markdown hard breaks: exact 2 trailing spaces before a non-blank line)
             let nsLine = line.text as NSString
             if options.checkWhitespaceAndStyle {
                 var trailingLen = 0
+                var trailingTabs = false
                 var pos = nsLine.length - 1
                 while pos >= 0 {
                     let c = nsLine.character(at: pos)
-                    if c == 32 || c == 9 {
+                    if c == 32 {
                         trailingLen += 1
+                        pos -= 1
+                    } else if c == 9 {
+                        trailingLen += 1
+                        trailingTabs = true
                         pos -= 1
                     } else {
                         break
                     }
                 }
-                if trailingLen > 0 {
+                let nextIsNonBlank = (idx + 1 < lines.count) && !lines[idx + 1].text.trimmingCharacters(in: .whitespaces).isEmpty
+                let isHeadingOrHR = validHeadingRegex.firstMatch(in: line.text, range: NSRange(location: 0, length: nsLine.length)) != nil ||
+                    missingHeadingSpaceRegex.firstMatch(in: line.text, range: NSRange(location: 0, length: nsLine.length)) != nil ||
+                    hrRegex.firstMatch(in: line.text, range: NSRange(location: 0, length: nsLine.length)) != nil
+                let isSemanticHardBreak = (!trailingTabs && trailingLen == 2 && nextIsNonBlank && !isHeadingOrHR && !line.text.contains("|"))
+
+                if trailingLen > 0 && !isSemanticHardBreak {
                     let trailRange = NSRange(location: NSMaxRange(line.contentRange) - trailingLen, length: trailingLen)
+                    let preserveTwo = (!trailingTabs && trailingLen > 2 && nextIsNonBlank && !isHeadingOrHR && !line.text.contains("|"))
                     diagnostics.append(MarkdownDiagnostic(
                         ruleID: .trailingWhitespace,
                         severity: .warning,
@@ -374,10 +386,10 @@ public enum MarkdownLinter {
                         range: trailRange,
                         fix: TextReplacement(
                             replaceRange: trailRange,
-                            replacementText: "",
-                            newSelectedRange: NSRange(location: trailRange.location, length: 0)
+                            replacementText: preserveTwo ? "  " : "",
+                            newSelectedRange: NSRange(location: trailRange.location + (preserveTwo ? 2 : 0), length: 0)
                         ),
-                        fixTitle: "清除行尾空白"
+                        fixTitle: preserveTwo ? "规范为硬换行(2空格)" : "清除行尾空白"
                     ))
                 }
             }

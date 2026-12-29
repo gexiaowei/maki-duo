@@ -101,6 +101,11 @@ public struct MainWindowView: View {
                 session.showToast("✓ 已保存自定义命令「\(saved.name)」")
             }
         }
+        .sheet(item: $bindableSession.tableEditorContext) { context in
+            TableEditorSheetView(context: context) { updatedTable in
+                session.commitTableEditor(table: updatedTable, context: context)
+            }
+        }
         .sheet(item: $bindableSession.commandOutputPresentation) { output in
             CommandOutputSheetView(presentation: output, session: session)
         }
@@ -432,6 +437,9 @@ public struct MainWindowView: View {
 
             if settings.showWordCountHUD {
                 HStack(spacing: 8) {
+                    if session.isUploadingImage {
+                        uploadingImageCapsule
+                    }
                     if session.isRunningShellCommand {
                         runningCommandCapsule
                     }
@@ -466,6 +474,16 @@ public struct MainWindowView: View {
                 .allowsHitTesting(false)
             }
         }
+        .overlay(alignment: .topTrailing) {
+            if session.isFindBarPresented {
+                FindReplaceBarView(session: session, settings: settings)
+                    .padding(.top, 10)
+                    .padding(.trailing, 14)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.easeOut(duration: 0.16), value: session.isFindBarPresented)
+        .animation(.easeOut(duration: 0.14), value: session.isReplaceBarExpanded)
     }
 
     // MARK: - Split / Single Content Canvas
@@ -506,6 +524,21 @@ public struct MainWindowView: View {
                 onOpenMarkdownInNewWindow: { url in openWindow(value: url) }
             )
         }
+    }
+
+    private var uploadingImageCapsule: some View {
+        HStack(spacing: 6) {
+            ProgressView()
+                .controlSize(.mini)
+            Text("上传图床中…")
+                .font(.system(size: 11, weight: .medium, design: .rounded))
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(Capsule().stroke(Color.primary.opacity(0.10), lineWidth: 0.7))
+        .shadow(color: .black.opacity(0.06), radius: 5, y: 2)
     }
 
     private var runningCommandCapsule: some View {

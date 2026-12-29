@@ -89,6 +89,30 @@ public final class AppSettingsStore {
         didSet { defaults.set(checkboxWritebackEnabled, forKey: "maki.checkboxWritebackEnabled") }
     }
 
+    public var smartPasteEnabled: Bool {
+        didSet { defaults.set(smartPasteEnabled, forKey: "maki.smartPasteEnabled") }
+    }
+
+    public var smartPasteAutoLinkURL: Bool {
+        didSet { defaults.set(smartPasteAutoLinkURL, forKey: "maki.smartPasteAutoLinkURL") }
+    }
+
+    public var smartPasteDownloadRemoteImages: Bool {
+        didSet { defaults.set(smartPasteDownloadRemoteImages, forKey: "maki.smartPasteDownloadRemoteImages") }
+    }
+
+    public var previewTableInlineEditEnabled: Bool {
+        didSet { defaults.set(previewTableInlineEditEnabled, forKey: "maki.previewTableInlineEditEnabled") }
+    }
+
+    public var imageUploadConfig: ImageUploadConfig {
+        didSet {
+            if let data = try? JSONEncoder().encode(imageUploadConfig) {
+                defaults.set(data, forKey: "maki.imageUploadConfig")
+            }
+        }
+    }
+
     public var plantUMLMode: PlantUMLRenderMode {
         didSet { defaults.set(plantUMLMode.rawValue, forKey: "maki.plantUMLMode") }
     }
@@ -159,6 +183,16 @@ public final class AppSettingsStore {
         self.enableMarkmap = d.object(forKey: "maki.enableMarkmap") as? Bool ?? true
         self.enableNomnoml = d.object(forKey: "maki.enableNomnoml") as? Bool ?? true
         self.checkboxWritebackEnabled = d.object(forKey: "maki.checkboxWritebackEnabled") as? Bool ?? true
+        self.smartPasteEnabled = d.object(forKey: "maki.smartPasteEnabled") as? Bool ?? true
+        self.smartPasteAutoLinkURL = d.object(forKey: "maki.smartPasteAutoLinkURL") as? Bool ?? true
+        self.smartPasteDownloadRemoteImages = d.object(forKey: "maki.smartPasteDownloadRemoteImages") as? Bool ?? false
+        self.previewTableInlineEditEnabled = d.object(forKey: "maki.previewTableInlineEditEnabled") as? Bool ?? true
+        if let uploadData = d.data(forKey: "maki.imageUploadConfig"),
+           let decodedUpload = try? JSONDecoder().decode(ImageUploadConfig.self, from: uploadData) {
+            self.imageUploadConfig = decodedUpload
+        } else {
+            self.imageUploadConfig = .default
+        }
         self.plantUMLMode = PlantUMLRenderMode(rawValue: d.string(forKey: "maki.plantUMLMode") ?? "") ?? .localCLIOnly
         self.plantUMLCustomServerURL = d.string(forKey: "maki.plantUMLCustomServerURL") ?? "https://plantuml.internal.corp/svg/"
         if let fmtData = d.data(forKey: "maki.formatOptions"),

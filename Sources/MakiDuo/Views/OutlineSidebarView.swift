@@ -213,15 +213,12 @@ public struct OutlineSidebarView: View {
             Button {
                 session.formatDocument()
             } label: {
-                HStack(spacing: 4) {
-                    MakiIconImage(.actionFormat, size: 13)
-                    Text("格式化")
-                        .font(.system(size: 11, weight: .medium))
-                }
+                MakiIconImage(.actionFormat, size: 14)
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
             .help(settings.helpText("格式化当前文稿", action: .formatDocument))
+            .accessibilityLabel("格式化当前文稿")
 
             if report.fixableCount > 0 {
                 Button {

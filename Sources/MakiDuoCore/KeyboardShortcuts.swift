@@ -100,13 +100,33 @@ public enum ShortcutActionID: String, CaseIterable, Identifiable, Codable, Hasha
     case toggleWordCountHUD = "toggle_word_count_hud"
 
     // Document & Edit
+    case findInDocument = "find_in_document"
+    case findAndReplace = "find_and_replace"
+    case findNext = "find_next"
+    case findPrevious = "find_previous"
     case quickInsert = "quick_insert"
     case exportDocument = "export_document"
+    case pasteAsPlainText = "paste_as_plain_text"
     case toggleBold = "toggle_bold"
     case toggleItalic = "toggle_italic"
+    case toggleUnderline = "toggle_underline"
     case toggleInlineCode = "toggle_inline_code"
     case toggleStrikethrough = "toggle_strikethrough"
+    case toggleHighlight = "toggle_highlight"
     case wrapLink = "wrap_link"
+    case clearFormatting = "clear_formatting"
+
+    // Paragraph & Insert
+    case toggleBlockquote = "toggle_blockquote"
+    case toggleOrderedList = "toggle_ordered_list"
+    case toggleUnorderedList = "toggle_unordered_list"
+    case toggleTaskList = "toggle_task_list"
+    case setParagraph = "set_paragraph"
+    case insertImage = "insert_image"
+    case insertCodeBlock = "insert_code_block"
+    case insertMathBlock = "insert_math_block"
+    case insertOrEditTable = "insert_or_edit_table"
+    case insertHorizontalRule = "insert_horizontal_rule"
 
     public var id: String { rawValue }
 
@@ -117,7 +137,12 @@ public enum ShortcutActionID: String, CaseIterable, Identifiable, Codable, Hasha
         case .viewSource, .viewSplit, .viewPreview, .toggleSourceAndPreview,
              .toggleSidebar, .toggleAuxiliaryPreview, .toggleTypewriter, .toggleFocusMode, .toggleWordCountHUD:
             return .viewAndWindow
-        case .quickInsert, .exportDocument, .toggleBold, .toggleItalic, .toggleInlineCode, .toggleStrikethrough, .wrapLink:
+        case .findInDocument, .findAndReplace, .findNext, .findPrevious,
+             .quickInsert, .exportDocument, .pasteAsPlainText,
+             .toggleBold, .toggleItalic, .toggleUnderline, .toggleInlineCode,
+             .toggleStrikethrough, .toggleHighlight, .wrapLink, .clearFormatting,
+             .toggleBlockquote, .toggleOrderedList, .toggleUnorderedList, .toggleTaskList, .setParagraph,
+             .insertImage, .insertCodeBlock, .insertMathBlock, .insertOrEditTable, .insertHorizontalRule:
             return .documentAndEdit
         }
     }
@@ -138,13 +163,31 @@ public enum ShortcutActionID: String, CaseIterable, Identifiable, Codable, Hasha
         case .toggleTypewriter: return "打字机滚动"
         case .toggleFocusMode: return "专注模式"
         case .toggleWordCountHUD: return "字数与状态浮层"
+        case .findInDocument: return "查找文稿内容"
+        case .findAndReplace: return "查找与替换"
+        case .findNext: return "查找下一个"
+        case .findPrevious: return "查找上一个"
         case .quickInsert: return "插入模板"
         case .exportDocument: return "导出文稿"
+        case .pasteAsPlainText: return "粘贴为纯文本"
         case .toggleBold: return "粗体"
         case .toggleItalic: return "斜体"
+        case .toggleUnderline: return "下划线"
         case .toggleInlineCode: return "行内代码"
         case .toggleStrikethrough: return "删除线"
+        case .toggleHighlight: return "高亮"
         case .wrapLink: return "插入链接"
+        case .clearFormatting: return "清除样式"
+        case .toggleBlockquote: return "引用"
+        case .toggleOrderedList: return "有序列表"
+        case .toggleUnorderedList: return "无序列表"
+        case .toggleTaskList: return "任务列表"
+        case .setParagraph: return "还原为段落"
+        case .insertImage: return "插入图像"
+        case .insertCodeBlock: return "插入代码块"
+        case .insertMathBlock: return "插入公式块"
+        case .insertOrEditTable: return "插入 / 编辑表格"
+        case .insertHorizontalRule: return "插入水平分割线"
         }
     }
 
@@ -164,13 +207,31 @@ public enum ShortcutActionID: String, CaseIterable, Identifiable, Codable, Hasha
         case .toggleTypewriter: return KeyShortcut(key: "t", modifiers: [.command, .control])
         case .toggleFocusMode: return KeyShortcut(key: "d", modifiers: [.command, .control])
         case .toggleWordCountHUD: return KeyShortcut(key: "w", modifiers: [.command, .shift])
+        case .findInDocument: return KeyShortcut(key: "f", modifiers: [.command])
+        case .findAndReplace: return KeyShortcut(key: "f", modifiers: [.command, .option])
+        case .findNext: return KeyShortcut(key: "g", modifiers: [.command])
+        case .findPrevious: return KeyShortcut(key: "g", modifiers: [.command, .shift])
         case .quickInsert: return KeyShortcut(key: "i", modifiers: [.command, .shift])
         case .exportDocument: return KeyShortcut(key: "e", modifiers: [.command, .shift])
+        case .pasteAsPlainText: return KeyShortcut(key: "v", modifiers: [.command, .option, .shift])
         case .toggleBold: return KeyShortcut(key: "b", modifiers: [.command])
         case .toggleItalic: return KeyShortcut(key: "i", modifiers: [.command])
+        case .toggleUnderline: return KeyShortcut(key: "u", modifiers: [.command])
         case .toggleInlineCode: return KeyShortcut(key: "e", modifiers: [.command])
         case .toggleStrikethrough: return KeyShortcut(key: "u", modifiers: [.command, .shift])
+        case .toggleHighlight: return KeyShortcut(key: "h", modifiers: [.command, .shift])
         case .wrapLink: return KeyShortcut(key: "k", modifiers: [.command])
+        case .clearFormatting: return KeyShortcut(key: "\\", modifiers: [.command])
+        case .toggleBlockquote: return KeyShortcut(key: "q", modifiers: [.command, .option])
+        case .toggleOrderedList: return KeyShortcut(key: "o", modifiers: [.command, .option])
+        case .toggleUnorderedList: return KeyShortcut(key: "u", modifiers: [.command, .option])
+        case .toggleTaskList: return KeyShortcut(key: "x", modifiers: [.command, .option])
+        case .setParagraph: return KeyShortcut(key: "0", modifiers: [.command, .control])
+        case .insertImage: return KeyShortcut(key: "i", modifiers: [.command, .control])
+        case .insertCodeBlock: return KeyShortcut(key: "c", modifiers: [.command, .option])
+        case .insertMathBlock: return KeyShortcut(key: "b", modifiers: [.command, .option])
+        case .insertOrEditTable: return KeyShortcut(key: "t", modifiers: [.command, .option])
+        case .insertHorizontalRule: return KeyShortcut(key: "-", modifiers: [.command, .option])
         }
     }
 }

@@ -432,7 +432,7 @@ public enum CustomCommandEngine {
             stdinString = context.documentText
         }
 
-        let timeout = max(1.0, min(120.0, command.timeoutSeconds))
+        let timeout = max(0.2, min(120.0, command.timeoutSeconds))
         let baseDir = context.baseDirectoryURL
         let filePath = context.fileURL?.path ?? ""
         let fileName = context.fileURL?.lastPathComponent ?? context.documentTitle
@@ -489,16 +489,24 @@ public enum CustomCommandEngine {
 
         let outBox = DataAccumulator()
         let errBox = DataAccumulator()
+        let outDone = OnceSignal()
+        let errDone = OnceSignal()
 
         outPipe.fileHandleForReading.readabilityHandler = { handle in
             let chunk = handle.availableData
-            if !chunk.isEmpty {
+            if chunk.isEmpty {
+                handle.readabilityHandler = nil
+                outDone.signal()
+            } else {
                 outBox.append(chunk)
             }
         }
         errPipe.fileHandleForReading.readabilityHandler = { handle in
             let chunk = handle.availableData
-            if !chunk.isEmpty {
+            if chunk.isEmpty {
+                handle.readabilityHandler = nil
+                errDone.signal()
+            } else {
                 errBox.append(chunk)
             }
         }
@@ -508,6 +516,9 @@ public enum CustomCommandEngine {
         } catch {
             outPipe.fileHandleForReading.readabilityHandler = nil
             errPipe.fileHandleForReading.readabilityHandler = nil
+            try? outPipe.fileHandleForReading.close()
+            try? errPipe.fileHandleForReading.close()
+            try? inPipe.fileHandleForWriting.close()
             return ShellCommandExecutionResult(
                 exitCode: 127,
                 stdout: "",
@@ -535,29 +546,61 @@ public enum CustomCommandEngine {
         var timedOut = false
         if waitResult == .timedOut {
             timedOut = true
+            let pid = process.processIdentifier
             if process.isRunning {
                 process.terminate()
+                let grace = finishedSem.wait(timeout: .now() + 0.5)
+                if grace == .timedOut && process.isRunning && pid > 0 {
+                    kill(pid, SIGKILL)
+                    _ = finishedSem.wait(timeout: .now() + 0.5)
+                }
             }
-            _ = finishedSem.wait(timeout: .now() + 1.0)
+        } else {
+            // Bounded drain: wait briefly for EOF from pipes without blocking forever if a detached child keeps them open
+            let drainDeadline = DispatchTime.now() + 0.25
+            _ = outDone.wait(until: drainDeadline)
+            _ = errDone.wait(until: drainDeadline)
         }
 
         outPipe.fileHandleForReading.readabilityHandler = nil
         errPipe.fileHandleForReading.readabilityHandler = nil
-
-        let trailingOut = outPipe.fileHandleForReading.readDataToEndOfFile()
-        if !trailingOut.isEmpty { outBox.append(trailingOut) }
-        let trailingErr = errPipe.fileHandleForReading.readDataToEndOfFile()
-        if !trailingErr.isEmpty { errBox.append(trailingErr) }
+        try? outPipe.fileHandleForReading.close()
+        try? errPipe.fileHandleForReading.close()
 
         let stdout = String(data: outBox.snapshot(), encoding: .utf8) ?? ""
         let stderr = String(data: errBox.snapshot(), encoding: .utf8) ?? ""
+        let timeoutLabel = timeout < 1.0 ? String(format: "%.1f", timeout) : "\(Int(timeout.rounded()))"
 
         return ShellCommandExecutionResult(
             exitCode: timedOut ? -1 : process.terminationStatus,
             stdout: stdout,
-            stderr: timedOut ? "命令执行超时（>\(Int(timeout)) 秒）" : stderr,
+            stderr: timedOut ? "命令执行超时（>\(timeoutLabel) 秒）" : stderr,
             timedOut: timedOut
         )
+    }
+}
+
+private final class OnceSignal: @unchecked Sendable {
+    private let lock = NSLock()
+    private var signaled = false
+    private let sem = DispatchSemaphore(value: 0)
+
+    func signal() {
+        lock.lock()
+        let shouldSignal = !signaled
+        signaled = true
+        lock.unlock()
+        if shouldSignal {
+            sem.signal()
+        }
+    }
+
+    func wait(until deadline: DispatchTime) -> DispatchTimeoutResult {
+        lock.lock()
+        let already = signaled
+        lock.unlock()
+        if already { return .success }
+        return sem.wait(timeout: deadline)
     }
 }
 
