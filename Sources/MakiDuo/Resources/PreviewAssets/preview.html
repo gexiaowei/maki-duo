@@ -1669,12 +1669,28 @@
     const containerRect = container.getBoundingClientRect();
     const height = Math.max(container.scrollHeight, Math.ceil(containerRect.height));
     const width = Math.max(container.scrollWidth, container.offsetWidth, docEl.clientWidth);
+
+    function cssRGBToHex(raw) {
+      if (!raw) return null;
+      const m = raw.match(/rgba?\(\s*([0-9.]+)[\s,]+([0-9.]+)[\s,]+([0-9.]+)(?:[\s,/]+([0-9.]+))?\s*\)/i);
+      if (!m) return null;
+      const alpha = m[4] !== undefined ? parseFloat(m[4]) : 1.0;
+      if (alpha <= 0.01) return null;
+      const toHex = (v) => Math.max(0, Math.min(255, Math.round(parseFloat(v)))).toString(16).padStart(2, '0').toUpperCase();
+      return '#' + toHex(m[1]) + toHex(m[2]) + toHex(m[3]);
+    }
+    const computedBackgroundHex =
+      cssRGBToHex(window.getComputedStyle(document.body).backgroundColor) ||
+      cssRGBToHex(window.getComputedStyle(docEl).backgroundColor) ||
+      '';
+
     return {
       width: Math.ceil(width),
       height: Math.ceil(height),
       bodyHTML: container.innerHTML,
       themeAttr: docEl.getAttribute('data-theme') || 'typora',
       darkAttr: docEl.getAttribute('data-dark') || 'false',
+      computedBackgroundHex,
       inlineStyleText: Array.from(document.querySelectorAll('head style')).map(s => s.textContent).join('\n')
     };
   };

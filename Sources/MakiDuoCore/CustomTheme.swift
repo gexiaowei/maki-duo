@@ -116,15 +116,16 @@ public struct CustomThemeDefinition: Codable, Identifiable, Equatable, Hashable,
     }
 
     public static func makeID(from name: String = "") -> String {
-        let cleaned = sanitizeID(name)
         let suffix = String(UUID().uuidString.prefix(8)).lowercased()
+        let maxPrefixLength = max(1, 48 - 1 - suffix.count)
+        let cleaned = sanitizeID(name, maxLength: maxPrefixLength)
         if cleaned.isEmpty || cleaned == "theme" {
             return "theme-\(suffix)"
         }
         return "\(cleaned)-\(suffix)"
     }
 
-    public static func sanitizeID(_ raw: String) -> String {
+    public static func sanitizeID(_ raw: String, maxLength: Int = 48) -> String {
         let lowered = raw.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         let allowed = lowered.map { ch -> Character in
             if ch.isASCII && (ch.isLetter || ch.isNumber || ch == "-" || ch == "_") {
@@ -135,7 +136,10 @@ public struct CustomThemeDefinition: Codable, Identifiable, Equatable, Hashable,
         let collapsed = String(allowed)
             .replacingOccurrences(of: "-+", with: "-", options: .regularExpression)
             .trimmingCharacters(in: CharacterSet(charactersIn: "-_."))
-        return collapsed.isEmpty ? "theme" : String(collapsed.prefix(48))
+        guard !collapsed.isEmpty else { return "theme" }
+        let clamped = String(collapsed.prefix(max(1, maxLength)))
+            .trimmingCharacters(in: CharacterSet(charactersIn: "-_."))
+        return clamped.isEmpty ? "theme" : clamped
     }
 
     /// Generates scoped CSS variables for both light and dark modes plus optional user CSS rules.
@@ -563,11 +567,28 @@ public struct CustomThemeStore: Sendable {
     }
 
     public func loadThemeUserCSS(forSlug slug: String) -> String? {
-        let cleanSlug = CustomThemeDefinition.sanitizeID(slug)
-        let url = themesDirectoryURL.appendingPathComponent("\(cleanSlug).user.css")
-        guard let content = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-        let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
+        let trimmedSlug = slug.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedSlug.isEmpty else { return nil }
+
+        var candidates: [String] = []
+        if !trimmedSlug.contains("/") && !trimmedSlug.contains("\\") && !trimmedSlug.contains("..") {
+            candidates.append(trimmedSlug)
+        }
+        let sanitized = CustomThemeDefinition.sanitizeID(trimmedSlug)
+        if !candidates.contains(sanitized) {
+            candidates.append(sanitized)
+        }
+
+        for stem in candidates {
+            let url = themesDirectoryURL.appendingPathComponent("\(stem).user.css")
+            if let content = try? String(contentsOf: url, encoding: .utf8) {
+                let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty {
+                    return trimmed
+                }
+            }
+        }
+        return nil
     }
 
     public func importThemeFile(from sourceURL: URL, existingCustomThemes: [CustomThemeDefinition]) throws -> CustomThemeImportResult {

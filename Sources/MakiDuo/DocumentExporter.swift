@@ -459,6 +459,10 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
         let themeAttr = (dict["themeAttr"] as? String) ?? resolvedTheme.dataThemeAttr
         let darkAttr = (dict["darkAttr"] as? String) ?? "false"
         let inlineStyle = (dict["inlineStyleText"] as? String) ?? ""
+        let rawComputedBg = (dict["computedBackgroundHex"] as? String) ?? ""
+        let resolvedBgHex = ThemeColorPalette.isValidHex(rawComputedBg)
+            ? rawComputedBg
+            : resolvedTheme.backgroundHex(isDark: darkAttr == "true")
 
         let finalWidth = max(exportWidth, measuredWidth)
         webView.setFrameSize(NSSize(width: finalWidth, height: measuredHeight))
@@ -470,7 +474,7 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
             bodyHTML: bodyHTML,
             themeAttr: themeAttr,
             isDark: darkAttr == "true",
-            backgroundHex: resolvedTheme.backgroundHex(isDark: darkAttr == "true"),
+            backgroundHex: resolvedBgHex,
             inlineStyleText: inlineStyle
         )
         return (webView, meta)

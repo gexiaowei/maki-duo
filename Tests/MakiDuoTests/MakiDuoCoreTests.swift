@@ -204,6 +204,40 @@ enum MakiDuoTestRunner {
         try themeStore.deleteCSSTheme(slug: starterCSS.slug)
         expectEqual(themeStore.loadCSSThemes().count, 1, "Deleted starter CSS theme leaves imported CSS theme")
 
+        // Regression: long theme names (>= 48 ASCII chars) preserve unique UUID suffixes in generated IDs
+        let longName = String(repeating: "a", count: 60)
+        let draft1 = CustomThemeDefinition(
+            id: CustomThemeDefinition.makeID(from: longName),
+            name: longName,
+            light: ThemeColorPalette(background: "#FFFFFF", text: "#111111", accent: "#0055FF", codeBackground: "#F5F5F5"),
+            dark: ThemeColorPalette(background: "#111111", text: "#EEEEEE", accent: "#66AAFF", codeBackground: "#222222")
+        )
+        let draft2 = CustomThemeDefinition(
+            id: CustomThemeDefinition.makeID(from: longName),
+            name: longName,
+            light: ThemeColorPalette(background: "#FFFFFF", text: "#111111", accent: "#0055FF", codeBackground: "#F5F5F5"),
+            dark: ThemeColorPalette(background: "#111111", text: "#EEEEEE", accent: "#66AAFF", codeBackground: "#222222")
+        )
+        expect(draft1.id.count <= 48 && draft2.id.count <= 48, "Generated IDs stay within 48 chars")
+        expect(draft1.id != draft2.id, "Two drafts from long theme name keep distinct UUID suffixes")
+
+        // Regression: CSS themes with spaces or non-ASCII filenames match their companion `<stem>.user.css`
+        let spacedCSSURL = themesDir.appendingPathComponent("My Theme.css")
+        let spacedOverrideURL = themesDir.appendingPathComponent("My Theme.user.css")
+        try ":root { --bg: #FFFDF7; --fg: #222222; --accent: #2266AA; }".write(to: spacedCSSURL, atomically: true, encoding: .utf8)
+        try "#doc-container h1 { text-transform: uppercase; }".write(to: spacedOverrideURL, atomically: true, encoding: .utf8)
+
+        let cjkCSSURL = themesDir.appendingPathComponent("青墨主题.css")
+        let cjkOverrideURL = themesDir.appendingPathComponent("青墨主题.user.css")
+        try ":root { --bg: #F6F8F5; --fg: #1F2622; --accent: #2B6B5B; }".write(to: cjkCSSURL, atomically: true, encoding: .utf8)
+        try "#doc-container h2 { border-left: 3px solid var(--accent); }".write(to: cjkOverrideURL, atomically: true, encoding: .utf8)
+
+        let discoveredAfterSpaced = themeStore.loadCSSThemes()
+        let resolvedSpaced = themeStore.resolveTheme(selectedID: "css:My Theme", customThemes: reloadedCustom, cssThemes: discoveredAfterSpaced)
+        expect(resolvedSpaced.injectedCSS.contains("text-transform: uppercase;"), "Spaced CSS theme loads matching 'My Theme.user.css'")
+        let resolvedCJK = themeStore.resolveTheme(selectedID: "css:青墨主题", customThemes: reloadedCustom, cssThemes: discoveredAfterSpaced)
+        expect(resolvedCJK.injectedCSS.contains("border-left: 3px solid var(--accent);"), "Non-ASCII CSS theme loads matching '青墨主题.user.css'")
+
         if failures > 0 {
             fputs("FAILED: \(failures) assertion(s) failed.\n", stderr)
             Foundation.exit(1)
