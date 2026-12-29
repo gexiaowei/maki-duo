@@ -30,6 +30,13 @@ let sheets: [(src: String, grid: [[String]])] = [
             ["fmt-pdf", "fmt-html", "fmt-png"],
             ["tab-appearance", "tab-links", "tab-engines"]
         ]
+    ),
+    (
+        "\(workspace)/assets/ui-icons/raw-sheet-4-tools.jpg",
+        [
+            ["action-format", "action-lint", "action-command"],
+            ["action-autofix", "tab-commands", "tab-format"]
+        ]
     )
 ]
 
@@ -229,7 +236,7 @@ for sheet in sheets {
 }
 
 // Render Light + Dark verification contact sheet
-let cols = 6, rows = 3, tile = 92
+let cols = 6, rows = 4, tile = 92
 let halfW = cols * tile + 32
 let sheetH = rows * tile + 48
 let cs = CGColorSpaceCreateDeviceRGB()

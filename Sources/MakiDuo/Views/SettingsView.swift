@@ -61,6 +61,21 @@ public struct SettingsView: View {
                     MakiIconLabel("编辑器", icon: .modeSource, size: 18)
                 }
 
+            formatAndLintTab
+                .tabItem {
+                    MakiIconLabel("格式化与检查", icon: .tabFormat, size: 18)
+                }
+
+            customCommandsTab
+                .tabItem {
+                    MakiIconLabel("自定义命令", icon: .tabCommands, size: 18)
+                }
+
+            shortcutsTab
+                .tabItem {
+                    MakiIconLabel("快捷键", icon: .actionCommand, size: 18)
+                }
+
             assetsAndLinksTab
                 .tabItem {
                     MakiIconLabel("文件与链接", icon: .tabLinks, size: 18)
@@ -71,7 +86,7 @@ public struct SettingsView: View {
                     MakiIconLabel("渲染引擎", icon: .tabEngines, size: 18)
                 }
         }
-        .frame(width: 560, height: 540)
+        .frame(width: 650, height: 540)
         .sheet(item: $bindableLocal.editorPresentation) { item in
             CustomThemeEditorSheet(
                 initialTheme: item.theme,
@@ -501,7 +516,56 @@ public struct SettingsView: View {
         .formStyle(.grouped)
     }
 
-    // MARK: - Tab 3: Files & Links
+    // MARK: - Tab 3: Format & Syntax Lint
+
+    private var formatAndLintTab: some View {
+        Form {
+            Section(settings.helpText("Markdown 格式化", action: .formatDocument)) {
+                Toggle("保存文稿时自动格式化", isOn: $settings.formatOptions.formatOnSave)
+                Toggle("规范标题空格与区块空行", isOn: $settings.formatOptions.normalizeHeadings)
+                Toggle("对齐 GFM 表格（适配中英文宽字符）", isOn: $settings.formatOptions.alignTables)
+                Toggle("中英文混排自动补充空格（盘古之白）", isOn: $settings.formatOptions.spaceCJKAndLatin)
+                Toggle("统一无序列表符号并规范缩进", isOn: $settings.formatOptions.normalizeListMarkers)
+                if settings.formatOptions.normalizeListMarkers {
+                    Picker("无序列表符号", selection: $settings.formatOptions.unorderedListMarker) {
+                        ForEach(UnorderedListMarker.allCases) { marker in
+                            Text(marker.displayName).tag(marker)
+                        }
+                    }
+                }
+                Toggle("有序列表自动连续重排编号", isOn: $settings.formatOptions.renumberOrderedLists)
+                Toggle("清理行尾多余空白", isOn: $settings.formatOptions.trimTrailingWhitespace)
+                Toggle("合并连续多余空行", isOn: $settings.formatOptions.normalizeBlankLines)
+            }
+
+            Section(settings.helpText("实时语法检查", action: .toggleDiagnostics)) {
+                Toggle("启用实时语法检查与波浪下划线提示", isOn: $settings.lintOptions.enabled)
+                Group {
+                    Toggle("检查标题层级跳跃、重复标题与多个 H1", isOn: $settings.lintOptions.checkHeadingHierarchy)
+                    Toggle("检查列表符号、行尾空白与多余空行", isOn: $settings.lintOptions.checkWhitespaceAndStyle)
+                    Toggle("检查图表代码块结构（Mermaid / Graphviz / PlantUML）", isOn: $settings.lintOptions.checkDiagramBlocks)
+                    Toggle("检查本地相对文档与图片路径是否存在", isOn: $settings.lintOptions.checkLocalLinks)
+                    Toggle("提示未声明语言的代码块", isOn: $settings.lintOptions.checkEmptyCodeFenceLanguage)
+                }
+                .disabled(!settings.lintOptions.enabled)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    // MARK: - Tab 4: Custom Commands
+
+    private var customCommandsTab: some View {
+        CustomCommandsManagerView(settings: settings, session: nil)
+    }
+
+    // MARK: - Tab 5: Keyboard Shortcuts
+
+    private var shortcutsTab: some View {
+        ShortcutSettingsView(settings: settings)
+    }
+
+    // MARK: - Tab 6: Files & Links
 
     private var assetsAndLinksTab: some View {
         Form {

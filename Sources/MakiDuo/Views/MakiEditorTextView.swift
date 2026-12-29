@@ -12,6 +12,7 @@ public struct MakiEditorTextView: NSViewRepresentable {
     // Track explicit dependencies so SwiftUI calls updateNSView whenever any of these change
     private var textSnapshot: String { session.markdownText }
     private var analysisSnapshot: MarkdownAnalysis { session.analysis }
+    private var lintSnapshot: MarkdownLintReport { session.lintReport }
     private var jumpToken: Int { session.jumpRequestToken }
     private var cmdToken: Int { session.commandToken }
     private var fontSize: Double { settings.editorFontSize }
@@ -20,6 +21,7 @@ public struct MakiEditorTextView: NSViewRepresentable {
     private var useMono: Bool { settings.useMonospaceEditorFont }
     private var focusMode: Bool { settings.focusMode }
     private var typewriterMode: Bool { settings.typewriterScrolling }
+    private var lintEnabled: Bool { settings.lintOptions.enabled }
 
     public init(
         session: DocumentSession,
@@ -109,8 +111,9 @@ public struct MakiEditorTextView: NSViewRepresentable {
         // Update insets if layout / typewriter / maxWidth changed
         coord.updateContainerInsets(isSingleColumn: isSingleCenteredColumn)
 
-        // Re-apply styling if typography, focus mode, or analysis changed
-        let styleSignature = "\(fontSize)-\(lineHeight)-\(useMono)-\(focusMode)-\(analysisSnapshot.tokens.count)-\(analysisSnapshot.outline.count)"
+        // Re-apply styling if typography, focus mode, analysis, or lint diagnostics changed
+        let lintSig = lintEnabled ? lintSnapshot.diagnostics.map(\.id).joined(separator: ",") : "off"
+        let styleSignature = "\(fontSize)-\(lineHeight)-\(useMono)-\(focusMode)-\(analysisSnapshot.tokens.count)-\(analysisSnapshot.outline.count)-\(lintSig)"
         if styleSignature != coord.lastStyleSignature && !textView.hasMarkedText() {
             coord.lastStyleSignature = styleSignature
             coord.applySyntaxHighlighting(force: false)
@@ -216,8 +219,7 @@ public struct MakiEditorTextView: NSViewRepresentable {
 
         public func textViewDidChangeSelection(_ notification: Notification) {
             guard let textView else { return }
-            let loc = textView.selectedRange().location
-            session.updateCursor(utf16Location: loc)
+            session.updateSelection(textView.selectedRange())
             if settings.focusMode && !textView.hasMarkedText() {
                 applySyntaxHighlighting(force: false)
             }
@@ -302,6 +304,8 @@ public struct MakiEditorTextView: NSViewRepresentable {
                     replacementText: full,
                     newSelectedRange: NSRange(location: sel.location + (full as NSString).length, length: 0)
                 )
+            case .replaceRange(let explicit):
+                rep = explicit
             }
 
             applyTextReplacement(rep, in: textView)
@@ -465,6 +469,25 @@ public struct MakiEditorTextView: NSViewRepresentable {
                             .foregroundColor: NSColor.secondaryLabelColor
                         ], range: ur)
                     }
+                }
+            }
+
+            // Inline Syntax Lint Underlines & Hover Tooltips
+            if settings.lintOptions.enabled && !session.lintReport.isEmpty {
+                for diag in session.lintReport.diagnostics {
+                    guard let dr = safe(diag.range) else { continue }
+                    let underlineColor: NSColor
+                    switch diag.severity {
+                    case .error: underlineColor = .systemRed
+                    case .warning: underlineColor = .systemOrange
+                    case .info: underlineColor = .systemBlue.withAlphaComponent(0.75)
+                    }
+                    let style = NSUnderlineStyle.single.rawValue | NSUnderlineStyle.patternDot.rawValue
+                    storage.addAttributes([
+                        .underlineStyle: style,
+                        .underlineColor: underlineColor,
+                        .toolTip: "[\(diag.severity.displayName)] \(diag.message)"
+                    ], range: dr)
                 }
             }
 

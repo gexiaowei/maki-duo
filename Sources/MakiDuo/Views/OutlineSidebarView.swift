@@ -17,10 +17,12 @@ public final class ObservableHolder<Value>: ObservableObject {
 final class OutlineViewLocalState {
     var filterText: String = ""
     var collapsedSectionIDs: Set<String> = []
+    var diagnosticSeverityFilter: DiagnosticSeverity? = nil
 }
 
 public struct OutlineSidebarView: View {
     public var session: DocumentSession
+    @Bindable private var settings = AppSettingsStore.shared
     @StateObject private var localHolder = ObservableHolder { OutlineViewLocalState() }
 
     public init(session: DocumentSession) {
@@ -60,78 +62,331 @@ public struct OutlineSidebarView: View {
         return session.analysis.outline[idx + 1].level > item.level
     }
 
+    private var filteredDiagnostics: [MarkdownDiagnostic] {
+        let all = session.lintReport.diagnostics
+        guard let filter = local.diagnosticSeverityFilter else { return all }
+        return all.filter { $0.severity == filter }
+    }
+
     public var body: some View {
-        @Bindable var bindableLocal = local
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                TextField("过滤大纲", text: $bindableLocal.filterText)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12.5))
-                if !local.filterText.isEmpty {
-                    Button {
-                        local.filterText = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
+            // Sidebar mode switcher: Outline | Syntax Check
+            sidebarTabSwitcher
+                .padding(.horizontal, 10)
+                .padding(.top, 8)
+
+            if session.sidebarTab == .outline {
+                outlineContent
+            } else {
+                diagnosticsContent
+            }
+        }
+        .frame(minWidth: 195, idealWidth: 230, maxWidth: 300)
+    }
+
+    private var sidebarTabSwitcher: some View {
+        let diagCount = session.lintReport.diagnostics.count
+        let errCount = session.lintReport.errorCount
+        return HStack(spacing: 4) {
+            sidebarTabButton(.outline, title: "大纲", badgeCount: 0, hasError: false)
+            sidebarTabButton(.diagnostics, title: "检查", badgeCount: diagCount, hasError: errCount > 0)
+        }
+        .padding(3)
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    private func sidebarTabButton(
+        _ tab: DocumentSession.SidebarTab,
+        title: String,
+        badgeCount: Int,
+        hasError: Bool
+    ) -> some View {
+        let isSel = (session.sidebarTab == tab)
+        return Button {
+            session.sidebarTab = tab
+            if tab == .diagnostics {
+                session.runLintNow()
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Text(title)
+                    .font(.system(size: 11.5, weight: isSel ? .semibold : .medium))
+                if badgeCount > 0 {
+                    Text("\(badgeCount)")
+                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(hasError ? Color.red : Color.orange, in: Capsule())
                 }
             }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 6)
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .padding(.horizontal, 10)
-            .padding(.top, 8)
+            .foregroundStyle(isSel ? .primary : .secondary)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(isSel ? Color(nsColor: .controlBackgroundColor) : Color.clear)
+            )
+            .shadow(color: isSel ? Color.black.opacity(0.07) : .clear, radius: 1.5, y: 0.5)
+            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
 
-            HStack(spacing: 6) {
-                MakiIconImage(.navSidebar, size: 14)
-                Text("大纲")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text("\(session.analysis.outline.count) 节")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, 12)
-            .padding(.top, 4)
-
-            if session.analysis.outline.isEmpty {
-                VStack(spacing: 8) {
-                    MakiIconImage(.navSidebar, size: 26)
-                        .opacity(0.75)
-                    Text("使用 # 标题组织章节")
-                        .font(.system(size: 12))
+    @ViewBuilder
+    private var outlineContent: some View {
+        @Bindable var bindableLocal = local
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+            TextField("过滤大纲", text: $bindableLocal.filterText)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12.5))
+            if !local.filterText.isEmpty {
+                Button {
+                    local.filterText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 2) {
-                            ForEach(filteredItems) { item in
-                                outlineRow(for: item)
-                                    .id(item.id)
-                            }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .padding(.horizontal, 10)
+
+        HStack(spacing: 6) {
+            MakiIconImage(.navSidebar, size: 14)
+            Text("大纲")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+            Spacer()
+            Text("\(session.analysis.outline.count) 节")
+                .font(.system(size: 11))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 2)
+
+        if session.analysis.outline.isEmpty {
+            VStack(spacing: 8) {
+                MakiIconImage(.navSidebar, size: 26)
+                    .opacity(0.75)
+                Text("使用 # 标题组织章节")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(filteredItems) { item in
+                            outlineRow(for: item)
+                                .id(item.id)
                         }
-                        .padding(.horizontal, 8)
-                        .padding(.bottom, 14)
                     }
-                    .onChange(of: session.activeOutlineID) { _, newID in
-                        if let newID {
-                            withAnimation(.easeInOut(duration: 0.15)) {
-                                proxy.scrollTo(newID, anchor: .center)
-                            }
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 14)
+                }
+                .onChange(of: session.activeOutlineID) { _, newID in
+                    if let newID {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            proxy.scrollTo(newID, anchor: .center)
                         }
                     }
                 }
             }
         }
-        .frame(minWidth: 185, idealWidth: 215, maxWidth: 280)
+    }
+
+    @ViewBuilder
+    private var diagnosticsContent: some View {
+        let report = session.lintReport
+
+        // Action strip
+        HStack(spacing: 6) {
+            Button {
+                session.formatDocument()
+            } label: {
+                HStack(spacing: 4) {
+                    MakiIconImage(.actionFormat, size: 13)
+                    Text("格式化")
+                        .font(.system(size: 11, weight: .medium))
+                }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help(settings.helpText("格式化当前文稿", action: .formatDocument))
+
+            if report.fixableCount > 0 {
+                Button {
+                    session.fixAllDiagnostics()
+                } label: {
+                    HStack(spacing: 4) {
+                        MakiIconImage(.actionAutofix, size: 12)
+                        Text("修复(\(report.fixableCount))")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .help(settings.helpText("一键修复全部可自动修复问题", action: .fixAllDiagnostics))
+            }
+
+            Spacer()
+
+            Button {
+                session.runLintNow(announceResult: true)
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 11, weight: .medium))
+            }
+            .buttonStyle(.borderless)
+            .help("重新检查语法")
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 2)
+
+        // Severity filter chips
+        HStack(spacing: 4) {
+            severityChip(nil, label: "全部", count: report.diagnostics.count)
+            severityChip(.error, label: "错误", count: report.errorCount)
+            severityChip(.warning, label: "警告", count: report.warningCount)
+            if report.infoCount > 0 {
+                severityChip(.info, label: "提示", count: report.infoCount)
+            }
+        }
+        .padding(.horizontal, 10)
+
+        if !settings.lintOptions.enabled {
+            VStack(spacing: 10) {
+                Image(systemName: "pause.circle")
+                    .font(.system(size: 24))
+                    .foregroundStyle(.secondary)
+                Text("实时语法检查已关闭")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Button("开启语法检查") {
+                    settings.lintOptions.enabled = true
+                    session.runLintNow()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if filteredDiagnostics.isEmpty {
+            VStack(spacing: 8) {
+                MakiIconImage(.actionLint, size: 28)
+                Text(report.isEmpty ? "语法检查通过" : "当前筛选下无问题")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                if report.isEmpty {
+                    Text("代码块、表格、标题与链接均正常")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.horizontal, 12)
+        } else {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 6) {
+                    ForEach(filteredDiagnostics) { diag in
+                        diagnosticCard(diag)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+            }
+        }
+    }
+
+    private func severityChip(_ severity: DiagnosticSeverity?, label: String, count: Int) -> some View {
+        let isSel = (local.diagnosticSeverityFilter == severity)
+        return Button {
+            local.diagnosticSeverityFilter = severity
+        } label: {
+            Text("\(label)\(count > 0 ? " \(count)" : "")")
+                .font(.system(size: 10.5, weight: isSel ? .semibold : .regular))
+                .foregroundStyle(isSel ? Color.accentColor : .secondary)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(isSel ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.05))
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func diagnosticCard(_ diag: MarkdownDiagnostic) -> some View {
+        let tint: Color = {
+            switch diag.severity {
+            case .error: return .red
+            case .warning: return .orange
+            case .info: return .blue
+            }
+        }()
+        let symbol: String = {
+            switch diag.severity {
+            case .error: return "xmark.circle.fill"
+            case .warning: return "exclamationmark.triangle.fill"
+            case .info: return "info.circle.fill"
+            }
+        }()
+
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .top, spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(tint)
+                    .padding(.top, 1)
+
+                Text(diag.message)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Spacer(minLength: 0)
+            }
+
+            HStack(spacing: 6) {
+                Text("第 \(diag.line) 行 · \(diag.ruleID.displayName)")
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+
+                Spacer()
+
+                if diag.isAutoFixable {
+                    Button(diag.fixTitle ?? "修复") {
+                        session.applyDiagnosticFix(diag)
+                    }
+                    .font(.system(size: 10.5, weight: .medium))
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                }
+            }
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(tint.opacity(0.06))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(tint.opacity(0.18), lineWidth: 0.7)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .onTapGesture {
+            session.jumpToDiagnostic(diag)
+        }
     }
 
     @ViewBuilder

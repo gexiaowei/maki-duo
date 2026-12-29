@@ -54,7 +54,7 @@ public struct MainWindowView: View {
 
         NavigationSplitView(columnVisibility: splitVisibility) {
             OutlineSidebarView(session: session)
-                .navigationSplitViewColumnWidth(min: 185, ideal: 215, max: 280)
+                .navigationSplitViewColumnWidth(min: 195, ideal: 230, max: 300)
         } detail: {
             detailContentArea
                 .toolbar {
@@ -76,6 +76,36 @@ public struct MainWindowView: View {
         }
         .sheet(isPresented: $bindableSession.isExportSheetPresented) {
             ExportSheetView(session: session, settings: settings)
+        }
+        .sheet(isPresented: $bindableSession.isCommandPalettePresented) {
+            CommandPaletteSheetView(
+                session: session,
+                settings: settings,
+                onOpenNewMarkdown: { url in openWindow(value: url) }
+            )
+        }
+        .sheet(isPresented: $bindableSession.isCustomCommandsManagerPresented) {
+            CustomCommandsManagerView(
+                settings: settings,
+                session: session,
+                onDismissModal: { session.isCustomCommandsManagerPresented = false }
+            )
+            .frame(width: 600, height: 470)
+        }
+        .sheet(item: $bindableSession.customCommandEditorDraft) { draft in
+            CustomCommandEditorSheetView(
+                initialCommand: draft,
+                isEditingExisting: settings.customCommands.contains(where: { $0.id == draft.id })
+            ) { saved in
+                settings.upsertCustomCommand(saved)
+                session.showToast("✓ 已保存自定义命令「\(saved.name)」")
+            }
+        }
+        .sheet(item: $bindableSession.commandOutputPresentation) { output in
+            CommandOutputSheetView(presentation: output, session: session)
+        }
+        .onChange(of: settings.lintConfigRevision) { _, _ in
+            session.runLintNow()
         }
         .alert("重命名文稿", isPresented: $bindableLocal.isRenameAlertPresented) {
             TextField("文件名", text: $bindableLocal.renameDraft)
@@ -204,21 +234,21 @@ public struct MainWindowView: View {
         MakiToolbarCapsule {
             MakiToolbarIconButton(
                 icon: .modeSource,
-                help: "源码 (⌘1)",
+                help: settings.helpText("源码", action: .viewSource),
                 isSelected: session.viewMode == .editorOnly
             ) {
                 session.setViewMode(.editorOnly)
             }
             MakiToolbarIconButton(
                 icon: .modeSplit,
-                help: "双栏 (⌘2)",
+                help: settings.helpText("双栏", action: .viewSplit),
                 isSelected: session.viewMode == .split
             ) {
                 session.setViewMode(.split)
             }
             MakiToolbarIconButton(
                 icon: .modePreview,
-                help: "预览 (⌘3)",
+                help: settings.helpText("预览", action: .viewPreview),
                 isSelected: session.viewMode == .previewOnly
             ) {
                 session.setViewMode(.previewOnly)
@@ -232,14 +262,29 @@ public struct MainWindowView: View {
             MakiToolbarCapsule {
                 MakiToolbarIconButton(
                     icon: .actionInsert,
-                    help: "插入模板 (⇧⌘I)"
+                    help: settings.helpText("插入模板", action: .quickInsert)
                 ) {
                     session.isQuickInsertPresented = true
                 }
 
                 MakiToolbarIconButton(
+                    icon: .actionFormat,
+                    help: settings.helpText("格式化文稿", action: .formatDocument)
+                ) {
+                    session.formatDocument()
+                }
+
+                MakiToolbarIconButton(
+                    icon: .actionCommand,
+                    help: settings.helpText("命令面板与自定义命令", action: .commandPalette),
+                    isSelected: session.isCommandPalettePresented
+                ) {
+                    session.isCommandPalettePresented = true
+                }
+
+                MakiToolbarIconButton(
                     icon: session.isAuxiliaryPreviewOpen ? .actionAuxDock : .actionAuxOpen,
-                    help: "副屏预览 (⇧⌘P)",
+                    help: settings.helpText("副屏预览", action: .toggleAuxiliaryPreview),
                     isSelected: session.isAuxiliaryPreviewOpen
                 ) {
                     AuxiliaryPreviewWindowManager.shared.toggleAuxiliaryPreview(
@@ -250,7 +295,7 @@ public struct MainWindowView: View {
 
                 MakiToolbarIconButton(
                     icon: .actionExport,
-                    help: "导出 (⇧⌘E)"
+                    help: settings.helpText("导出", action: .exportDocument)
                 ) {
                     session.presentExportSheet()
                 }
@@ -419,9 +464,17 @@ public struct MainWindowView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             if settings.showWordCountHUD {
-                floatingWordCountCapsule
-                    .padding(.trailing, 16)
-                    .padding(.bottom, 12)
+                HStack(spacing: 8) {
+                    if session.isRunningShellCommand {
+                        runningCommandCapsule
+                    }
+                    if settings.lintOptions.enabled {
+                        floatingLintStatusCapsule
+                    }
+                    floatingWordCountCapsule
+                }
+                .padding(.trailing, 16)
+                .padding(.bottom, 12)
             }
 
             if let toast = session.toastMessage {
@@ -486,6 +539,63 @@ public struct MainWindowView: View {
                 onOpenMarkdownInNewWindow: { url in openWindow(value: url) }
             )
         }
+    }
+
+    private var runningCommandCapsule: some View {
+        HStack(spacing: 6) {
+            ProgressView()
+                .controlSize(.mini)
+            Text("命令执行中…")
+                .font(.system(size: 11, weight: .medium, design: .rounded))
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(Capsule().stroke(Color.primary.opacity(0.10), lineWidth: 0.7))
+        .shadow(color: .black.opacity(0.06), radius: 5, y: 2)
+    }
+
+    private var floatingLintStatusCapsule: some View {
+        let report = session.lintReport
+        let isClean = report.isEmpty
+        let hasError = report.errorCount > 0
+        let iconName = isClean ? "checkmark.seal" : (hasError ? "xmark.circle.fill" : "exclamationmark.triangle.fill")
+        let tint: Color = isClean ? .green : (hasError ? .red : .orange)
+        let label: String = {
+            if isClean { return "语法正常" }
+            if report.errorCount > 0 && report.warningCount > 0 {
+                return "\(report.errorCount) 错误 · \(report.warningCount) 警告"
+            }
+            return "\(report.diagnostics.count) 处检查提示"
+        }()
+
+        return Button {
+            session.toggleDiagnosticsPanel()
+        } label: {
+            HStack(spacing: 5) {
+                if isClean {
+                    MakiIconImage(.actionLint, size: 13)
+                } else {
+                    Image(systemName: iconName)
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(tint)
+                }
+                Text(label)
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(isClean ? .secondary : .primary)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(
+                Capsule()
+                    .stroke(isClean ? Color.primary.opacity(0.10) : tint.opacity(0.35), lineWidth: 0.7)
+            )
+            .shadow(color: .black.opacity(0.06), radius: 5, y: 2)
+        }
+        .buttonStyle(.plain)
+        .help(settings.helpText("点击打开或关闭语法检查面板", action: .toggleDiagnostics))
     }
 
     private var floatingWordCountCapsule: some View {
