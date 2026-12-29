@@ -116,6 +116,8 @@ extension DocumentSession {
         }
 
         pendingDeferredNavigation = nil
+        deferredWatcherCheckTask?.cancel()
+        deferredWatcherCheckTask = nil
         if let precomputedBackStack, let precomputedForwardStack {
             backStack = precomputedBackStack
             forwardStack = precomputedForwardStack
@@ -314,8 +316,22 @@ extension DocumentSession {
     }
 
     private func handleExternalFileChangeCandidate() {
-        guard ProcessInfo.processInfo.systemUptime >= suppressFileWatcherUntilUptime,
-              let url = fileURL,
+        let now = ProcessInfo.processInfo.systemUptime
+        if now < suppressFileWatcherUntilUptime {
+            let remainingSeconds = max(0.05, suppressFileWatcherUntilUptime - now + 0.03)
+            let remainingNs = UInt64(remainingSeconds * 1_000_000_000)
+            deferredWatcherCheckTask?.cancel()
+            deferredWatcherCheckTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: remainingNs)
+                guard !Task.isCancelled else { return }
+                self?.handleExternalFileChangeCandidate()
+            }
+            return
+        }
+        deferredWatcherCheckTask?.cancel()
+        deferredWatcherCheckTask = nil
+
+        guard let url = fileURL,
               FileManager.default.fileExists(atPath: url.path),
               let diskText = try? String(contentsOf: url, encoding: .utf8) else {
             return
@@ -431,7 +447,8 @@ extension DocumentSession {
             displayTitle: displayTitle,
             markdownText: markdownText,
             savedAt: Date(),
-            baseDiskModificationTimestamp: lastKnownDiskModificationDate?.timeIntervalSince1970
+            baseDiskModificationTimestamp: lastKnownDiskModificationDate?.timeIntervalSince1970,
+            stagingSessionID: fileURL == nil ? assetManager.stagingSessionID : nil
         )
         DraftRecoveryStore.shared.saveDraft(draft)
     }
@@ -443,6 +460,7 @@ extension DocumentSession {
         let title = displayTitle
         let snapshot = markdownText
         let baseMTime = lastKnownDiskModificationDate?.timeIntervalSince1970
+        let stagingID = (fileURL == nil) ? assetManager.stagingSessionID : nil
 
         draftAutosaveTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 2_000_000_000)
@@ -453,7 +471,8 @@ extension DocumentSession {
                 displayTitle: title,
                 markdownText: snapshot,
                 savedAt: Date(),
-                baseDiskModificationTimestamp: baseMTime
+                baseDiskModificationTimestamp: baseMTime,
+                stagingSessionID: stagingID
             )
             await Task.detached(priority: .utility) {
                 DraftRecoveryStore.shared.saveDraft(draft)
@@ -464,8 +483,15 @@ extension DocumentSession {
     public func restorePendingRecoveryDraft() {
         guard let draft = pendingRecoveryDraft else { return }
         pendingRecoveryDraft = nil
+        if fileURL == nil, let prevStagingID = draft.resolvedUntitledStagingSessionID {
+            assetManager.adoptStagedAssets(fromPreviousSessionID: prevStagingID)
+        }
         markdownText = draft.markdownText
         isDirty = true
+        persistCurrentDraftSynchronously()
+        if draft.id != currentRecoveryKey {
+            DraftRecoveryStore.shared.removeDraft(forKey: draft.id)
+        }
         analysis = MarkdownAnalyzer.analyze(draft.markdownText)
         runLintNow()
         showToast(L10n.tr("toast.restored_recovery_draft", draft.displayTitle))

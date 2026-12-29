@@ -7,6 +7,7 @@ public struct RecoveryDraft: Codable, Equatable, Identifiable, Sendable {
     public let markdownText: String
     public let savedAt: Date
     public let baseDiskModificationTimestamp: TimeInterval?
+    public let stagingSessionID: String?
 
     public init(
         id: String,
@@ -14,7 +15,8 @@ public struct RecoveryDraft: Codable, Equatable, Identifiable, Sendable {
         displayTitle: String,
         markdownText: String,
         savedAt: Date = Date(),
-        baseDiskModificationTimestamp: TimeInterval? = nil
+        baseDiskModificationTimestamp: TimeInterval? = nil,
+        stagingSessionID: String? = nil
     ) {
         self.id = id
         self.originalFilePath = originalFilePath
@@ -22,6 +24,19 @@ public struct RecoveryDraft: Codable, Equatable, Identifiable, Sendable {
         self.markdownText = markdownText
         self.savedAt = savedAt
         self.baseDiskModificationTimestamp = baseDiskModificationTimestamp
+        self.stagingSessionID = stagingSessionID
+    }
+
+    /// Resolves the untitled staging session ID either from `stagingSessionID` or from an `"untitled-<id>"` draft key.
+    public var resolvedUntitledStagingSessionID: String? {
+        if let stagingSessionID, !stagingSessionID.isEmpty {
+            return stagingSessionID
+        }
+        if originalFilePath == nil, id.hasPrefix("untitled-") {
+            let suffix = String(id.dropFirst("untitled-".count))
+            return suffix.isEmpty ? nil : suffix
+        }
+        return nil
     }
 }
 

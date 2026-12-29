@@ -163,6 +163,26 @@ struct MakiDuoCoreTests {
         let migratedDir = tempRoot.appendingPathComponent("Docs/order-design.assets")
         let migratedFiles = try FileManager.default.contentsOfDirectory(atPath: migratedDir.path)
         expectEqual(migratedFiles.count, 1, "Migrated asset file count")
+
+        // Adopting staged assets across an untitled crash-recovery session restart
+        let crashedManager = ImageAssetManager(stagingSessionID: "crashed-session", customStagingBase: stagingBase)
+        let crashedAsset = try crashedManager.saveImageData(fakePNG, documentURL: nil, policy: .perDocumentAssets, altText: "崩溃前截图", now: fixedDate)
+        let crashedDraft = RecoveryDraft(
+            id: "untitled-crashed-session",
+            originalFilePath: nil,
+            displayTitle: "Untitled.md",
+            markdownText: "# Recovered\n\n\(crashedAsset.markdownSnippet)\n",
+            stagingSessionID: "crashed-session"
+        )
+        let restartedManager = ImageAssetManager(stagingSessionID: "restarted-session", customStagingBase: stagingBase)
+        if let prevID = crashedDraft.resolvedUntitledStagingSessionID {
+            restartedManager.adoptStagedAssets(fromPreviousSessionID: prevID)
+        }
+        let adoptedImgURL = restartedManager.stagingRootDirectory.appendingPathComponent(crashedAsset.relativeMarkdownPath)
+        expect(FileManager.default.fileExists(atPath: adoptedImgURL.path), "Adopted staged image exists in restarted session root")
+        let recoveredSaveDocURL = tempRoot.appendingPathComponent("Docs/recovered-note.md")
+        let recoveredMigratedMD = try restartedManager.migrateStagedAssetsUponSave(to: recoveredSaveDocURL, currentMarkdown: crashedDraft.markdownText)
+        expect(recoveredMigratedMD.contains("recovered-note.assets/img-"), "Adopted staged image migrates cleanly on subsequent Save As")
     }
 
     @Test("LocalLinkRouter link resolution")

@@ -1751,6 +1751,7 @@
       currentConfig.enableMarkmap ? '1' : '0',
       currentConfig.enableNomnoml ? '1' : '0',
       currentConfig.plantUMLMode || '',
+      currentConfig.plantUMLServer || '',
       currentConfig.enableTableInlineEdit ? '1' : '0',
       currentConfig.htmlLang || '',
       isExportClean ? 'export' : 'live'

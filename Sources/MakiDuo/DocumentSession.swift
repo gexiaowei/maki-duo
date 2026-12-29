@@ -175,6 +175,7 @@ public final class DocumentSession: Identifiable {
     var parseTask: Task<Void, Never>?
     var toastTask: Task<Void, Never>?
     var draftAutosaveTask: Task<Void, Never>?
+    var deferredWatcherCheckTask: Task<Void, Never>?
     var fileWatcher: FileModificationWatcher?
     var lastKnownDiskModificationDate: Date?
     var lastKnownDiskContent: String?

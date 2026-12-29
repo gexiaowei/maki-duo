@@ -327,6 +327,33 @@ await renderMakiDocument({
 check(document.querySelector('#doc-container > div') === keptRawDiv, 'Unchanged raw HTML div preserved');
 check(document.getElementById('doc-container').textContent.includes('world') && !document.getElementById('doc-container').textContent.includes('hello'), 'Top-level text node updated from hello to world');
 
+// Regression 5: Changing plantUMLServer invalidates retained PlantUML cards and retries rendering
+let pumlCalls = 0;
+const origBridgeForPuml = postBridge;
+postBridge = (msg) => {
+  if (msg.type === 'renderPlantUML') {
+    pumlCalls += 1;
+    receivePlantUMLResult(msg.slotId, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 40"><text x="8" y="20">Call' + pumlCalls + '</text></svg>', null);
+  } else {
+    origBridgeForPuml(msg);
+  }
+};
+try {
+  const pumlMD = '# PlantUML\n\n~~~puml\n@startuml\nA -> B\n@enduml\n~~~';
+  await renderMakiDocument({
+    markdown: pumlMD,
+    config: {theme: 'typora', isDark: false, plantUMLMode: 'custom_server', plantUMLServer: 'https://bad.internal/svg'}
+  });
+  check(pumlCalls === 1, 'Initial PlantUML render invoked');
+  await renderMakiDocument({
+    markdown: pumlMD,
+    config: {theme: 'typora', isDark: false, plantUMLMode: 'custom_server', plantUMLServer: 'https://good.internal/svg'}
+  });
+  check(pumlCalls === 2, 'Changing plantUMLServer invalidates retained card and triggers re-render');
+} finally {
+  postBridge = origBridgeForPuml;
+}
+
 return 'Passed diagram, custom theme, preview security, and incremental DOM diff checks';
 """#
 
