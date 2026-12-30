@@ -589,7 +589,8 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
         var katexCSS = ""
         if let dir = assetsDir,
            let rawKatex = try? String(contentsOf: dir.appendingPathComponent("katex.min.css"), encoding: .utf8) {
-            katexCSS = rawKatex.replacingOccurrences(
+            let katexNotice = "/*! KaTeX v0.16.11 (MIT License) & KaTeX Fonts (SIL Open Font License 1.1) | Copyright (c) 2013-2020 Khan Academy | https://github.com/KaTeX/KaTeX */\n"
+            katexCSS = katexNotice + rawKatex.replacingOccurrences(
                 of: #"url\(fonts/([^)]+\.woff2)\)\s*format\(['"]woff2['"]\)"#,
                 with: "url(fonts/$1) format(\"woff2\")",
                 options: .regularExpression
@@ -609,7 +610,10 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
 
         // 2. Inline active Highlight.js theme CSS
         let hljsFile = meta.isDark ? "hljs-dark.min.css" : "hljs-light.min.css"
-        let hljsCSS = (assetsDir.flatMap { try? String(contentsOf: $0.appendingPathComponent(hljsFile), encoding: .utf8) }) ?? ""
+        let rawHljsCSS = (assetsDir.flatMap { try? String(contentsOf: $0.appendingPathComponent(hljsFile), encoding: .utf8) }) ?? ""
+        let hljsCSS = rawHljsCSS.isEmpty
+            ? ""
+            : "/*! Highlight.js v11.10.0 (BSD-3-Clause) | (c) 2006-2024 Josh Goebel & contributors | Primer GitHub Syntax (MIT) */\n" + rawHljsCSS
 
         // 3. Replace all `maki://local/?path=...&base=...` image URLs with inline Base64 data URIs!
         var bodyWithInlinedImages = meta.bodyHTML
