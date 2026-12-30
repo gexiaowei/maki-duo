@@ -153,6 +153,43 @@ public final class ImageAssetManager: @unchecked Sendable {
         return updatedMarkdown
     }
 
+    /// Adopts staged untitled image assets from a previous session's staging directory into this session's staging root
+    /// (used when restoring an unsaved untitled crash-recovery draft after an app restart).
+    public func adoptStagedAssets(fromPreviousSessionID previousSessionID: String) {
+        let trimmed = previousSessionID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != stagingSessionID, !trimmed.contains("/"), !trimmed.contains("..") else {
+            return
+        }
+        let fm = FileManager.default
+        let stagingParent = stagingRootDirectory.deletingLastPathComponent()
+        let previousRoot = stagingParent.appendingPathComponent(trimmed, isDirectory: true)
+        guard fm.fileExists(atPath: previousRoot.path) else { return }
+
+        do {
+            try fm.createDirectory(at: stagingRootDirectory, withIntermediateDirectories: true)
+            let items = try fm.contentsOfDirectory(at: previousRoot, includingPropertiesForKeys: nil)
+            for item in items {
+                let destURL = stagingRootDirectory.appendingPathComponent(item.lastPathComponent)
+                var isDir: ObjCBool = false
+                if fm.fileExists(atPath: item.path, isDirectory: &isDir), isDir.boolValue {
+                    try fm.createDirectory(at: destURL, withIntermediateDirectories: true)
+                    let children = try fm.contentsOfDirectory(at: item, includingPropertiesForKeys: nil)
+                    for child in children {
+                        let targetChild = destURL.appendingPathComponent(child.lastPathComponent)
+                        if !fm.fileExists(atPath: targetChild.path) {
+                            try fm.moveItem(at: child, to: targetChild)
+                        }
+                    }
+                } else if !fm.fileExists(atPath: destURL.path) {
+                    try fm.moveItem(at: item, to: destURL)
+                }
+            }
+            try? fm.removeItem(at: previousRoot)
+        } catch {
+            // Keep existing staging untouched on non-fatal migration failure
+        }
+    }
+
     private func encodePathComponent(_ raw: String) -> String {
         raw.replacingOccurrences(of: " ", with: "%20")
     }

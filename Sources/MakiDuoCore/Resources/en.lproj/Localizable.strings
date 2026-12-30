@@ -900,3 +900,42 @@
 "preview.diagram_syntax_prefix" = "Syntax hint: ";
 "preview.plantuml_not_found" = "Local plantuml command not found";
 "preview.invalid_regex" = "Invalid regular expression";
+
+/* Security: Local File Confirmation */
+"alert.open_local_file.title" = "Open Local File?";
+"alert.open_local_file.open" = "Open";
+"alert.open_local_file.reveal" = "Reveal in Finder";
+"alert.open_local_file.message" = "Open “%@” with its default macOS application?\n\n%@";
+"alert.open_local_file.message_exec" = "“%@” is an application, script, or executable file. Only open it if you trust this document.\n\n%@";
+
+/* External File Conflict & Draft Recovery */
+"toast.reloaded_external_changes" = "✓ Reloaded external file changes from disk";
+"toast.restored_recovery_draft" = "✓ Restored unsaved draft for %@";
+"alert.external_conflict.title" = "File Modified Externally";
+"alert.external_conflict.message" = "“%@” has been modified on disk by another program while you also have unsaved edits. How would you like to proceed?";
+"alert.external_conflict.save_as" = "Save Copy As…";
+"alert.external_conflict.overwrite" = "Overwrite Disk File";
+"alert.external_conflict.reload" = "Reload from Disk";
+"alert.external_conflict.keep_editing" = "Keep Editing";
+"alert.recovery.title" = "Restore Unsaved Draft?";
+"alert.recovery.message" = "An unsaved recovery draft for “%@” (saved at %@) was found. Would you like to restore it?";
+"alert.recovery.restore" = "Restore Draft";
+"alert.recovery.discard" = "Discard Draft";
+
+/* Release Update Checker */
+"common.ok" = "OK";
+"menu.app.check_updates" = "Check for Updates…";
+"settings.updates.section" = "Software Updates";
+"settings.updates.auto_check" = "Automatically check for updates on launch";
+"settings.updates.current_version" = "Current version: v%@";
+"settings.updates.checking" = "Checking…";
+"update.available.title" = "Maki Duo v%@ is Available";
+"update.available.subtitle" = "You are currently running v%@. Download v%@ for your Mac architecture:";
+"update.button.download" = "Download Update";
+"update.button.release_page" = "View on GitHub";
+"update.button.skip_version" = "Skip This Version";
+"update.button.later" = "Later";
+"update.uptodate.title" = "You’re Up to Date";
+"update.uptodate.message" = "Maki Duo v%@ is currently the newest version available.";
+"update.error.title" = "Could Not Check for Updates";
+"update.error.message" = "Failed to reach GitHub Releases: %@";

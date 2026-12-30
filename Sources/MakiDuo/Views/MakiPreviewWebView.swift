@@ -38,11 +38,18 @@ enum MakiResourceLocator {
 final class MakiURLSchemeHandler: NSObject, WKURLSchemeHandler {
     private let imageQueue = OperationQueue()
     private var imageLoads: [ObjectIdentifier: Operation] = [:]
+    private var allowedBaseDirectoryURL: URL?
+    private var additionalAllowedDirectories: [URL] = []
 
     override init() {
         super.init()
         imageQueue.maxConcurrentOperationCount = 4
         imageQueue.qualityOfService = .userInitiated
+    }
+
+    func updateAllowedDirectories(baseDirectoryURL: URL?, additionalDirectories: [URL] = []) {
+        self.allowedBaseDirectoryURL = baseDirectoryURL
+        self.additionalAllowedDirectories = additionalDirectories
     }
 
     func webView(_ webView: WKWebView, start urlSchemeTask: any WKURLSchemeTask) {
@@ -71,14 +78,22 @@ final class MakiURLSchemeHandler: NSObject, WKURLSchemeHandler {
             return
         }
         let relativePath = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        let fileURL = assetsDir.appendingPathComponent(relativePath).standardizedFileURL
-        // Prevent path traversal outside PreviewAssets
-        guard fileURL.path.hasPrefix(assetsDir.standardizedFileURL.path),
+        let resolvedAssetsRoot = assetsDir.standardizedFileURL.resolvingSymlinksInPath()
+        let fileURL = resolvedAssetsRoot.appendingPathComponent(relativePath).standardizedFileURL.resolvingSymlinksInPath()
+        let rootPrefix = resolvedAssetsRoot.path.hasSuffix("/") ? resolvedAssetsRoot.path : (resolvedAssetsRoot.path + "/")
+        // Prevent path or symlink traversal outside PreviewAssets
+        guard fileURL.path.hasPrefix(rootPrefix),
               let data = try? Data(contentsOf: fileURL) else {
             task.didFailWithError(URLError(.fileDoesNotExist))
             return
         }
-        respond(task: task, url: url, data: data, mimeType: mimeType(for: fileURL.pathExtension))
+        respond(
+            task: task,
+            url: url,
+            data: data,
+            mimeType: mimeType(for: fileURL.pathExtension),
+            cacheControl: "private, max-age=3600"
+        )
     }
 
     private func serveLocalDocumentAsset(url: URL, task: any WKURLSchemeTask) {
@@ -87,48 +102,76 @@ final class MakiURLSchemeHandler: NSObject, WKURLSchemeHandler {
             return
         }
         let rawPath = comps.queryItems?.first(where: { $0.name == "path" })?.value ?? ""
-        let rawBase = comps.queryItems?.first(where: { $0.name == "base" })?.value ?? ""
-        let decodedPath = rawPath.removingPercentEncoding ?? rawPath
-        guard !decodedPath.isEmpty else {
+        guard !rawPath.isEmpty else {
             task.didFailWithError(URLError(.fileDoesNotExist))
             return
         }
 
+        let baseDirSnapshot = self.allowedBaseDirectoryURL
+        let extraDirsSnapshot = self.additionalAllowedDirectories
+
         // Resolving a path or opening an image may wait for a macOS permission prompt.
         // Keep both off the UI thread and deliver only to a still-active WebKit task.
         let id = ObjectIdentifier(task)
-        let complete: @MainActor @Sendable (URL, Data?) -> Void = { [weak self] fileURL, data in
+        let complete: @MainActor @Sendable (URL?, Data?, String?) -> Void = { [weak self] fileURL, data, etag in
             guard let self, self.imageLoads.removeValue(forKey: id) != nil else { return }
-            guard let data else {
-                task.didFailWithError(URLError(.fileDoesNotExist))
+            guard let fileURL, let data else {
+                task.didFailWithError(URLError(.noPermissionsToReadFile))
                 return
             }
-            self.respond(task: task, url: url, data: data, mimeType: self.mimeType(for: fileURL.pathExtension))
+            self.respond(
+                task: task,
+                url: url,
+                data: data,
+                mimeType: self.mimeType(for: fileURL.pathExtension),
+                cacheControl: "private, max-age=30",
+                etag: etag
+            )
         }
         let operation = BlockOperation {
-            let fileURL = Self.localImageURL(path: decodedPath, base: rawBase)
-            let data = try? Data(contentsOf: fileURL)
-            DispatchQueue.main.async { complete(fileURL, data) }
+            guard let fileURL = PreviewSecurityPolicy.resolveScopedLocalImageURL(
+                rawPath: rawPath,
+                baseDirectoryURL: baseDirSnapshot,
+                additionalAllowedDirectories: extraDirsSnapshot
+            ),
+            let rawData = try? Data(contentsOf: fileURL),
+            PreviewSecurityPolicy.isValidImagePayload(rawData, fileExtension: fileURL.pathExtension) else {
+                DispatchQueue.main.async { complete(nil, nil, nil) }
+                return
+            }
+
+            let ext = fileURL.pathExtension.lowercased()
+            let finalData: Data?
+            if ext == "svg" {
+                finalData = PreviewSecurityPolicy.sanitizeSVGData(rawData)
+            } else {
+                finalData = rawData
+            }
+            let mtime = (try? fileURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate?.timeIntervalSince1970) ?? 0
+            let etag = "\"\(Int64(mtime * 1000))-\(rawData.count)\""
+            DispatchQueue.main.async { complete(fileURL, finalData, etag) }
         }
         imageLoads[id] = operation
         imageQueue.addOperation(operation)
     }
 
-    nonisolated private static func localImageURL(path: String, base: String) -> URL {
-        if path.hasPrefix("/") || path.hasPrefix("~/") {
-            return URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL
-        }
-        let baseDir = base.isEmpty ? FileManager.default.currentDirectoryPath : base
-        return URL(fileURLWithPath: baseDir, isDirectory: true).appendingPathComponent(path).standardizedFileURL
-    }
-
-    private func respond(task: any WKURLSchemeTask, url: URL, data: Data, mimeType: String) {
-        let headers: [String: String] = [
+    private func respond(
+        task: any WKURLSchemeTask,
+        url: URL,
+        data: Data,
+        mimeType: String,
+        cacheControl: String,
+        etag: String? = nil
+    ) {
+        var headers: [String: String] = [
             "Content-Type": mimeType,
             "Content-Length": "\(data.count)",
-            "Access-Control-Allow-Origin": "*",
-            "Cache-Control": "no-cache"
+            "Cache-Control": cacheControl,
+            "X-Content-Type-Options": "nosniff"
         ]
+        if let etag {
+            headers["ETag"] = etag
+        }
         if let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers) {
             task.didReceive(response)
         }
@@ -149,7 +192,11 @@ final class MakiURLSchemeHandler: NSObject, WKURLSchemeHandler {
         case "gif": return "image/gif"
         case "webp": return "image/webp"
         case "svg": return "image/svg+xml"
-        case "heic": return "image/heic"
+        case "heic", "heif": return "image/heic"
+        case "avif": return "image/avif"
+        case "bmp": return "image/bmp"
+        case "tiff", "tif": return "image/tiff"
+        case "ico": return "image/x-icon"
         default: return "application/octet-stream"
         }
     }
@@ -163,7 +210,7 @@ public struct MakiPreviewWebView: NSViewRepresentable {
     public var onOpenMarkdownInNewWindow: ((URL) -> Void)?
 
     // Observed properties
-    private var markdown: String { session.markdownText }
+    private var markdownRevision: UInt64 { session.markdownRevision }
     private var baseDirPath: String { session.effectiveBaseDirectoryURL.path }
     private var scrollLine: Double { session.topVisibleLine }
     private var jumpToken: Int { session.jumpRequestToken }
@@ -253,7 +300,13 @@ public struct MakiPreviewWebView: NSViewRepresentable {
 
     public func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
-        config.setURLSchemeHandler(MakiURLSchemeHandler(), forURLScheme: "maki")
+        let schemeHandler = MakiURLSchemeHandler()
+        schemeHandler.updateAllowedDirectories(
+            baseDirectoryURL: session.effectiveBaseDirectoryURL,
+            additionalDirectories: [session.assetManager.stagingRootDirectory]
+        )
+        context.coordinator.schemeHandler = schemeHandler
+        config.setURLSchemeHandler(schemeHandler, forURLScheme: "maki")
         let contentController = WKUserContentController()
         // Apply the initial palette before WebKit can paint the shell or load diagram scripts.
         let resolved = settings.resolvedActiveTheme
@@ -285,9 +338,13 @@ public struct MakiPreviewWebView: NSViewRepresentable {
         coord.session = session
         coord.settings = settings
         coord.onOpenMarkdownInNewWindow = onOpenMarkdownInNewWindow
+        coord.schemeHandler?.updateAllowedDirectories(
+            baseDirectoryURL: session.effectiveBaseDirectoryURL,
+            additionalDirectories: [session.assetManager.stagingRootDirectory]
+        )
 
         coord.isDark = isDark(in: context)
-        let renderSignature = "\(markdown.hashValue)|\(baseDirPath)|\(selectedThemeID)|\(themeRevision)|\(coord.isDark)|\(fontSize)|\(lineHeight)|\(maxWidth)|\(enableKaTeX)|\(enableMermaid)|\(enableGraphviz)|\(enableMarkmap)|\(enableNomnoml)|\(plantUMLMode.rawValue)|\(plantUMLServer)|\(enableTableInlineEdit)|\(languageRevision)"
+        let renderSignature = "\(markdownRevision)|\(baseDirPath)|\(selectedThemeID)|\(themeRevision)|\(coord.isDark)|\(fontSize)|\(lineHeight)|\(maxWidth)|\(enableKaTeX)|\(enableMermaid)|\(enableGraphviz)|\(enableMarkmap)|\(enableNomnoml)|\(plantUMLMode.rawValue)|\(plantUMLServer)|\(enableTableInlineEdit)|\(languageRevision)"
 
         if renderSignature != coord.lastRenderSignature {
             coord.lastRenderSignature = renderSignature
@@ -335,6 +392,7 @@ public struct MakiPreviewWebView: NSViewRepresentable {
         var settings: AppSettingsStore
         var onOpenMarkdownInNewWindow: ((URL) -> Void)?
         weak var webView: WKWebView?
+        var schemeHandler: MakiURLSchemeHandler?
 
         var isWebReady = false
         var isDark = false
@@ -352,8 +410,34 @@ public struct MakiPreviewWebView: NSViewRepresentable {
             self.onOpenMarkdownInNewWindow = onOpenMarkdownInNewWindow
         }
 
+        public func webView(
+            _ webView: WKWebView,
+            decidePolicyFor navigationAction: WKNavigationAction,
+            decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
+        ) {
+            guard let url = navigationAction.request.url else {
+                decisionHandler(.cancel)
+                return
+            }
+            if url.scheme == "maki", url.host == "bundle" {
+                decisionHandler(.allow)
+                return
+            }
+            if navigationAction.navigationType == .linkActivated {
+                session.handleActivatedLink(
+                    href: url.absoluteString,
+                    forceNewWindow: navigationAction.modifierFlags.contains(.command),
+                    openNewWindowHandler: onOpenMarkdownInNewWindow
+                )
+            }
+            decisionHandler(.cancel)
+        }
+
         public func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard let body = message.body as? [String: Any],
+            guard message.frameInfo.isMainFrame,
+                  message.webView?.url?.scheme == "maki",
+                  message.webView?.url?.host == "bundle",
+                  let body = message.body as? [String: Any],
                   let type = body["type"] as? String else { return }
 
             switch type {
@@ -409,6 +493,13 @@ public struct MakiPreviewWebView: NSViewRepresentable {
             case "jumpToLine":
                 if let line = body["line"] as? Int {
                     session.jumpEditorToOneBasedLine(line)
+                }
+
+            case "previewScrolled":
+                if settings.syncScrollEnabled,
+                   let line = (body["line"] as? Double) ?? (body["line"] as? Int).map(Double.init) {
+                    lastSyncedLine = line
+                    session.handlePreviewScrolled(toSourceLine: line)
                 }
 
             case "copyText":

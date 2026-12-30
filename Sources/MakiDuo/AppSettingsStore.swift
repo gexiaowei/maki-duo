@@ -160,6 +160,18 @@ public final class AppSettingsStore {
         didSet { defaults.set(previewTableInlineEditEnabled, forKey: "maki.previewTableInlineEditEnabled") }
     }
 
+    public var autoCheckUpdatesOnLaunch: Bool {
+        didSet { defaults.set(autoCheckUpdatesOnLaunch, forKey: "maki.autoCheckUpdatesOnLaunch") }
+    }
+
+    public var skippedUpdateVersion: String {
+        didSet { defaults.set(skippedUpdateVersion, forKey: "maki.skippedUpdateVersion") }
+    }
+
+    public var lastAutoUpdateCheckTimestamp: Double {
+        didSet { defaults.set(lastAutoUpdateCheckTimestamp, forKey: "maki.lastAutoUpdateCheckTimestamp") }
+    }
+
     public var imageUploadConfig: ImageUploadConfig {
         didSet {
             if let data = try? JSONEncoder().encode(imageUploadConfig) {
@@ -246,6 +258,9 @@ public final class AppSettingsStore {
         self.smartPasteAutoLinkURL = d.object(forKey: "maki.smartPasteAutoLinkURL") as? Bool ?? true
         self.smartPasteDownloadRemoteImages = d.object(forKey: "maki.smartPasteDownloadRemoteImages") as? Bool ?? false
         self.previewTableInlineEditEnabled = d.object(forKey: "maki.previewTableInlineEditEnabled") as? Bool ?? true
+        self.autoCheckUpdatesOnLaunch = d.object(forKey: "maki.autoCheckUpdatesOnLaunch") as? Bool ?? true
+        self.skippedUpdateVersion = d.string(forKey: "maki.skippedUpdateVersion") ?? ""
+        self.lastAutoUpdateCheckTimestamp = d.object(forKey: "maki.lastAutoUpdateCheckTimestamp") as? Double ?? 0
         if let uploadData = d.data(forKey: "maki.imageUploadConfig"),
            let decodedUpload = try? JSONDecoder().decode(ImageUploadConfig.self, from: uploadData) {
             self.imageUploadConfig = decodedUpload

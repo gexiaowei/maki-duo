@@ -132,7 +132,10 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
     }
 
     public func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let body = message.body as? [String: Any],
+        guard message.frameInfo.isMainFrame,
+              message.webView?.url?.scheme == "maki",
+              message.webView?.url?.host == "bundle",
+              let body = message.body as? [String: Any],
               let type = body["type"] as? String else { return }
 
         switch type {
@@ -159,6 +162,22 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
 
         default:
             break
+        }
+    }
+
+    public func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
+    ) {
+        guard let url = navigationAction.request.url else {
+            decisionHandler(.cancel)
+            return
+        }
+        if url.scheme == "maki", url.host == "bundle" {
+            decisionHandler(.allow)
+        } else {
+            decisionHandler(.cancel)
         }
     }
 
@@ -319,6 +338,7 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
                 title: session.displayTitle,
                 meta: meta,
                 baseDirectoryURL: session.effectiveBaseDirectoryURL,
+                additionalAllowedDirectories: [session.assetManager.stagingRootDirectory],
                 settings: settings
             )
             try standaloneHTML.write(to: destinationURL, atomically: true, encoding: .utf8)
@@ -349,7 +369,12 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
         let exportWidth: CGFloat = max(840, CGFloat(settings.maxContentWidth) + 96)
 
         let config = WKWebViewConfiguration()
-        config.setURLSchemeHandler(MakiURLSchemeHandler(), forURLScheme: "maki")
+        let schemeHandler = MakiURLSchemeHandler()
+        schemeHandler.updateAllowedDirectories(
+            baseDirectoryURL: session.effectiveBaseDirectoryURL,
+            additionalDirectories: [session.assetManager.stagingRootDirectory]
+        )
+        config.setURLSchemeHandler(schemeHandler, forURLScheme: "maki")
         let ucc = WKUserContentController()
         ucc.add(self, name: "makiBridge")
         config.userContentController = ucc
@@ -555,6 +580,7 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
         title: String,
         meta: SnapshotMeta,
         baseDirectoryURL: URL,
+        additionalAllowedDirectories: [URL],
         settings: AppSettingsStore
     ) -> String {
         let assetsDir = MakiResourceLocator.previewAssetsDirectory()
@@ -595,18 +621,27 @@ public final class DocumentExporter: NSObject, WKScriptMessageHandler, WKNavigat
                 let queryStr = rawQueryStr.replacingOccurrences(of: "&amp;", with: "&")
                 if let comps = URLComponents(string: "maki://local/?\(queryStr)"),
                    let rawPath = comps.queryItems?.first(where: { $0.name == "path" })?.value {
-                    let decoded = rawPath.removingPercentEncoding ?? rawPath
-                    let fileURL: URL = decoded.hasPrefix("/")
-                        ? URL(fileURLWithPath: decoded)
-                        : baseDirectoryURL.appendingPathComponent(decoded).standardizedFileURL
-                    if let imgData = try? Data(contentsOf: fileURL) {
+                    if let fileURL = PreviewSecurityPolicy.resolveScopedLocalImageURL(
+                        rawPath: rawPath,
+                        baseDirectoryURL: baseDirectoryURL,
+                        additionalAllowedDirectories: additionalAllowedDirectories
+                    ),
+                    let rawData = try? Data(contentsOf: fileURL),
+                    PreviewSecurityPolicy.isValidImagePayload(rawData, fileExtension: fileURL.pathExtension) {
                         let ext = fileURL.pathExtension.lowercased()
+                        let imgData = (ext == "svg") ? (PreviewSecurityPolicy.sanitizeSVGData(rawData) ?? Data()) : rawData
+                        guard !imgData.isEmpty else { continue }
                         let mime: String = {
                             switch ext {
                             case "jpg", "jpeg": return "image/jpeg"
                             case "gif": return "image/gif"
                             case "webp": return "image/webp"
                             case "svg": return "image/svg+xml"
+                            case "bmp": return "image/bmp"
+                            case "avif": return "image/avif"
+                            case "heic", "heif": return "image/heic"
+                            case "tiff", "tif": return "image/tiff"
+                            case "ico": return "image/x-icon"
                             default: return "image/png"
                             }
                         }()

@@ -150,6 +150,49 @@ public struct MarkdownLintReport: Equatable, Sendable {
 }
 
 public enum MarkdownLinter {
+    // Thread-safe TTL cache for local link file-existence probes so network / iCloud paths don't stall typing lints
+    private final class FileExistenceCache: @unchecked Sendable {
+        private struct Entry {
+            let exists: Bool
+            let timestamp: TimeInterval
+        }
+        private let lock = NSLock()
+        private var entries: [String: Entry] = [:]
+        private let ttlSeconds: TimeInterval = 3.0
+
+        func fileExists(atPath path: String) -> Bool {
+            let now = ProcessInfo.processInfo.systemUptime
+            lock.lock()
+            if let hit = entries[path], (now - hit.timestamp) <= ttlSeconds {
+                lock.unlock()
+                return hit.exists
+            }
+            lock.unlock()
+
+            let exists = FileManager.default.fileExists(atPath: path)
+
+            lock.lock()
+            if entries.count > 2048 {
+                entries.removeAll(keepingCapacity: true)
+            }
+            entries[path] = Entry(exists: exists, timestamp: now)
+            lock.unlock()
+            return exists
+        }
+
+        func invalidateAll() {
+            lock.lock()
+            entries.removeAll()
+            lock.unlock()
+        }
+    }
+
+    private static let fileExistenceCache = FileExistenceCache()
+
+    /// Clears cached local-link existence results (e.g., after file save, asset import, or file creation).
+    public static func invalidateFileExistenceCache() {
+        fileExistenceCache.invalidateAll()
+    }
     private static let diagramLanguages: Set<String> = [
         "mermaid", "dot", "graphviz", "nomnoml", "markmap", "plantuml", "puml"
     ]
@@ -705,7 +748,7 @@ public enum MarkdownLinter {
                         } else {
                             resolvedURL = baseDir.appendingPathComponent(decoded).standardizedFileURL
                         }
-                        if !FileManager.default.fileExists(atPath: resolvedURL.path) {
+                        if !fileExistenceCache.fileExists(atPath: resolvedURL.path) {
                             diagnostics.append(MarkdownDiagnostic(
                                 ruleID: .brokenLocalLink,
                                 severity: .warning,

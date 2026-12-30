@@ -16,6 +16,10 @@ final class MakiAppDelegate: NSObject, NSApplicationDelegate {
             NSApp.applicationIconImage = appIcon
         }
         NSApp.activate(ignoringOtherApps: true)
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            UpdateCheckController.shared.performLaunchCheckIfNeeded(settings: AppSettingsStore.shared)
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -77,6 +81,14 @@ struct MakiMenuCommands: Commands {
 
     var body: some Commands {
         let _ = settings.languageRevision
+
+        // App Menu: Check for Updates…
+        CommandGroup(after: .appInfo) {
+            Button(L10n.tr("menu.app.check_updates")) {
+                UpdateCheckController.shared.checkForUpdates(userInitiated: true, settings: settings)
+            }
+            .disabled(UpdateCheckController.shared.isChecking)
+        }
 
         // File Menu
         CommandGroup(replacing: .newItem) {

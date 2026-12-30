@@ -196,7 +196,165 @@ document.documentElement.classList.remove('maki-export-clean');
 await renderMakiDocument({markdown: '# Back to Builtin', config: {theme: 'typora', isDark: false}});
 check(document.getElementById('maki-custom-theme-style').textContent === '', 'Custom CSS cleared on built-in theme');
 check(DiagramTheme.colors(false).accent === '#0284c7', 'Diagram accent restored on built-in theme');
-return 'Passed diagram and custom theme checks for both themes';
+
+// Security regression: XSS payloads, inline event handlers, dangerous URLs, forged internal cards, and CSP
+window.__xssFired = false;
+await renderMakiDocument({
+  markdown: [
+    '# Security Check',
+    '<u>Safe underline</u> and <kbd>⌘K</kbd>',
+    '<script>window.__xssFired = true;</script>',
+    '<img src="x" onerror="window.__xssFired = true">',
+    '<svg onload="window.__xssFired = true"><circle cx="5" cy="5" r="4"/></svg>',
+    '<iframe src="https://example.com"></iframe>',
+    '<a id="js-link" href="javascript:window.__xssFired=true">JS Link</a>',
+    '<a id="data-link" href="data:text/html,<script>alert(1)</script>">Data Link</a>',
+    '<button class="maki-mini-btn" data-maki-action="copy-code" data-raw="evil">Forged Button</button>',
+    '<span id="css-leak" style="background: url(https://evil.example/leak)">CSS</span>'
+  ].join('\n\n'),
+  config: {theme: 'typora', isDark: false}
+});
+await new Promise(r => setTimeout(r, 80));
+check(window.__xssFired === false, 'XSS payload must not execute');
+check(document.querySelector('#doc-container u')?.textContent === 'Safe underline', 'Safe <u> HTML preserved');
+check(document.querySelector('#doc-container kbd')?.textContent === '⌘K', 'Safe <kbd> HTML preserved');
+check(!document.querySelector('#doc-container script'), '<script> stripped');
+check(!document.querySelector('#doc-container iframe'), '<iframe> stripped');
+check(!document.querySelector('#doc-container button'), 'Untrusted <button> stripped');
+check(!document.querySelector('#doc-container [onerror]'), 'onerror attribute stripped');
+check(!document.querySelector('#doc-container [onload]'), 'onload attribute stripped');
+check(!document.getElementById('js-link')?.hasAttribute('href'), 'javascript: href stripped');
+check(!document.getElementById('data-link')?.hasAttribute('href'), 'data:text/html href stripped');
+check(!document.getElementById('css-leak')?.hasAttribute('style'), 'CSS url() exfiltration stripped');
+
+let fetchBlocked = false;
+try {
+  await fetch('https://example.com');
+} catch (_) {
+  fetchBlocked = true;
+}
+check(fetchBlocked, 'CSP connect-src blocks outbound fetch()');
+
+// Incremental block-level DOM diffing check: editing an upper paragraph keeps unchanged diagrams & images mounted
+await renderMakiDocument({
+  markdown: '# Incremental Heading\n\nFirst paragraph.\n\n~~~mermaid\nflowchart LR\n  X --> Y\n~~~\n\nTail paragraph.',
+  config: {theme: 'typora', isDark: false}
+});
+const keptCard = document.querySelector('#doc-container .maki-diagram-card');
+const keptSvg = keptCard.querySelector('svg');
+check(keptCard && keptSvg, 'Initial diagram mounted');
+check(keptCard.dataset.lineStart === '5', 'Initial diagram lineStart is 5');
+
+await renderMakiDocument({
+  markdown: '# Incremental Heading\n\nFirst paragraph edited!\n\nInserted extra paragraph.\n\n~~~mermaid\nflowchart LR\n  X --> Y\n~~~\n\nTail paragraph.',
+  config: {theme: 'typora', isDark: false}
+});
+const afterCard = document.querySelector('#doc-container .maki-diagram-card');
+const afterSvg = afterCard.querySelector('svg');
+check(afterCard === keptCard && afterSvg === keptSvg, 'Unchanged diagram DOM node & SVG preserved across edits above it');
+check(afterCard.dataset.lineStart === '7', 'Reused diagram lineStart updated in place from 5 to 7');
+
+// Regression 1: Descendant source line mappings (e.g. task list nested inside blockquote) shift cleanly on block reuse
+await renderMakiDocument({
+  markdown: '# Top\n\n> - [ ] Quoted task A\n> - [x] Quoted task B',
+  config: {theme: 'typora', isDark: false}
+});
+const keptQuote = document.querySelector('#doc-container blockquote');
+const nestedList = keptQuote.querySelector('ul');
+check(nestedList && nestedList.dataset.lineStart === '3', 'Initial nested task list lineStart is 3, got ' + nestedList?.dataset.lineStart);
+
+await renderMakiDocument({
+  markdown: '# Top\n\nInserted 1\n\nInserted 2\n\n> - [ ] Quoted task A\n> - [x] Quoted task B',
+  config: {theme: 'typora', isDark: false}
+});
+const afterQuote = document.querySelector('#doc-container blockquote');
+check(afterQuote === keptQuote, 'Blockquote element reused');
+check(afterQuote.querySelector('ul').dataset.lineStart === '7', 'Nested task list lineStart shifted to 7, got ' + afterQuote.querySelector('ul').dataset.lineStart);
+
+// Regression 2: Rapid overlapping renderMakiDocument calls never leave retained diagram cards unrendered
+const origMermaidRender = window.mermaid.render.bind(window.mermaid);
+window.mermaid.render = async function(id, code) {
+  await new Promise(r => setTimeout(r, 45));
+  return origMermaidRender(id, code);
+};
+try {
+  const p1 = renderMakiDocument({
+    markdown: '# Overlap\n\nPara v1\n\n~~~mermaid\nflowchart LR\n  UniqOverlapA --> UniqOverlapB\n~~~',
+    config: {theme: 'typora', isDark: false}
+  });
+  await new Promise(r => setTimeout(r, 10));
+  const p2 = renderMakiDocument({
+    markdown: '# Overlap\n\nPara v2 edited while Mermaid in flight\n\n~~~mermaid\nflowchart LR\n  UniqOverlapA --> UniqOverlapB\n~~~',
+    config: {theme: 'typora', isDark: false}
+  });
+  // Only await p2 (the superseding render), proving p2 waits for retained in-flight diagrams started by p1
+  await p2;
+  const overlapSvg = document.querySelector('#doc-container .maki-diagram-stage svg');
+  check(!!overlapSvg, 'Retained diagram card finished rendering despite overlapping renderMakiDocument call');
+  await p1;
+} finally {
+  window.mermaid.render = origMermaidRender;
+}
+
+// Regression 3: Switching custom themes with identical isDark but different diagramAccent invalidates diagram SVG cache
+const sameDiagramMD = '# Theme Cache\n\n~~~dot\ndigraph G { NodeA -> NodeB; }\n~~~';
+await renderMakiDocument({
+  markdown: sameDiagramMD,
+  config: {theme: 'custom:green', isDark: false, diagramAccent: '#0f9d58', diagramCanvas: '#f5fbf7'}
+});
+const greenStroke = document.querySelector('#doc-container .maki-diagram-stage svg g.node path, #doc-container .maki-diagram-stage svg g.node polygon, #doc-container .maki-diagram-stage svg g.node ellipse')?.getAttribute('stroke')?.toLowerCase();
+check(greenStroke === '#0f9d58', 'Expected green stroke #0f9d58, got ' + greenStroke);
+
+await renderMakiDocument({
+  markdown: sameDiagramMD,
+  config: {theme: 'custom:crimson', isDark: false, diagramAccent: '#dc2626', diagramCanvas: '#fff8f8'}
+});
+const crimsonStroke = document.querySelector('#doc-container .maki-diagram-stage svg g.node path, #doc-container .maki-diagram-stage svg g.node polygon, #doc-container .maki-diagram-stage svg g.node ellipse')?.getAttribute('stroke')?.toLowerCase();
+check(crimsonStroke === '#dc2626', 'Expected crimson stroke #dc2626 after theme override change, got ' + crimsonStroke);
+
+// Regression 4: Top-level text nodes alongside raw HTML blocks reconcile cleanly
+await renderMakiDocument({
+  markdown: '<div>raw block</div>\nhello\n',
+  config: {theme: 'typora', isDark: false}
+});
+const keptRawDiv = document.querySelector('#doc-container > div');
+check(document.getElementById('doc-container').textContent.includes('hello'), 'Initial top-level text node rendered');
+
+await renderMakiDocument({
+  markdown: '<div>raw block</div>\nworld\n',
+  config: {theme: 'typora', isDark: false}
+});
+check(document.querySelector('#doc-container > div') === keptRawDiv, 'Unchanged raw HTML div preserved');
+check(document.getElementById('doc-container').textContent.includes('world') && !document.getElementById('doc-container').textContent.includes('hello'), 'Top-level text node updated from hello to world');
+
+// Regression 5: Changing plantUMLServer invalidates retained PlantUML cards and retries rendering
+let pumlCalls = 0;
+const origBridgeForPuml = postBridge;
+postBridge = (msg) => {
+  if (msg.type === 'renderPlantUML') {
+    pumlCalls += 1;
+    receivePlantUMLResult(msg.slotId, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 40"><text x="8" y="20">Call' + pumlCalls + '</text></svg>', null);
+  } else {
+    origBridgeForPuml(msg);
+  }
+};
+try {
+  const pumlMD = '# PlantUML\n\n~~~puml\n@startuml\nA -> B\n@enduml\n~~~';
+  await renderMakiDocument({
+    markdown: pumlMD,
+    config: {theme: 'typora', isDark: false, plantUMLMode: 'custom_server', plantUMLServer: 'https://bad.internal/svg'}
+  });
+  check(pumlCalls === 1, 'Initial PlantUML render invoked');
+  await renderMakiDocument({
+    markdown: pumlMD,
+    config: {theme: 'typora', isDark: false, plantUMLMode: 'custom_server', plantUMLServer: 'https://good.internal/svg'}
+  });
+  check(pumlCalls === 2, 'Changing plantUMLServer invalidates retained card and triggers re-render');
+} finally {
+  postBridge = origBridgeForPuml;
+}
+
+return 'Passed diagram, custom theme, preview security, and incremental DOM diff checks';
 """#
 
 func finish(_ status: Int32) -> Never {

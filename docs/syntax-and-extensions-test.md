@@ -250,7 +250,7 @@ CREATE TABLE orders (
 
 ```bash
 # 运行核心单元测试并构建原生 .app
-swift run MakiDuoTestRunner && ./scripts/build-app.sh
+swift test && ./scripts/build-app.sh
 ```
 
 波浪线围栏（`~~~json`）：

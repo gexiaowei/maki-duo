@@ -66,6 +66,13 @@
     .icon-btn { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; color: var(--muted); transition: color .2s, background .2s; }
     .icon-btn:hover { color: var(--text); background: var(--surface-2); }
     .icon-btn svg { width: 20px; height: 20px; }
+    .lang-btn {
+      appearance: none; cursor: pointer; height: 32px; padding: 0 11px; border-radius: 999px;
+      font: 600 12.5px var(--sans); letter-spacing: .02em; color: var(--muted);
+      background: var(--surface); border: 1px solid var(--border-strong);
+      transition: color .2s, background .2s, border-color .2s;
+    }
+    .lang-btn:hover { color: var(--text); background: var(--surface-2); border-color: rgba(255,255,255,.26); }
     @media (max-width: 860px) { .nav-links { display: none; } }
 
     /* ---------- Buttons ---------- */
@@ -600,17 +607,18 @@
   <!-- ============ NAV ============ -->
   <header class="nav" id="nav">
     <div class="wrap">
-      <a class="brand" href="#top" aria-label="Maki Duo 首页"><img src="app-icon.png" alt="" width="28" height="28">Maki Duo <small>手卷双生</small></a>
-      <nav class="nav-links" aria-label="页面导航">
-        <a href="#features">特性</a>
-        <a href="#export">导出</a>
-        <a href="#themes">主题</a>
-        <a href="#shortcuts">快捷键</a>
-        <a href="#faq">常见问题</a>
+      <a class="brand" href="#top" aria-label="Maki Duo"><img src="app-icon.png" alt="" width="28" height="28">Maki Duo <small data-i18n="brand.sub">手卷双生</small></a>
+      <nav class="nav-links" aria-label="Navigation">
+        <a href="#features" data-i18n="nav.features">特性</a>
+        <a href="#export" data-i18n="nav.export">导出</a>
+        <a href="#themes" data-i18n="nav.themes">主题</a>
+        <a href="#shortcuts" data-i18n="nav.shortcuts">快捷键</a>
+        <a href="#faq" data-i18n="nav.faq">常见问题</a>
       </nav>
       <div class="nav-cta">
-        <a class="icon-btn" href="https://github.com/gexiaowei/maki-duo" aria-label="GitHub 仓库"><svg><use href="#i-github"/></svg></a>
-        <a class="btn btn-primary btn-sm" href="#download"><svg><use href="#i-apple"/></svg>下载</a>
+        <button type="button" class="lang-btn" id="lang-toggle" aria-label="Switch to English">EN</button>
+        <a class="icon-btn" href="https://github.com/gexiaowei/maki-duo" aria-label="GitHub"><svg><use href="#i-github"/></svg></a>
+        <a class="btn btn-primary btn-sm" href="#download"><svg><use href="#i-apple"/></svg><span data-i18n="nav.download">下载</span></a>
       </div>
     </div>
   </header>
@@ -619,17 +627,17 @@
     <!-- ============ HERO ============ -->
     <section class="hero">
       <div class="wrap">
-        <a class="pill" id="release-pill" href="https://github.com/gexiaowei/maki-duo/releases/latest"><b id="release-tag">v1.0</b><span>正式发布 · 原生 macOS · 开源免费</span><span class="arrow">→</span></a>
-        <h1><span class="line">一卷在手，</span><span class="line grad-text">文图双生。</span></h1>
-        <p class="lead">为程序设计而生的原生 macOS 双屏 Markdown 编辑器。左边写文字，右边实时生成架构图、时序图与公式；<strong>Mermaid、Graphviz、PlantUML、KaTeX 全离线渲染</strong>，写完一键导出长卷 PDF、单文件 HTML 与高清长图。</p>
+        <a class="pill" id="release-pill" href="https://github.com/gexiaowei/maki-duo/releases/latest"><b id="release-tag">v1.0</b><span data-i18n="hero.pill">正式发布 · 原生 macOS · 开源免费</span><span class="arrow">→</span></a>
+        <h1 data-i18n-html="hero.title"><span class="line">一卷在手，</span><span class="line grad-text">文图双生。</span></h1>
+        <p class="lead" data-i18n-html="hero.lead">为程序设计而生的原生 macOS 双屏 Markdown 编辑器。左边写文字，右边实时生成架构图、时序图与公式；<strong>Mermaid、Graphviz、PlantUML、KaTeX 全离线渲染</strong>，写完一键导出长卷 PDF、单文件 HTML 与高清长图。</p>
         <div class="cta">
           <a class="btn btn-primary" id="hero-dl" href="https://github.com/gexiaowei/maki-duo/releases/latest"><svg><use href="#i-apple"/></svg><span>下载 Apple Silicon 版</span></a>
           <a class="btn btn-ghost" id="hero-dl-alt" href="https://github.com/gexiaowei/maki-duo/releases/latest"><svg><use href="#i-apple"/></svg><span>Intel 版</span></a>
         </div>
         <div class="meta">
-          <span><svg><use href="#i-check"/></svg>macOS 14 Sonoma 及以上</span>
-          <span><svg><use href="#i-check"/></svg>Apple Silicon / Intel 独立安装包</span>
-          <span><svg><use href="#i-check"/></svg>MIT 开源免费</span>
+          <span><svg><use href="#i-check"/></svg><em style="font-style:normal" data-i18n="hero.meta1">macOS 14 Sonoma 及以上</em></span>
+          <span><svg><use href="#i-check"/></svg><em style="font-style:normal" data-i18n="hero.meta2">Apple Silicon / Intel 独立安装包</em></span>
+          <span><svg><use href="#i-check"/></svg><em style="font-style:normal" data-i18n="hero.meta3">MIT 开源免费</em></span>
         </div>
 
         <div class="stage">
@@ -644,17 +652,17 @@
             </div>
             <aside class="win-side">
               <div class="side-inner">
-                <div class="seg" aria-hidden="true"><span class="on">大纲</span><span>检查</span></div>
-                <div class="side-search" aria-hidden="true"><svg><use href="#i-search"/></svg>过滤大纲</div>
-                <div class="outline-head" aria-hidden="true"><span>大纲</span><span>7 节</span></div>
+                <div class="seg" aria-hidden="true"><span class="on" data-i18n="demo.tab_outline">大纲</span><span data-i18n="demo.tab_lint">检查</span></div>
+                <div class="side-search" aria-hidden="true"><svg><use href="#i-search"/></svg><span data-i18n="demo.filter">过滤大纲</span></div>
+                <div class="outline-head" aria-hidden="true"><span data-i18n="demo.tab_outline">大纲</span><span data-i18n="demo.sections">7 节</span></div>
                 <ul class="outline" id="outline">
-                  <li class="h1"><button type="button" data-go="s0" class="active">订单服务拆分方案</button></li>
-                  <li class="sub"><button type="button" data-go="s1">1. 背景与目标</button></li>
-                  <li class="sub"><button type="button" data-go="s2">2. 下单主流程</button></li>
-                  <li class="sub"><button type="button" data-go="s3">3. 服务间时序</button></li>
-                  <li class="sub"><button type="button" data-go="s4">4. 接口定义</button></li>
-                  <li class="sub"><button type="button" data-go="s5">5. 方案对比</button></li>
-                  <li class="sub"><button type="button" data-go="s6">6. 评审清单</button></li>
+                  <li class="h1"><button type="button" data-go="s0" class="active" data-i18n="demo.s0">订单服务拆分方案</button></li>
+                  <li class="sub"><button type="button" data-go="s1" data-i18n="demo.s1">1. 背景与目标</button></li>
+                  <li class="sub"><button type="button" data-go="s2" data-i18n="demo.s2">2. 下单主流程</button></li>
+                  <li class="sub"><button type="button" data-go="s3" data-i18n="demo.s3">3. 服务间时序</button></li>
+                  <li class="sub"><button type="button" data-go="s4" data-i18n="demo.s4">4. 接口定义</button></li>
+                  <li class="sub"><button type="button" data-go="s5" data-i18n="demo.s5">5. 方案对比</button></li>
+                  <li class="sub"><button type="button" data-go="s6" data-i18n="demo.s6">6. 评审清单</button></li>
                 </ul>
               </div>
             </aside>
@@ -746,24 +754,24 @@
                     </ul>
                   </div>
                 </div></div>
-                <div class="status" aria-hidden="true"><span><svg><use href="#i-shield"/></svg>语法正常</span><span id="task-count">评审 2 / 4</span></div>
+                <div class="status" aria-hidden="true"><span><svg><use href="#i-shield"/></svg><em style="font-style:normal" data-i18n="demo.syntax_ok">语法正常</em></span><span id="task-count">评审 2 / 4</span></div>
               </div>
             </div>
           </div>
         </div>
         <div class="try" aria-hidden="true">
-          <b>这是可以操作的演示：</b>
-          <span><svg><use href="#i-bolt"/></svg>右上角切换三种视图</span>
-          <span><svg><use href="#i-bolt"/></svg>左上角收起 / 展开大纲</span>
-          <span><svg><use href="#i-bolt"/></svg>点大纲跳转</span>
-          <span><svg><use href="#i-bolt"/></svg>勾选评审清单</span>
+          <b data-i18n="try.lead">这是可以操作的演示：</b>
+          <span><svg><use href="#i-bolt"/></svg><em style="font-style:normal" data-i18n="try.t1">右上角切换三种视图</em></span>
+          <span><svg><use href="#i-bolt"/></svg><em style="font-style:normal" data-i18n="try.t2">左上角收起 / 展开大纲</em></span>
+          <span><svg><use href="#i-bolt"/></svg><em style="font-style:normal" data-i18n="try.t3">点大纲跳转</em></span>
+          <span><svg><use href="#i-bolt"/></svg><em style="font-style:normal" data-i18n="try.t4">勾选评审清单</em></span>
         </div>
       </div>
     </section>
 
     <!-- ============ ENGINES ============ -->
     <div class="engines wrap reveal">
-      <p>内置渲染引擎 · 全部离线运行</p>
+      <p data-i18n="engines.label">内置渲染引擎 · 全部离线运行</p>
       <div class="engine-row">
         <span><i></i>Mermaid</span><span><i></i>Graphviz</span><span><i></i>PlantUML</span><span><i></i>Nomnoml</span><span><i></i>Markmap</span><span><i></i>KaTeX</span><span><i></i>highlight.js</span>
       </div>
@@ -774,8 +782,8 @@
       <div class="wrap">
         <div class="sec-head reveal">
           <span class="eyebrow">Features</span>
-          <h2>写技术方案需要的，<br><span class="grad-text">都在这里。</span></h2>
-          <p>不是又一个通用 Markdown 编辑器。每一项能力，都来自「写方案 → 画图 → 评审」这条真实的工作流。</p>
+          <h2 data-i18n-html="feat.head">写技术方案需要的，<br><span class="grad-text">都在这里。</span></h2>
+          <p data-i18n="feat.sub">不是又一个通用 Markdown 编辑器。每一项能力，都来自「写方案 → 画图 → 评审」这条真实的工作流。</p>
         </div>
 
         <div class="bento">
@@ -811,8 +819,8 @@
               </svg>
               <div class="engine-tags"><span>sequenceDiagram</span><span>markmap</span></div>
             </div>
-            <h3>图表，是一等公民</h3>
-            <p>流程图、时序图、ER 图、状态机、依赖拓扑、脑图——用文本描述，立刻看到结果。深浅色都保持高对比度，双击无级缩放，每张图都能复制 2x PNG 或导出 SVG。</p>
+            <h3 data-i18n="feat.c1.t">图表，是一等公民</h3>
+            <p data-i18n="feat.c1.d">流程图、时序图、ER 图、状态机、依赖拓扑、脑图——用文本描述，立刻看到结果。深浅色都保持高对比度，双击无级缩放，每张图都能复制 2x PNG 或导出 SVG。</p>
           </article>
 
           <!-- Sync -->
@@ -829,8 +837,8 @@
                 <div class="band"></div><span class="lbl">PREVIEW</span>
               </div>
             </div>
-            <h3>双屏同步滚动</h3>
-            <p>左边源码实时染色，右边离线渲染，按源码行号精准对齐。<kbd>⇧⌘P</kbd> 还能把预览投到副屏。</p>
+            <h3 data-i18n="feat.c2.t">双屏同步滚动</h3>
+            <p data-i18n-html="feat.c2.d">左边源码实时染色，右边离线渲染，按源码行号精准对齐。<kbd>⇧⌘P</kbd> 还能把预览投到副屏。</p>
           </article>
 
           <!-- Resilient -->
@@ -840,10 +848,10 @@
 <div>  A[下单] <span class="c-ar">--&gt;</span> B{库存}</div>
 <div>  B <span class="c-ar">--</span> 成功 <span class="c-ar">--&gt;</span> <span class="err">C[创建订</span></div>
 <div class="c-dim">  B -- 失败 --&gt; X</div>
-              <div class="toast"><svg><use href="#i-warn"/></svg>第 3 行语法未完成，已保留上一帧图表</div>
+              <div class="toast"><svg><use href="#i-warn"/></svg><span data-i18n="feat.c3.toast">第 3 行语法未完成，已保留上一帧图表</span></div>
             </div>
-            <h3>防炸屏容错</h3>
-            <p>括号还没闭合？自动保留上一帧有效图表，页面不跳动，只在底部给一行轻提示。</p>
+            <h3 data-i18n="feat.c3.t">防炸屏容错</h3>
+            <p data-i18n="feat.c3.d">括号还没闭合？自动保留上一帧有效图表，页面不跳动，只在底部给一行轻提示。</p>
           </article>
 
           <!-- Table -->
@@ -855,10 +863,10 @@
                 <tr><td>单体扩容</td><td class="sel">320ms</td><td>低</td></tr>
                 <tr><td>服务拆分</td><td class="sel">&lt;200ms</td><td>中</td></tr>
               </table>
-              <div class="ok-badge">✓ 已回写源码 · 第 42–45 行</div>
+              <div class="ok-badge" data-i18n="feat.c4.badge">✓ 已回写源码 · 第 42–45 行</div>
             </div>
-            <h3>可视化表格编辑</h3>
-            <p>在预览里直接增删行列、调整对齐，改动实时回写源码，不再手敲竖线。</p>
+            <h3 data-i18n="feat.c4.t">可视化表格编辑</h3>
+            <p data-i18n="feat.c4.d">在预览里直接增删行列、调整对齐，改动实时回写源码，不再手敲竖线。</p>
           </article>
 
           <!-- Palette -->
@@ -874,18 +882,18 @@
                 </ul>
               </div>
             </div>
-            <h3>命令面板</h3>
-            <p><kbd>⇧⌘K</kbd> 搜索任意操作，还能自定义片段、文本替换和 Shell 命令。</p>
+            <h3 data-i18n="feat.c5.t">命令面板</h3>
+            <p data-i18n-html="feat.c5.d"><kbd>⇧⌘K</kbd> 搜索任意操作，还能自定义片段、文本替换和 Shell 命令。</p>
           </article>
 
           <!-- Paste -->
           <article class="card reveal">
             <div class="illus il-paste" aria-hidden="true">
-              <div class="drop"><div class="thumb"></div>拖入或粘贴图片</div>
+              <div class="drop"><div class="thumb"></div><span data-i18n="feat.c6.drop">拖入或粘贴图片</span></div>
               <div class="md-line">![架构图](<b>./assets/arch-01.png</b>)</div>
             </div>
-            <h3>贴图不再头疼</h3>
-            <p>粘贴或拖入图片自动落盘并插入相对路径；也可对接 PicGo / PicList 一键上传图床。</p>
+            <h3 data-i18n="feat.c6.t">贴图不再头疼</h3>
+            <p data-i18n="feat.c6.d">粘贴或拖入图片自动落盘并插入相对路径；也可对接 PicGo / PicList 一键上传图床。</p>
           </article>
 
           <!-- Links -->
@@ -904,8 +912,8 @@
                 <div class="fnode new" style="left:77%;top:10px">+ payment.md</div>
               </div>
             </div>
-            <h3>不用打开文件夹，链接也能串起来</h3>
-            <p>双击一个 <code>.md</code> 就能写。点击 <code>./other.md</code> 在当前窗口跳转，顶栏有 ◀ / ▶ 历史栈；目标文件不存在时一键创建。</p>
+            <h3 data-i18n="feat.c7.t">不用打开文件夹，链接也能串起来</h3>
+            <p data-i18n-html="feat.c7.d">双击一个 <code>.md</code> 就能写。点击 <code>./other.md</code> 在当前窗口跳转，顶栏有 ◀ / ▶ 历史栈；目标文件不存在时一键创建。</p>
           </article>
         </div>
       </div>
@@ -916,8 +924,8 @@
       <div class="wrap">
         <div class="sec-head reveal">
           <span class="eyebrow">Export</span>
-          <h2>写完，<span class="grad-text">一键发出去。</span></h2>
-          <p>按下 <span class="kbd">⇧⌘E</span>，选一种格式。所有导出都在本机完成，不上传、不联网，贴进飞书、钉钉、企业微信就能评审。</p>
+          <h2 data-i18n-html="exp.head">写完，<span class="grad-text">一键发出去。</span></h2>
+          <p data-i18n-html="exp.sub">按下 <span class="kbd">⇧⌘E</span>，选一种格式。所有导出都在本机完成，不上传、不联网，贴进飞书、钉钉、企业微信就能评审。</p>
         </div>
         <div class="exports">
           <article class="card reveal">
@@ -926,24 +934,24 @@
                 <div class="pl h"></div><div class="pl"></div><div class="pl" style="width:80%"></div><div class="pd"></div><div class="pl"></div><div class="pl" style="width:70%"></div><div class="pd"></div><div class="pl"></div><div class="pl" style="width:86%"></div><div class="pl" style="width:60%"></div><div class="pd"></div><div class="pl"></div>
                 <div class="pl h"></div><div class="pl"></div><div class="pl" style="width:80%"></div><div class="pd"></div><div class="pl"></div><div class="pl" style="width:70%"></div><div class="pd"></div><div class="pl"></div><div class="pl" style="width:86%"></div><div class="pl" style="width:60%"></div><div class="pd"></div><div class="pl"></div>
               </div></div>
-              <span class="ex-badge b1">无断页长卷</span>
-              <span class="ex-badge b2">或 A4 分页</span>
+              <span class="ex-badge b1" data-i18n="exp.c1.b1">无断页长卷</span>
+              <span class="ex-badge b2" data-i18n="exp.c1.b2">或 A4 分页</span>
             </div>
-            <h3>PDF 长卷 / A4</h3>
-            <p>连续无断页长卷，超长流程图绝不被截断；也可选择标准 A4 分页，并自动生成目录。</p>
+            <h3 data-i18n="exp.c1.t">PDF 长卷 / A4</h3>
+            <p data-i18n="exp.c1.d">连续无断页长卷，超长流程图绝不被截断；也可选择标准 A4 分页，并自动生成目录。</p>
           </article>
           <article class="card reveal" style="--d:.08s">
             <div class="illus ex-art" aria-hidden="true">
               <div class="browser">
-                <div class="bar"><i></i><i></i><i></i><span class="url">file:///订单服务拆分方案.html</span></div>
+                <div class="bar"><i></i><i></i><i></i><span class="url">file:///order-service-design.html</span></div>
                 <div class="body paper" style="box-shadow:none;border-radius:0">
                   <div class="pl h"></div><div class="pl"></div><div class="pl" style="width:76%"></div><div class="pd"></div><div class="pl" style="width:88%"></div>
                 </div>
               </div>
-              <span class="ex-badge b2" style="left:auto;right:12%;bottom:16%"><svg style="display:inline;width:12px;height:12px;vertical-align:-2px;margin-right:4px"><use href="#i-wifi-off"/></svg>断网可看</span>
+              <span class="ex-badge b2" style="left:auto;right:12%;bottom:16%"><svg style="display:inline;width:12px;height:12px;vertical-align:-2px;margin-right:4px"><use href="#i-wifi-off"/></svg><span data-i18n="exp.c2.b">断网可看</span></span>
             </div>
-            <h3>单文件 HTML</h3>
-            <p>SVG 图表、KaTeX 字体、代码样式和本地贴图全部内联，同事断网双击就能打开。</p>
+            <h3 data-i18n="exp.c2.t">单文件 HTML</h3>
+            <p data-i18n="exp.c2.d">SVG 图表、KaTeX 字体、代码样式和本地贴图全部内联，同事断网双击就能打开。</p>
           </article>
           <article class="card reveal" style="--d:.16s">
             <div class="illus ex-art" aria-hidden="true">
@@ -960,14 +968,14 @@
                 <span class="px">1600 × 12,480 px</span>
               </div>
             </div>
-            <h3>2x 高清长图</h3>
-            <p>分块离屏拼接，突破 GPU 8192px 纹理上限，长图发到群里依然清晰锐利。</p>
+            <h3 data-i18n="exp.c3.t">2x 高清长图</h3>
+            <p data-i18n="exp.c3.d">分块离屏拼接，突破 GPU 8192px 纹理上限，长图发到群里依然清晰锐利。</p>
           </article>
         </div>
         <div class="ex-foot reveal">
-          <span><svg><use href="#i-check"/></svg>白底外发或保持当前深浅色</span>
-          <span><svg><use href="#i-check"/></svg>文首自动生成目录</span>
-          <span><svg><use href="#i-check"/></svg>本地贴图自动内联</span>
+          <span><svg><use href="#i-check"/></svg><em style="font-style:normal" data-i18n="exp.f1">白底外发或保持当前深浅色</em></span>
+          <span><svg><use href="#i-check"/></svg><em style="font-style:normal" data-i18n="exp.f2">文首自动生成目录</em></span>
+          <span><svg><use href="#i-check"/></svg><em style="font-style:normal" data-i18n="exp.f3">本地贴图自动内联</em></span>
         </div>
       </div>
     </section>
@@ -977,22 +985,22 @@
       <div class="wrap split">
         <div class="reveal">
           <span class="eyebrow">Themes</span>
-          <h2>顺手的主题，<br><span class="grad-text">图表配色一起跟随。</span></h2>
-          <p class="desc">内置 Typora、GitHub、Paper、Nord 四套主题，也能可视化编辑自己的主题，或直接导入 CSS。切换主题时，图表、代码块和告警块的配色会自动适配。</p>
-          <div class="theme-tabs" role="tablist" aria-label="主题预览">
+          <h2 data-i18n-html="thm.head">顺手的主题，<br><span class="grad-text">图表配色一起跟随。</span></h2>
+          <p class="desc" data-i18n="thm.desc">内置 Typora、GitHub、Paper、Nord 四套主题，也能可视化编辑自己的主题，或直接导入 CSS。切换主题时，图表、代码块和告警块的配色会自动适配。</p>
+          <div class="theme-tabs" role="tablist" aria-label="Themes">
             <button role="tab" aria-selected="true" data-theme="typora"><i style="background:#fff"></i>Typora</button>
             <button role="tab" aria-selected="false" data-theme="github"><i style="background:#0969da"></i>GitHub</button>
             <button role="tab" aria-selected="false" data-theme="paper"><i style="background:#f6f1e6"></i>Paper</button>
             <button role="tab" aria-selected="false" data-theme="nord"><i style="background:#2e3440"></i>Nord</button>
           </div>
-          <p class="theme-note">点一下试试 ↑</p>
+          <p class="theme-note" data-i18n="thm.note">点一下试试 ↑</p>
         </div>
         <div class="reveal" style="--d:.1s">
           <div class="doc" id="theme-doc" data-theme="typora" aria-live="polite">
             <div class="bar"><i></i><i></i><i></i><span id="theme-name">Typora</span></div>
             <div class="content">
-              <h4>3. 服务间时序</h4>
-              <p>下单成功后由 <a>Order</a> 服务调用库存预占，支付回调需保证<strong>幂等</strong>，可安全重放。</p>
+              <h4 data-i18n="thm.doc_h">3. 服务间时序</h4>
+              <p data-i18n-html="thm.doc_p">下单成功后由 <a>Order</a> 服务调用库存预占，支付回调需保证<strong>幂等</strong>，可安全重放。</p>
               <div class="dcode"><span class="k">POST</span> /api/v1/orders<br>{ "sku": "A-1024", "qty": 2 }</div>
               <div class="dflow">
                 <svg viewBox="0 0 360 60" aria-hidden="true">
@@ -1014,18 +1022,18 @@
       <div class="wrap">
         <div class="sec-head reveal">
           <span class="eyebrow">Keyboard</span>
-          <h2>双手，<span class="grad-text">不离键盘。</span></h2>
-          <p>所有快捷键都可以在设置中重新绑定。</p>
+          <h2 data-i18n-html="key.head">双手，<span class="grad-text">不离键盘。</span></h2>
+          <p data-i18n="key.sub">所有快捷键都可以在设置中重新绑定。</p>
         </div>
         <div class="keys">
-          <div class="key-card reveal"><div class="caps"><span class="cap">⌘</span><span class="cap">1</span><span class="sep">/</span><span class="cap">2</span><span class="sep">/</span><span class="cap">3</span></div><h4>三态视图</h4><p>仅编辑器 / 双栏对照 / 仅预览</p></div>
-          <div class="key-card reveal" style="--d:.05s"><div class="caps"><span class="cap">⌘</span><span class="cap">/</span></div><h4>源码 ⇄ 预览</h4><p>在源码与预览之间快速切换</p></div>
-          <div class="key-card reveal" style="--d:.1s"><div class="caps"><span class="cap">⇧</span><span class="cap">⌘</span><span class="cap">K</span></div><h4>命令面板</h4><p>搜索并执行任何操作</p></div>
-          <div class="key-card reveal" style="--d:.15s"><div class="caps"><span class="cap">⇧</span><span class="cap">⌘</span><span class="cap">I</span></div><h4>图表速插</h4><p>插入图表与评审块模板</p></div>
-          <div class="key-card reveal"><div class="caps"><span class="cap">⇧</span><span class="cap">⌘</span><span class="cap">E</span></div><h4>导出</h4><p>PDF / HTML / 2x 长图</p></div>
-          <div class="key-card reveal" style="--d:.05s"><div class="caps"><span class="cap">⇧</span><span class="cap">⌘</span><span class="cap">P</span></div><h4>副屏预览</h4><p>外接显示器时自动投放</p></div>
-          <div class="key-card reveal" style="--d:.1s"><div class="caps"><span class="cap">⌃</span><span class="cap">⌘</span><span class="cap">T</span></div><h4>打字机滚动</h4><p>当前行始终保持在视线中央</p></div>
-          <div class="key-card reveal" style="--d:.15s"><div class="caps"><span class="cap">⌃</span><span class="cap">⌘</span><span class="cap">D</span></div><h4>段落专注</h4><p>淡化其余段落，只看正在写的</p></div>
+          <div class="key-card reveal"><div class="caps"><span class="cap">⌘</span><span class="cap">1</span><span class="sep">/</span><span class="cap">2</span><span class="sep">/</span><span class="cap">3</span></div><h4 data-i18n="key.k1.t">三态视图</h4><p data-i18n="key.k1.d">仅编辑器 / 双栏对照 / 仅预览</p></div>
+          <div class="key-card reveal" style="--d:.05s"><div class="caps"><span class="cap">⌘</span><span class="cap">/</span></div><h4 data-i18n="key.k2.t">源码 ⇄ 预览</h4><p data-i18n="key.k2.d">在源码与预览之间快速切换</p></div>
+          <div class="key-card reveal" style="--d:.1s"><div class="caps"><span class="cap">⇧</span><span class="cap">⌘</span><span class="cap">K</span></div><h4 data-i18n="key.k3.t">命令面板</h4><p data-i18n="key.k3.d">搜索并执行任何操作</p></div>
+          <div class="key-card reveal" style="--d:.15s"><div class="caps"><span class="cap">⇧</span><span class="cap">⌘</span><span class="cap">I</span></div><h4 data-i18n="key.k4.t">图表速插</h4><p data-i18n="key.k4.d">插入图表与评审块模板</p></div>
+          <div class="key-card reveal"><div class="caps"><span class="cap">⇧</span><span class="cap">⌘</span><span class="cap">E</span></div><h4 data-i18n="key.k5.t">导出</h4><p data-i18n="key.k5.d">PDF / HTML / 2x 长图</p></div>
+          <div class="key-card reveal" style="--d:.05s"><div class="caps"><span class="cap">⇧</span><span class="cap">⌘</span><span class="cap">P</span></div><h4 data-i18n="key.k6.t">副屏预览</h4><p data-i18n="key.k6.d">外接显示器时自动投放</p></div>
+          <div class="key-card reveal" style="--d:.1s"><div class="caps"><span class="cap">⌃</span><span class="cap">⌘</span><span class="cap">T</span></div><h4 data-i18n="key.k7.t">打字机滚动</h4><p data-i18n="key.k7.d">当前行始终保持在视线中央</p></div>
+          <div class="key-card reveal" style="--d:.15s"><div class="caps"><span class="cap">⌃</span><span class="cap">⌘</span><span class="cap">D</span></div><h4 data-i18n="key.k8.t">段落专注</h4><p data-i18n="key.k8.d">淡化其余段落，只看正在写的</p></div>
         </div>
       </div>
     </section>
@@ -1035,15 +1043,15 @@
       <div class="wrap">
         <div class="sec-head reveal">
           <span class="eyebrow">FAQ</span>
-          <h2>常见问题</h2>
+          <h2 data-i18n="faq.head">常见问题</h2>
         </div>
         <div class="faq reveal">
-          <details><summary>需要联网吗？</summary><p>不需要。渲染引擎、字体和样式全部内置，编辑、预览和导出都在本机完成。只有你主动启用图床上传或企业 PlantUML Server 时才会访问网络。</p></details>
-          <details><summary>支持哪些系统？</summary><p>macOS 14 Sonoma 及以上，提供 Apple Silicon（<code>arm64</code>）与 Intel（<code>x86_64</code>）独立安装包，请按你的 Mac 芯片选择对应版本。</p></details>
-          <details><summary>该下载哪个版本？</summary><p>M1 / M2 / M3 / M4 等 M 系列芯片的 Mac 选 Apple Silicon 版，较早的 Intel 处理器 Mac 选 Intel 版。不确定的话，打开左上角苹果菜单 › 关于本机，看「芯片」或「处理器」一栏。</p></details>
-          <details><summary>PlantUML 怎么用？</summary><p>默认调用本机的 <code>plantuml</code> 命令行（例如 <code>brew install plantuml</code>），文稿内容不会离开你的电脑。也可以在设置里改用企业内网的 PlantUML Server。</p></details>
-          <details><summary>怎么校验下载文件？</summary><p>每个 Release 都附带 <code>SHA256SUMS.txt</code>，下载后在同目录执行 <code>shasum -a 256 -c SHA256SUMS.txt</code> 即可。</p></details>
-          <details><summary>免费吗？</summary><p>免费，并以 MIT 协议开源。源码在 <a href="https://github.com/gexiaowei/maki-duo">GitHub</a>，欢迎提 Issue 和 PR。</p></details>
+          <details><summary data-i18n="faq.q1">需要联网吗？</summary><p data-i18n="faq.a1">不需要。渲染引擎、字体和样式全部内置，编辑、预览和导出都在本机完成。只有你主动启用图床上传或企业 PlantUML Server 时才会访问网络。</p></details>
+          <details><summary data-i18n="faq.q2">支持哪些系统？</summary><p data-i18n-html="faq.a2">macOS 14 Sonoma 及以上，提供 Apple Silicon（<code>arm64</code>）与 Intel（<code>x86_64</code>）独立安装包，请按你的 Mac 芯片选择对应版本。</p></details>
+          <details><summary data-i18n="faq.q3">该下载哪个版本？</summary><p data-i18n="faq.a3">M1 / M2 / M3 / M4 等 M 系列芯片的 Mac 选 Apple Silicon 版，较早的 Intel 处理器 Mac 选 Intel 版。不确定的话，打开左上角苹果菜单 › 关于本机，看「芯片」或「处理器」一栏。</p></details>
+          <details><summary data-i18n="faq.q4">PlantUML 怎么用？</summary><p data-i18n-html="faq.a4">默认调用本机的 <code>plantuml</code> 命令行（例如 <code>brew install plantuml</code>），文稿内容不会离开你的电脑。也可以在设置里改用企业内网的 PlantUML Server。</p></details>
+          <details><summary data-i18n="faq.q5">怎么校验下载文件？</summary><p data-i18n-html="faq.a5">每个 Release 都附带 <code>SHA256SUMS.txt</code>，下载后在同目录执行 <code>shasum -a 256 -c SHA256SUMS.txt</code> 即可。</p></details>
+          <details><summary data-i18n="faq.q6">免费吗？</summary><p data-i18n-html="faq.a6">免费，并以 MIT 协议开源。源码在 <a href="https://github.com/gexiaowei/maki-duo">GitHub</a>，欢迎提 Issue 和 PR。</p></details>
         </div>
       </div>
     </section>
@@ -1052,24 +1060,24 @@
     <section class="final" id="download">
       <div class="wrap">
         <div class="final-card reveal">
-          <img src="app-icon.png" alt="Maki Duo 图标" width="112" height="112" loading="lazy">
-          <h2>一卷在手，<br><span class="grad-text">文图双生。</span></h2>
-          <p>下载、拖进「应用程序」，双击任意 <code>.md</code> 就能开始写你的下一份技术方案。</p>
+          <img src="app-icon.png" alt="Maki Duo" width="112" height="112" loading="lazy">
+          <h2 data-i18n-html="dl.head">一卷在手，<br><span class="grad-text">文图双生。</span></h2>
+          <p data-i18n-html="dl.sub">下载、拖进「应用程序」，双击任意 <code>.md</code> 就能开始写你的下一份技术方案。</p>
           <div class="dl-grid">
             <a class="dl-card" data-dl-arch="arm64" href="https://github.com/gexiaowei/maki-duo/releases/latest">
-              <span class="badge">推荐给你的 Mac</span>
+              <span class="badge" data-i18n="dl.rec">推荐给你的 Mac</span>
               <span class="chip"><svg><use href="#i-apple"/></svg></span>
-              <span><b>Apple Silicon 版</b><small>M1 / M2 / M3 / M4 等芯片<span data-size></span></small></span>
+              <span><b data-i18n="dl.arm_t">Apple Silicon 版</b><small><em style="font-style:normal" data-i18n="dl.arm_d">M1 / M2 / M3 / M4 等芯片</em><span data-size></span></small></span>
               <span class="go"><svg><use href="#i-download"/></svg></span>
             </a>
             <a class="dl-card" data-dl-arch="x86_64" href="https://github.com/gexiaowei/maki-duo/releases/latest">
-              <span class="badge">推荐给你的 Mac</span>
+              <span class="badge" data-i18n="dl.rec">推荐给你的 Mac</span>
               <span class="chip"><svg><use href="#i-apple"/></svg></span>
-              <span><b>Intel 版</b><small>Intel 处理器的 Mac<span data-size></span></small></span>
+              <span><b data-i18n="dl.x64_t">Intel 版</b><small><em style="font-style:normal" data-i18n="dl.x64_d">Intel 处理器的 Mac</em><span data-size></span></small></span>
               <span class="go"><svg><use href="#i-download"/></svg></span>
             </a>
           </div>
-          <p class="dl-help"><span id="dl-version"></span>macOS 14 及以上 · 不确定选哪个？打开左上角苹果菜单 › 关于本机，看「芯片」或「处理器」 · <a href="https://github.com/gexiaowei/maki-duo/releases">全部版本</a></p>
+          <p class="dl-help"><span id="dl-version"></span><span data-i18n-html="dl.help">macOS 14 及以上 · 不确定选哪个？打开左上角苹果菜单 › 关于本机，看「芯片」或「处理器」 · <a href="https://github.com/gexiaowei/maki-duo/releases">全部版本</a></span></p>
         </div>
       </div>
     </section>
@@ -1078,16 +1086,181 @@
   <footer>
     <div class="wrap">
       <a class="brand" href="#top"><img src="app-icon.png" alt="" width="24" height="24" loading="lazy">Maki Duo <small>© 2026 gexiaowei</small></a>
-      <nav aria-label="页脚链接">
+      <nav aria-label="Footer">
         <a href="https://github.com/gexiaowei/maki-duo">GitHub</a>
-        <a href="https://github.com/gexiaowei/maki-duo/releases">版本记录</a>
-        <a href="https://github.com/gexiaowei/maki-duo/issues">反馈问题</a>
-        <a href="https://github.com/gexiaowei/maki-duo/blob/main/LICENSE">MIT 许可证</a>
+        <a href="https://github.com/gexiaowei/maki-duo/releases" data-i18n="foot.releases">版本记录</a>
+        <a href="https://github.com/gexiaowei/maki-duo/issues" data-i18n="foot.issues">反馈问题</a>
+        <a href="https://github.com/gexiaowei/maki-duo/blob/main/LICENSE" data-i18n="foot.license">MIT 许可证</a>
       </nav>
     </div>
   </footer>
 
   <script>
+    // ---------- 中英双语切换 ----------
+    const SITE_I18N_EN = {
+      'doc.title': 'Maki Duo — Dual-Pane macOS Markdown Editor for Software Design',
+      'doc.desc': 'Native macOS dual-pane Markdown editor. Offline Mermaid, Graphviz, PlantUML, and KaTeX rendering, plus 1-click continuous PDF, single-file HTML, and 2x Retina PNG export.',
+      'brand.sub': 'Dual-Pane Markdown',
+      'nav.features': 'Features',
+      'nav.export': 'Export',
+      'nav.themes': 'Themes',
+      'nav.shortcuts': 'Shortcuts',
+      'nav.faq': 'FAQ',
+      'nav.download': 'Download',
+      'hero.pill': 'Official Release · Native macOS · Free & Open Source',
+      'hero.title': '<span class="line">Write in prose.</span><span class="line grad-text">Diagrams live beside it.</span>',
+      'hero.lead': 'A native macOS dual-pane Markdown editor crafted for software architecture. Write specs on the left, see diagrams and math render live on the right — <strong>Mermaid, Graphviz, PlantUML, and KaTeX run 100% offline</strong>, ready to export as continuous PDF, single-file HTML, or 2x Retina PNG.',
+      'hero.meta1': 'macOS 14 Sonoma or later',
+      'hero.meta2': 'Dedicated Apple Silicon & Intel builds',
+      'hero.meta3': 'MIT Open Source',
+      'demo.tab_outline': 'Outline',
+      'demo.tab_lint': 'Lint',
+      'demo.filter': 'Filter outline…',
+      'demo.sections': '7 secs',
+      'demo.s0': 'Order Service Split RFC',
+      'demo.s1': '1. Context & Goals',
+      'demo.s2': '2. Checkout Flow',
+      'demo.s3': '3. Service Sequence',
+      'demo.s4': '4. gRPC Contract',
+      'demo.s5': '5. Trade-off Matrix',
+      'demo.s6': '6. Review Checklist',
+      'demo.syntax_ok': 'Syntax OK',
+      'try.lead': 'Interactive live demo:',
+      'try.t1': 'Switch 3 view modes (top-right)',
+      'try.t2': 'Toggle outline sidebar (top-left)',
+      'try.t3': 'Click outline to jump',
+      'try.t4': 'Toggle checklist items',
+      'engines.label': 'BUILT-IN ENGINES · 100% OFFLINE RENDERING',
+      'feat.head': 'Everything a technical RFC needs,<br><span class="grad-text">built right in.</span>',
+      'feat.sub': 'Not just another generic note app. Every detail is shaped around the real engineering loop: draft → diagram → design review.',
+      'feat.c1.t': 'Diagrams Are First-Class Citizens',
+      'feat.c1.d': 'Flowcharts, sequence diagrams, ER models, state machines, dependency graphs, and mindmaps — describe them in text and inspect them instantly. Crisp contrast in light & dark themes, double-click pan & zoom lightbox, and 1-click 2x PNG or SVG copy.',
+      'feat.c2.t': 'Bidirectional Scroll Sync',
+      'feat.c2.d': 'Incremental syntax highlighting on the left, block-diffed offline preview on the right, aligned smoothly by source line. Press <kbd>⇧⌘P</kbd> to project the preview onto a second display.',
+      'feat.c3.toast': 'Line 3 syntax incomplete — keeping last valid diagram',
+      'feat.c3.t': 'Flicker-Free Syntax Resilience',
+      'feat.c3.d': 'Still typing an unclosed bracket? Maki Duo retains the last valid diagram frame without layout jumps, showing only a subtle status hint.',
+      'feat.c4.badge': '✓ Synced back to source · Lines 42–45',
+      'feat.c4.t': 'Visual Inline Table Editing',
+      'feat.c4.d': 'Add or remove rows and columns and tweak alignment right inside the preview — edits write cleanly back to CJK-aligned Markdown source.',
+      'feat.c5.t': 'Command Palette & Automation',
+      'feat.c5.d': 'Press <kbd>⇧⌘K</kbd> to search any action, insert architecture templates, or run custom snippets, regex transforms, and shell filters.',
+      'feat.c6.drop': 'Drop or paste image',
+      'feat.c6.t': 'Effortless Image Assets',
+      'feat.c6.d': 'Paste screenshots or drag images to save them automatically into your document asset folder, or upload in one click via PicGo / PicList.',
+      'feat.c7.t': 'Wiki-Style Links Without Workspace Lock-In',
+      'feat.c7.d': 'Double-click any <code>.md</code> file and start writing. Follow <code>./other.md</code> links in-place with ◀ / ▶ history navigation, or create missing notes in one click.',
+      'exp.head': 'Finish writing.<br><span class="grad-text">Share in one keystroke.</span>',
+      'exp.sub': 'Press <span class="kbd">⇧⌘E</span> and pick a format. Every export runs locally on your Mac — zero cloud uploads, ready to drop straight into Slack, Lark, or design reviews.',
+      'exp.c1.b1': 'Continuous Scroll',
+      'exp.c1.b2': 'or Paginated A4',
+      'exp.c1.t': 'Continuous PDF / A4',
+      'exp.c1.d': 'Pageless continuous vector PDFs ensure tall architecture diagrams are never sliced in half — or export standard A4 pages with an auto-generated TOC.',
+      'exp.c2.b': '100% Offline',
+      'exp.c2.t': 'Single-File HTML',
+      'exp.c2.d': 'Inlines all SVG diagrams, KaTeX math fonts, syntax styles, and local images into one self-contained HTML file that opens anywhere offline.',
+      'exp.c3.t': '2x Retina Long PNG',
+      'exp.c3.d': 'Tiled offscreen rendering bypasses the 8192px GPU texture cap, keeping ultra-long technical specs razor-sharp in chat threads.',
+      'exp.f1': 'Light paper export or match active dark/light theme',
+      'exp.f2': 'Optional auto-generated Table of Contents',
+      'exp.f3': 'Local images automatically Base64-inlined',
+      'thm.head': 'Themes that feel right —<br><span class="grad-text">diagrams adapt automatically.</span>',
+      'thm.desc': 'Ships with Typora, GitHub, Paper, and Nord themes, plus a visual theme editor and custom CSS support. Switching themes harmonizes diagram nodes, code cards, and callouts together.',
+      'thm.note': 'Click a theme to preview ↑',
+      'thm.doc_h': '3. Service Sequence',
+      'thm.doc_p': 'After checkout, the <a>Order</a> service reserves inventory; payment callbacks remain strictly <strong>idempotent</strong> and safe to replay.',
+      'key.head': 'Hands stay<br><span class="grad-text">on the keyboard.</span>',
+      'key.sub': 'Every shortcut can be customized in Settings.',
+      'key.k1.t': 'Tri-Mode View',
+      'key.k1.d': 'Source Only / Split / Preview Only',
+      'key.k2.t': 'Source ⇄ Preview',
+      'key.k2.d': 'Instant toggle between source & preview',
+      'key.k3.t': 'Command Palette',
+      'key.k3.d': 'Search and trigger any command',
+      'key.k4.t': 'Quick Insert',
+      'key.k4.d': 'Insert diagram & ADR templates',
+      'key.k5.t': 'Export Document',
+      'key.k5.d': 'Continuous PDF / HTML / 2x PNG',
+      'key.k6.t': 'Auxiliary Preview',
+      'key.k6.d': 'Detach live preview to a second display',
+      'key.k7.t': 'Typewriter Scroll',
+      'key.k7.d': 'Keep active line centered vertically',
+      'key.k8.t': 'Focus Mode',
+      'key.k8.d': 'Dim surrounding paragraphs while writing',
+      'faq.head': 'Frequently Asked Questions',
+      'faq.q1': 'Does it require an internet connection?',
+      'faq.a1': 'No. All diagram engines, math fonts, and styles are bundled inside the app. Editing, previewing, and exporting run completely offline unless you explicitly enable an image host or a remote PlantUML server.',
+      'faq.q2': 'Which macOS versions are supported?',
+      'faq.a2': 'macOS 14 Sonoma or later, with dedicated native packages for Apple Silicon (<code>arm64</code>) and Intel (<code>x86_64</code>).',
+      'faq.q3': 'Which build should I download?',
+      'faq.a3': 'Choose Apple Silicon for M1 / M2 / M3 / M4 Macs, or Intel for earlier Intel-based Macs. If unsure, click the Apple menu › About This Mac and check the Chip or Processor line.',
+      'faq.q4': 'How does PlantUML work offline?',
+      'faq.a4': 'By default Maki Duo invokes your local <code>plantuml</code> CLI (e.g. <code>brew install plantuml</code>) so your specs never leave your machine. You can also point it to an internal PlantUML server in Settings.',
+      'faq.q5': 'How can I verify my download?',
+      'faq.a5': 'Every GitHub Release includes <code>SHA256SUMS.txt</code>. Run <code>shasum -a 256 -c SHA256SUMS.txt</code> in your Downloads folder to verify.',
+      'faq.q6': 'Is Maki Duo free?',
+      'faq.a6': 'Yes — 100% free and open source under the MIT License on <a href="https://github.com/gexiaowei/maki-duo">GitHub</a>. Issues and PRs are welcome.',
+      'dl.head': 'Write in prose.<br><span class="grad-text">Diagrams live beside it.</span>',
+      'dl.sub': 'Download, drag into Applications, and double-click any <code>.md</code> file to start drafting your next architecture spec.',
+      'dl.rec': 'Recommended for your Mac',
+      'dl.arm_t': 'Apple Silicon',
+      'dl.arm_d': 'M1 / M2 / M3 / M4 Macs',
+      'dl.x64_t': 'Intel',
+      'dl.x64_d': 'Intel-based Macs',
+      'dl.help': 'macOS 14+ · Not sure which one? Check Apple menu › About This Mac · <a href="https://github.com/gexiaowei/maki-duo/releases">All releases</a>',
+      'foot.releases': 'Releases',
+      'foot.issues': 'Issues',
+      'foot.license': 'MIT License'
+    };
+
+    const siteLangListeners = [];
+    let currentSiteLang = (() => {
+      try {
+        const q = new URLSearchParams(window.location.search).get('lang');
+        if (q === 'en' || q === 'zh') return q;
+        const saved = localStorage.getItem('maki-site-lang');
+        if (saved === 'en' || saved === 'zh') return saved;
+      } catch (_) {}
+      return /^zh\b/i.test(navigator.language || 'zh-CN') ? 'zh' : 'en';
+    })();
+
+    const origTitleZH = document.title;
+    const descMetaEl = document.querySelector('meta[name="description"]');
+    const origDescZH = descMetaEl ? descMetaEl.getAttribute('content') : '';
+
+    document.querySelectorAll('[data-i18n]').forEach((el) => { el._zhText = el.textContent; });
+    document.querySelectorAll('[data-i18n-html]').forEach((el) => { el._zhHTML = el.innerHTML; });
+
+    function applySiteLanguage(lang) {
+      currentSiteLang = lang === 'en' ? 'en' : 'zh';
+      const isEn = currentSiteLang === 'en';
+      document.documentElement.lang = isEn ? 'en' : 'zh-CN';
+      document.title = isEn ? SITE_I18N_EN['doc.title'] : origTitleZH;
+      if (descMetaEl) descMetaEl.setAttribute('content', isEn ? SITE_I18N_EN['doc.desc'] : origDescZH);
+
+      document.querySelectorAll('[data-i18n]').forEach((el) => {
+        const key = el.getAttribute('data-i18n');
+        el.textContent = isEn ? (SITE_I18N_EN[key] || el._zhText) : el._zhText;
+      });
+      document.querySelectorAll('[data-i18n-html]').forEach((el) => {
+        const key = el.getAttribute('data-i18n-html');
+        el.innerHTML = isEn ? (SITE_I18N_EN[key] || el._zhHTML) : el._zhHTML;
+      });
+
+      const toggleBtn = document.getElementById('lang-toggle');
+      if (toggleBtn) {
+        toggleBtn.textContent = isEn ? '中文' : 'EN';
+        toggleBtn.setAttribute('aria-label', isEn ? '切换到中文' : 'Switch to English');
+      }
+      siteLangListeners.forEach((fn) => fn(currentSiteLang));
+    }
+
+    document.getElementById('lang-toggle').addEventListener('click', () => {
+      const next = currentSiteLang === 'en' ? 'zh' : 'en';
+      try { localStorage.setItem('maki-site-lang', next); } catch (_) {}
+      applySiteLanguage(next);
+    });
+
     // 导航栏滚动态
     const nav = document.getElementById('nav');
     const onScroll = () => nav.classList.toggle('scrolled', window.scrollY > 12);
@@ -1208,7 +1381,11 @@
       // 勾选评审清单 → 回写源码
       const boxes = [...pv.querySelectorAll('[data-task]')];
       const count = document.getElementById('task-count');
-      const updateCount = () => { count.textContent = `评审 ${boxes.filter((x) => x.checked).length} / ${boxes.length}`; };
+      const updateCount = () => {
+        const done = boxes.filter((x) => x.checked).length;
+        count.textContent = currentSiteLang === 'en' ? `Review ${done} / ${boxes.length}` : `评审 ${done} / ${boxes.length}`;
+      };
+      siteLangListeners.push(updateCount);
       boxes.forEach((box) => box.addEventListener('change', () => {
         const line = src.querySelector(`[data-task-src="${box.dataset.task}"]`);
         line.querySelector('.tk').textContent = box.checked ? 'x' : ' ';
@@ -1228,15 +1405,17 @@
       const links = { arm64: RELEASES, x86_64: RELEASES };
       const sizes = {};
       let primary = 'arm64';
+      let latestTag = '';
 
       function render() {
         const other = primary === 'arm64' ? 'x86_64' : 'arm64';
+        const isEn = currentSiteLang === 'en';
         const hero = document.getElementById('hero-dl');
         const alt = document.getElementById('hero-dl-alt');
         hero.href = links[primary];
-        hero.querySelector('span').textContent = `下载 ${LABEL[primary]} 版`;
+        hero.querySelector('span').textContent = isEn ? `Download for ${LABEL[primary]}` : `下载 ${LABEL[primary]} 版`;
         alt.href = links[other];
-        alt.querySelector('span').textContent = `${LABEL[other]} 版`;
+        alt.querySelector('span').textContent = isEn ? `${LABEL[other]} Build` : `${LABEL[other]} 版`;
         document.querySelectorAll('[data-dl-arch]').forEach((el) => {
           const arch = el.dataset.dlArch;
           el.href = links[arch];
@@ -1244,7 +1423,11 @@
           const s = el.querySelector('[data-size]');
           if (s && sizes[arch]) s.textContent = ` · ${sizes[arch]}`;
         });
+        if (latestTag) {
+          document.getElementById('dl-version').textContent = isEn ? `Latest ${latestTag} · ` : `最新版本 ${latestTag} · `;
+        }
       }
+      siteLangListeners.push(render);
 
       async function detectArch() {
         try {
@@ -1271,7 +1454,10 @@
         .then((res) => (res.ok ? res.json() : null))
         .then((rel) => {
           if (!rel) return;
-          if (rel.tag_name) document.getElementById('release-tag').textContent = rel.tag_name;
+          if (rel.tag_name) {
+            latestTag = rel.tag_name;
+            document.getElementById('release-tag').textContent = rel.tag_name;
+          }
           const assets = rel.assets || [];
           const find = (re) => assets.find((a) => re.test(a.name));
           const universal = find(/universal\.dmg$/i);
@@ -1285,11 +1471,12 @@
             links[arch] = a.browser_download_url;
             if (a.size) sizes[arch] = `${(a.size / 1048576).toFixed(1)} MB`;
           }
-          document.getElementById('dl-version').textContent = `最新版本 ${rel.tag_name} · `;
           render();
         })
         .catch(() => { /* 保持默认链接 */ });
     })();
+
+    applySiteLanguage(currentSiteLang);
   </script>
 </body>
 </html>

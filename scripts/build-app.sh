@@ -26,7 +26,7 @@ fi
 
 if [[ "${SKIP_TESTS:-0}" != 1 ]]; then
   echo "==> 1. Running MakiDuoCore automated unit tests..."
-  swift run MakiDuoTestRunner
+  swift test
 else
   echo "==> 1. Skipping unit tests (SKIP_TESTS=1)"
 fi

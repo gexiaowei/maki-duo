@@ -283,20 +283,222 @@ public enum MarkdownAnalyzer {
         return nil
     }
 
-    /// Converts UTF-16 cursor location into 1-based (line, column)
+    public struct FenceState: Equatable, Sendable {
+        public let inFence: Bool
+        public let fenceChar: Character
+        public let fenceLength: Int
+
+        public static let outside = FenceState(inFence: false, fenceChar: "`", fenceLength: 0)
+    }
+
+    public struct SliceTokenAnalysis: Equatable, Sendable {
+        public let tokens: [SyntaxToken]
+        public let codeFenceRanges: [NSRange]
+        public let exitFenceState: FenceState
+    }
+
+    /// Tokenizes a subrange of `nsText` (whose start offset is guaranteed outside any code fence)
+    /// and returns document-relative `SyntaxToken`s plus the exiting fence state.
+    /// Used by the incremental syntax highlighter so single-paragraph edits highlight in <0.1ms.
+    public static func analyzeSlice(_ nsText: NSString, range: NSRange) -> SliceTokenAnalysis {
+        let totalLen = nsText.length
+        let clampedLoc = max(0, min(range.location, totalLen))
+        let clampedLen = max(0, min(range.length, totalLen - clampedLoc))
+        let endOffset = clampedLoc + clampedLen
+        if clampedLen == 0 {
+            return SliceTokenAnalysis(tokens: [], codeFenceRanges: [], exitFenceState: .outside)
+        }
+
+        var tokens: [SyntaxToken] = []
+        var codeFences: [NSRange] = []
+        var dummySlugs: [String: Int] = [:]
+
+        var inFence = false
+        var fenceChar: Character = "`"
+        var fenceLen = 0
+        var fenceStartOffset = 0
+        var fenceOpenLineRange = NSRange(location: 0, length: 0)
+        var fenceLang = ""
+        var fenceFilePath: String? = nil
+
+        var offset = clampedLoc
+        while offset < endOffset {
+            let fullLineRange = nsText.lineRange(for: NSRange(location: offset, length: 0))
+            let clippedEnd = min(NSMaxRange(fullLineRange), endOffset)
+            var contentLength = max(0, clippedEnd - fullLineRange.location)
+            while contentLength > 0 {
+                let ch = nsText.character(at: fullLineRange.location + contentLength - 1)
+                if ch == 10 || ch == 13 {
+                    contentLength -= 1
+                } else {
+                    break
+                }
+            }
+            let lineRange = NSRange(location: fullLineRange.location, length: contentLength)
+            let lineStr = nsText.substring(with: lineRange)
+            let trimmed = lineStr.trimmingCharacters(in: .whitespaces)
+
+            if let (fChar, fCount, infoString) = parseFenceLine(lineStr) {
+                if !inFence {
+                    inFence = true
+                    fenceChar = fChar
+                    fenceLen = fCount
+                    fenceStartOffset = lineRange.location
+                    fenceOpenLineRange = lineRange
+                    let (lang, fp) = parseCodeInfo(infoString)
+                    fenceLang = lang
+                    fenceFilePath = fp
+                    offset = NSMaxRange(fullLineRange)
+                    if fullLineRange.length == 0 { break }
+                    continue
+                } else if fChar == fenceChar && fCount >= fenceLen && infoString.trimmingCharacters(in: .whitespaces).isEmpty {
+                    let blockRange = NSRange(location: fenceStartOffset, length: NSMaxRange(lineRange) - fenceStartOffset)
+                    codeFences.append(blockRange)
+                    tokens.append(SyntaxToken(
+                        kind: .fencedCodeBlock(
+                            language: fenceLang,
+                            filePath: fenceFilePath,
+                            fenceRanges: [fenceOpenLineRange, lineRange]
+                        ),
+                        range: blockRange
+                    ))
+                    inFence = false
+                    offset = NSMaxRange(fullLineRange)
+                    if fullLineRange.length == 0 { break }
+                    continue
+                }
+            }
+
+            if inFence {
+                offset = NSMaxRange(fullLineRange)
+                if fullLineRange.length == 0 { break }
+                continue
+            }
+
+            if let heading = parseHeading(lineStr: lineStr, lineRange: lineRange, lineNumber: 1, slugCounts: &dummySlugs) {
+                tokens.append(heading.token)
+                parseInlineTokens(in: lineStr, baseOffset: lineRange.location, into: &tokens)
+                offset = NSMaxRange(fullLineRange)
+                if fullLineRange.length == 0 { break }
+                continue
+            }
+
+            if hrRegex.firstMatch(in: lineStr, range: NSRange(location: 0, length: (lineStr as NSString).length)) != nil {
+                tokens.append(SyntaxToken(kind: .horizontalRule, range: lineRange))
+                offset = NSMaxRange(fullLineRange)
+                if fullLineRange.length == 0 { break }
+                continue
+            }
+
+            if trimmed.hasPrefix(">") {
+                let nsLine = lineStr as NSString
+                var callout: String? = nil
+                if let m = calloutHeaderRegex.firstMatch(in: lineStr, range: NSRange(location: 0, length: nsLine.length)),
+                   m.numberOfRanges > 1 {
+                    callout = nsLine.substring(with: m.range(at: 1)).uppercased()
+                }
+                tokens.append(SyntaxToken(kind: .blockquote(calloutType: callout), range: lineRange))
+            }
+
+            let nsLine = lineStr as NSString
+            let localFull = NSRange(location: 0, length: nsLine.length)
+            if let tm = taskListRegex.firstMatch(in: lineStr, range: localFull) {
+                let markerLocal = tm.range(at: 1)
+                let stateStr = nsLine.substring(with: tm.range(at: 2))
+                let isChecked = (stateStr == "x" || stateStr == "X")
+                tokens.append(SyntaxToken(
+                    kind: .taskCheckbox(checked: isChecked),
+                    range: NSRange(location: lineRange.location + markerLocal.location, length: markerLocal.length)
+                ))
+            } else if let lm = bulletListRegex.firstMatch(in: lineStr, range: localFull) {
+                let markerLocal = lm.range(at: 1)
+                tokens.append(SyntaxToken(
+                    kind: .listMarker,
+                    range: NSRange(location: lineRange.location + markerLocal.location, length: markerLocal.length)
+                ))
+            }
+
+            parseInlineTokens(in: lineStr, baseOffset: lineRange.location, into: &tokens)
+
+            offset = NSMaxRange(fullLineRange)
+            if fullLineRange.length == 0 { break }
+        }
+
+        if inFence {
+            let blockRange = NSRange(location: fenceStartOffset, length: endOffset - fenceStartOffset)
+            codeFences.append(blockRange)
+            tokens.append(SyntaxToken(
+                kind: .fencedCodeBlock(language: fenceLang, filePath: fenceFilePath, fenceRanges: [fenceOpenLineRange]),
+                range: blockRange
+            ))
+        }
+
+        let exitState = inFence
+            ? FenceState(inFence: true, fenceChar: fenceChar, fenceLength: fenceLen)
+            : .outside
+        return SliceTokenAnalysis(tokens: tokens, codeFenceRanges: codeFences, exitFenceState: exitState)
+    }
+
+    /// Evaluates only the exiting fence state of a slice starting outside any fence.
+    public static func evaluateFenceExitState(in nsText: NSString, range: NSRange) -> FenceState {
+        let totalLen = nsText.length
+        let clampedLoc = max(0, min(range.location, totalLen))
+        let clampedLen = max(0, min(range.length, totalLen - clampedLoc))
+        let endOffset = clampedLoc + clampedLen
+        if clampedLen == 0 { return .outside }
+
+        var inFence = false
+        var fenceChar: Character = "`"
+        var fenceLen = 0
+        var offset = clampedLoc
+
+        while offset < endOffset {
+            let fullLineRange = nsText.lineRange(for: NSRange(location: offset, length: 0))
+            let clippedEnd = min(NSMaxRange(fullLineRange), endOffset)
+            var contentLength = max(0, clippedEnd - fullLineRange.location)
+            while contentLength > 0 {
+                let ch = nsText.character(at: fullLineRange.location + contentLength - 1)
+                if ch == 10 || ch == 13 { contentLength -= 1 } else { break }
+            }
+            let lineStr = nsText.substring(with: NSRange(location: fullLineRange.location, length: contentLength))
+            if let (fChar, fCount, infoString) = parseFenceLine(lineStr) {
+                if !inFence {
+                    inFence = true
+                    fenceChar = fChar
+                    fenceLen = fCount
+                } else if fChar == fenceChar && fCount >= fenceLen && infoString.trimmingCharacters(in: .whitespaces).isEmpty {
+                    inFence = false
+                }
+            }
+            offset = NSMaxRange(fullLineRange)
+            if fullLineRange.length == 0 { break }
+        }
+
+        return inFence ? FenceState(inFence: true, fenceChar: fenceChar, fenceLength: fenceLen) : .outside
+    }
+
+    /// Converts UTF-16 cursor location into 1-based (line, column) using fast chunked UTF-16 buffer scanning.
     public static func lineAndColumn(in text: String, utf16Location: Int) -> (line: Int, column: Int) {
         let ns = text as NSString
         let clamped = max(0, min(utf16Location, ns.length))
+        if clamped == 0 {
+            return (1, 1)
+        }
         var line = 1
         var lineStart = 0
-        var idx = 0
-        while idx < clamped {
-            let ch = ns.character(at: idx)
-            if ch == 10 {
-                line += 1
-                lineStart = idx + 1
+        let chunkSize = 4096
+        withUnsafeTemporaryAllocation(of: UInt16.self, capacity: chunkSize) { buf in
+            let ptr = buf.baseAddress!
+            var cursor = 0
+            while cursor < clamped {
+                let count = min(chunkSize, clamped - cursor)
+                ns.getCharacters(ptr, range: NSRange(location: cursor, length: count))
+                for i in 0..<count where ptr[i] == 10 {
+                    line += 1
+                    lineStart = cursor + i + 1
+                }
+                cursor += count
             }
-            idx += 1
         }
         return (line, clamped - lineStart + 1)
     }
