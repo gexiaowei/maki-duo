@@ -163,4 +163,4 @@ open "dist/Maki Duo.app"
 
 ## 许可证
 
-[MIT](LICENSE) © gexiaowei
+[MIT](LICENSE) © gexiaowei · 随应用打包的第三方开源软件与字体许可证声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

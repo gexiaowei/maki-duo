@@ -70,4 +70,4 @@ Bug reports and ideas are welcome in [Issues](https://github.com/gexiaowei/maki-
 
 ## License
 
-[MIT](LICENSE) © gexiaowei
+[MIT](LICENSE) © gexiaowei · Third-party open-source software and font notices are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

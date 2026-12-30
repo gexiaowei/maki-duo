@@ -41,7 +41,8 @@ let package = Package(
             resources: [
                 .copy("Resources/PreviewAssets"),
                 .copy("Resources/CustomIcons"),
-                .copy("Resources/AppIcon.icns")
+                .copy("Resources/AppIcon.icns"),
+                .copy("Resources/Credits.html")
             ]
         ),
         .testTarget(

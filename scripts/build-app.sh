@@ -64,6 +64,9 @@ cp "$BIN_PATH" "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE_NAME"
 chmod +x "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE_NAME"
 
 cp "$ROOT_DIR/Sources/MakiDuo/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+cp "$ROOT_DIR/Sources/MakiDuo/Resources/Credits.html" "$APP_BUNDLE/Contents/Resources/Credits.html"
+cp "$ROOT_DIR/LICENSE" "$APP_BUNDLE/Contents/Resources/LICENSE"
+cp "$ROOT_DIR/THIRD_PARTY_NOTICES.md" "$APP_BUNDLE/Contents/Resources/THIRD_PARTY_NOTICES.md"
 cp -R "$ROOT_DIR/Sources/MakiDuo/Resources/PreviewAssets" "$APP_BUNDLE/Contents/Resources/PreviewAssets"
 cp -R "$ROOT_DIR/Sources/MakiDuo/Resources/CustomIcons" "$APP_BUNDLE/Contents/Resources/CustomIcons"
 
@@ -110,6 +113,8 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
     <string>${BUILD_NUMBER}</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>Copyright © 2026 gexiaowei. MIT License.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSSupportsAutomaticGraphicsSwitching</key>
