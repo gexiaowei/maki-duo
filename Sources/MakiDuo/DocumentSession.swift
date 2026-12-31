@@ -121,6 +121,26 @@ public final class DocumentSession: Identifiable {
     public var isUploadingImage: Bool = false
     public var preferredExportFormat: ExportFormat = .pdf
 
+    // Integrated Non-Modal AI Studio & Live Candidate Preview state
+    public let aiStudio = AIStudioController()
+    public var aiPreviewRevision: UInt64 = 0
+
+    public var effectivePreviewMarkdown: String {
+        aiStudio.candidatePreviewMarkdown(for: markdownText) ?? markdownText
+    }
+
+    public var isShowingAICandidatePreview: Bool {
+        aiStudio.candidatePreviewMarkdown(for: markdownText) != nil
+    }
+
+    public func notifyAIPreviewChanged() {
+        aiPreviewRevision &+= 1
+    }
+
+    public func restoreEditorKeyboardFocus() {
+        editorFocusRestoreToken &+= 1
+    }
+
     public var analysis: MarkdownAnalysis
     public var lintReport: MarkdownLintReport = .empty
     public var topVisibleLine: Double = 1.0
@@ -287,6 +307,7 @@ public final class DocumentSession: Identifiable {
     public func updateSelection(_ range: NSRange) {
         selectedRange = range
         updateCursor(utf16Location: range.location)
+        aiStudio.syncScopeWithLiveSelectionIfIdle(in: self)
     }
 
     public func updateCursor(utf16Location: Int) {

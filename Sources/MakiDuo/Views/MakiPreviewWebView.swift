@@ -211,6 +211,7 @@ public struct MakiPreviewWebView: NSViewRepresentable {
 
     // Observed properties
     private var markdownRevision: UInt64 { session.markdownRevision }
+    private var aiPreviewRevision: UInt64 { session.aiPreviewRevision }
     private var baseDirPath: String { session.effectiveBaseDirectoryURL.path }
     private var scrollLine: Double { session.topVisibleLine }
     private var jumpToken: Int { session.jumpRequestToken }
@@ -230,6 +231,7 @@ public struct MakiPreviewWebView: NSViewRepresentable {
     private var plantUMLMode: PlantUMLRenderMode { settings.plantUMLMode }
     private var plantUMLServer: String { settings.plantUMLCustomServerURL }
     private var enableTableInlineEdit: Bool { settings.previewTableInlineEditEnabled }
+    private var enableAI: Bool { settings.aiConfig.isEnabled }
     private var languageRevision: Int { settings.languageRevision }
 
     static func localizedPreviewStrings() -> [String: String] {
@@ -241,6 +243,11 @@ public struct MakiPreviewWebView: NSViewRepresentable {
             "fullscreen": L10n.tr("preview.fullscreen"),
             "source": L10n.tr("preview.source"),
             "locate": L10n.tr("preview.locate"),
+            "aiEdit": L10n.tr("preview.ai_edit"),
+            "aiEditTip": L10n.tr("preview.ai_edit_tip"),
+            "aiRepair": L10n.tr("preview.ai_repair"),
+            "aiRepairTip": L10n.tr("preview.ai_repair_tip"),
+            "aiCandidateBanner": L10n.tr("preview.ai_candidate_banner"),
             "copy": L10n.tr("preview.copy"),
             "copied": L10n.tr("preview.copied"),
             "addRow": L10n.tr("preview.table.add_row"),
@@ -344,7 +351,7 @@ public struct MakiPreviewWebView: NSViewRepresentable {
         )
 
         coord.isDark = isDark(in: context)
-        let renderSignature = "\(markdownRevision)|\(baseDirPath)|\(selectedThemeID)|\(themeRevision)|\(coord.isDark)|\(fontSize)|\(lineHeight)|\(maxWidth)|\(enableKaTeX)|\(enableMermaid)|\(enableGraphviz)|\(enableMarkmap)|\(enableNomnoml)|\(plantUMLMode.rawValue)|\(plantUMLServer)|\(enableTableInlineEdit)|\(languageRevision)"
+        let renderSignature = "\(markdownRevision)|\(aiPreviewRevision)|\(session.isShowingAICandidatePreview)|\(baseDirPath)|\(selectedThemeID)|\(themeRevision)|\(coord.isDark)|\(fontSize)|\(lineHeight)|\(maxWidth)|\(enableKaTeX)|\(enableMermaid)|\(enableGraphviz)|\(enableMarkmap)|\(enableNomnoml)|\(plantUMLMode.rawValue)|\(plantUMLServer)|\(enableTableInlineEdit)|\(enableAI)|\(languageRevision)"
 
         if renderSignature != coord.lastRenderSignature {
             coord.lastRenderSignature = renderSignature
@@ -402,6 +409,7 @@ public struct MakiPreviewWebView: NSViewRepresentable {
         var lastHandledFindHighlightRev: Int = 0
         var lastHandledFindScrollToken: Int = 0
         var lastPreviewFindQuerySignature: String = ""
+        private var renderedAICandidate = false
         private var renderDebounceTask: Task<Void, Never>?
 
         init(session: DocumentSession, settings: AppSettingsStore, onOpenMarkdownInNewWindow: ((URL) -> Void)?) {
@@ -469,11 +477,13 @@ public struct MakiPreviewWebView: NSViewRepresentable {
                 }
 
             case "toggleCheckbox":
+                guard !renderedAICandidate else { return }
                 if let line = body["line"] as? Int {
                     session.toggleCheckboxFromPreview(oneBasedLine: line)
                 }
 
             case "updateTable":
+                guard !renderedAICandidate else { return }
                 if let startLine = body["startLine"] as? Int,
                    let endLine = body["endLine"] as? Int,
                    let markdownTable = body["markdown"] as? String {
@@ -485,6 +495,7 @@ public struct MakiPreviewWebView: NSViewRepresentable {
                 }
 
             case "openTableEditor":
+                guard !renderedAICandidate else { return }
                 if let startLine = body["startLine"] as? Int,
                    let endLine = body["endLine"] as? Int {
                     session.presentTableEditorFromPreview(startLine: startLine, endLine: endLine)
@@ -493,6 +504,29 @@ public struct MakiPreviewWebView: NSViewRepresentable {
             case "jumpToLine":
                 if let line = body["line"] as? Int {
                     session.jumpEditorToOneBasedLine(line)
+                }
+
+            case "aiEditDiagram":
+                if let line = body["line"] as? Int {
+                    session.jumpEditorToOneBasedLine(line)
+                    session.aiStudio.present(
+                        in: session,
+                        preferredScenario: .smartDiagram,
+                        diagramLine: line
+                    )
+                }
+
+            case "aiRepairDiagram":
+                if let line = body["line"] as? Int {
+                    let rawErr = (body["error"] as? String) ?? ""
+                    session.jumpEditorToOneBasedLine(line)
+                    session.aiStudio.present(
+                        in: session,
+                        preferredScenario: .smartDiagram,
+                        diagramLine: line,
+                        syntaxError: rawErr,
+                        autoStart: true
+                    )
                 }
 
             case "previewScrolled":
@@ -560,6 +594,8 @@ public struct MakiPreviewWebView: NSViewRepresentable {
                 "plantUMLMode": settings.plantUMLMode.displayName,
                 "plantUMLServer": settings.plantUMLCustomServerURL,
                 "enableTableInlineEdit": settings.previewTableInlineEditEnabled,
+                "enableAI": settings.aiConfig.isEnabled,
+                "isAICandidatePreview": session.isShowingAICandidatePreview,
                 "htmlLang": settings.resolvedLanguage.htmlLang,
                 "i18n": MakiPreviewWebView.localizedPreviewStrings()
             ]
@@ -568,11 +604,12 @@ public struct MakiPreviewWebView: NSViewRepresentable {
                 configObj["diagramCanvas"] = resolved.backgroundHex(isDark: effectiveDark)
             }
             let payload: [String: Any] = [
-                "markdown": session.markdownText,
+                "markdown": session.effectivePreviewMarkdown,
                 "config": configObj
             ]
             guard let jsonData = try? JSONSerialization.data(withJSONObject: payload),
                   let jsonStr = String(data: jsonData, encoding: .utf8) else { return }
+            renderedAICandidate = session.isShowingAICandidatePreview
             webView.evaluateJavaScript("window.renderMakiDocument(\(jsonStr));", completionHandler: nil)
         }
 

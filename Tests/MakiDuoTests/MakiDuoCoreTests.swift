@@ -1249,4 +1249,343 @@ struct MakiDuoCoreTests {
         let zhFmt = MarkdownFormatter.format("#Title\n")
         expect(zhFmt.summary.hasPrefix("已格式化："), "Formatter summary localized in Chinese")
     }
+
+    @Test("AI dual-protocol parsers, code vault, per-hunk diff reassembly, and smart diagram recommender")
+    func aiStudioCorePipelines() async throws {
+        // 1. Codex JSONL, Claude stream-json, and OpenAI SSE parsers
+        expectEqual(
+            AIProtocolParsers.parseCodexJSONLine(#"{"type":"item.started","item":{"id":"1","type":"reasoning"}}"#),
+            .thinking,
+            "Codex reasoning item maps to thinking status"
+        )
+        expectEqual(
+            AIProtocolParsers.parseCodexJSONLine("{\"type\":\"item.completed\",\"item\":{\"id\":\"2\",\"type\":\"agent_message\",\"text\":\"## 排版结果\"}}"),
+            .replaceText("## 排版结果"),
+            "Codex agent_message extracts text"
+        )
+        expectEqual(
+            AIProtocolParsers.parseCodexJSONLine(#"{"type":"turn.failed","error":{"message":"Not logged in"}}"#),
+            .error("Not logged in"),
+            "Codex failure extracts error message"
+        )
+        expectEqual(
+            AIProtocolParsers.parseClaudeJSONLine(#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hello"}}}"#),
+            .appendDelta("Hello"),
+            "Claude stream-json extracts text delta"
+        )
+        expectEqual(
+            AIProtocolParsers.parseOpenAISSELine(#"data: {"choices":[{"delta":{"content":"润色文本"}}]}"#),
+            .contentDelta("润色文本"),
+            "OpenAI SSE extracts content delta"
+        )
+        expectEqual(
+            AIProtocolParsers.parseOpenAISSELine("data: [DONE]"),
+            .done,
+            "OpenAI SSE recognizes [DONE]"
+        )
+        expectEqual(
+            try AIProtocolParsers.resolveOpenAIChatCompletionsURL(baseURL: "https://dashscope.aliyuncs.com/compatible-mode/v1").absoluteString,
+            "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+            "Appends /chat/completions to /v1 base URL"
+        )
+        expectEqual(
+            try AIProtocolParsers.resolveOpenAIChatCompletionsURL(baseURL: "http://127.0.0.1:11434").absoluteString,
+            "http://127.0.0.1:11434/v1/chat/completions",
+            "Appends /v1/chat/completions to bare loopback origin"
+        )
+
+        // 2. End-to-end local Custom CLI subprocess streaming via stdin -> stdout
+        let cliCfg = AISettingsConfig(
+            isEnabled: true,
+            backendMode: .localCLI,
+            cliKind: .custom,
+            customCLICommand: "cat | grep -q 'PING_MAKI' && printf 'PONG_OK'"
+        )
+        var streamedFinal = ""
+        for try await ev in AIRuntimeClient.stream(
+            request: AIRequest(systemPrompt: "sys", userPrompt: "PING_MAKI", timeoutSeconds: 10),
+            config: cliCfg
+        ) {
+            if case .completed(let done) = ev {
+                streamedFinal = done
+            }
+        }
+        expectEqual(streamedFinal, "PONG_OK", "Local CLI streaming pipes stdin and captures stdout cleanly")
+
+        // 2b. End-to-end Persistent JSON-RPC 2.0 tests: Codex App-Server (`codex app-server --stdio`) & Standard ACP
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("maki-rpc-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer {
+            AIJSONRPCDaemonPool.shared.resetAllSessions()
+            try? FileManager.default.removeItem(at: tmpDir)
+        }
+
+        // Mock Codex App-Server speaking official JSON-RPC 2.0 (`initialize`, `thread/start`, `turn/start`, `item/agentMessage/delta`, `turn/completed`)
+        let mockCodex = tmpDir.appendingPathComponent("mock-codex")
+        let mockCodexPy = """
+        #!/usr/bin/env python3
+        import json, sys, time
+
+        init_count = 0
+        thread_count = 0
+        turn_count = 0
+
+        for line in sys.stdin:
+            line = line.strip()
+            if not line:
+                continue
+            msg = json.loads(line)
+            method = msg.get("method")
+            req_id = msg.get("id")
+            if method == "initialize":
+                init_count += 1
+                sys.stdout.write(json.dumps({"id": req_id, "result": {"userAgent": "mock"}}) + "\\n")
+                sys.stdout.flush()
+            elif method == "thread/start":
+                thread_count += 1
+                tid = f"thread-{thread_count}"
+                sys.stdout.write(json.dumps({"id": req_id, "result": {"thread": {"id": tid}}}) + "\\n")
+                sys.stdout.flush()
+            elif method == "turn/start":
+                turn_count += 1
+                tid = msg["params"]["threadId"]
+                turn_id = f"turn-{turn_count}"
+                sys.stdout.write(json.dumps({"id": req_id, "result": {"turn": {"id": turn_id, "status": "inProgress", "items": []}}}) + "\\n")
+                if turn_count == 1:
+                    chunks = ["RECOMMENDED: sequence\\n", "ALTERNATIVES: flowchart, state\\n", "REASON: 多角色调用\\n```mermaid\\nsequenceDiagram\\n  A->>B: Turn1\\n```"]
+                else:
+                    chunks = [f"REUSED:{tid}:init={init_count}:threads={thread_count}"]
+                if turn_count == 2:
+                    sys.stdout.write(json.dumps({"method": "turn/started", "params": {"threadId": tid, "turn": {"id": turn_id}}}) + "\\n")
+                    foreign = [
+                        {"method": "item/agentMessage/delta", "params": {"threadId": "unrelated", "turnId": turn_id, "delta": "FOREIGN"}},
+                        {"method": "item/agentMessage/delta", "params": {"threadId": tid, "turnId": "turn-1", "delta": "STALE"}},
+                        {"method": "turn/completed", "params": {"threadId": tid, "turn": {"id": "turn-1", "status": "completed"}}},
+                    ]
+                    for notification in foreign:
+                        sys.stdout.write(json.dumps(notification) + "\\n")
+                for ch in chunks:
+                    sys.stdout.write(json.dumps({"method": "item/agentMessage/delta", "params": {"threadId": tid, "turnId": turn_id, "itemId": "m1", "delta": ch}}) + "\\n")
+                if turn_count == 1:
+                    sys.stdout.flush()
+                    time.sleep(0.5)
+                sys.stdout.write(json.dumps({"method": "turn/completed", "params": {"threadId": tid, "turn": {"id": turn_id, "status": "completed", "items": []}}}) + "\\n")
+                sys.stdout.flush()
+        """
+        try mockCodexPy.write(to: mockCodex, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: mockCodex.path)
+
+        let mockCodexCfg = AISettingsConfig(
+            isEnabled: true,
+            backendMode: .localCLI,
+            cliKind: .codex,
+            customCLIBinaryPath: mockCodex.path
+        )
+        let convID = "conv-test-1"
+        var codexTurn1 = ""
+        var triedConcurrentRequest = false
+        for try await ev in AIRuntimeClient.stream(
+            request: AIRequest(systemPrompt: "sys", userPrompt: "draw", conversationID: convID, isFollowUpTurn: false),
+            config: mockCodexCfg
+        ) {
+            if case .partialText = ev, !triedConcurrentRequest {
+                triedConcurrentRequest = true
+                do {
+                    for try await _ in AIRuntimeClient.stream(
+                        request: AIRequest(systemPrompt: "sys", userPrompt: "other document", conversationID: "other"),
+                        config: mockCodexCfg
+                    ) {}
+                    Issue.record("Concurrent request unexpectedly ran on the shared daemon")
+                } catch {
+                    expectEqual(error.localizedDescription, L10n.tr("ai.error.agent_busy"), "Busy daemon rejected a second document")
+                }
+            }
+            if case .completed(let done) = ev { codexTurn1 = done }
+        }
+        let codexDiag = try AIDiagramResponseParser.parse(rawResponse: codexTurn1, requestedChoice: .autoRecommend)
+        expectEqual(codexDiag.recommendedChoice, .sequence, "Codex App-Server JSON-RPC delta stream parsed end-to-end")
+        expect(codexDiag.diagramCode.contains("Turn1"), "Extracted Mermaid diagram from Codex App-Server stream")
+
+        // Follow-up turn on the SAME conversationID must reuse warm process (init=1) AND existing thread-1 (threads=1)!
+        var codexTurn2 = ""
+        for try await ev in AIRuntimeClient.stream(
+            request: AIRequest(systemPrompt: "sys", userPrompt: "follow up", conversationID: convID, isFollowUpTurn: true),
+            config: mockCodexCfg
+        ) {
+            if case .completed(let done) = ev { codexTurn2 = done }
+        }
+        expectEqual(codexTurn2, "REUSED:thread-1:init=1:threads=1", "Codex App-Server reuses warm process and stateful threadId on follow-up")
+
+        // 2c. Standard ACP (`Agent Client Protocol`) multi-turn session & read-only permission guard verification
+        let mockACP = tmpDir.appendingPathComponent("mock-acp")
+        let mockACPPy = """
+        #!/usr/bin/env python3
+        import json, sys
+
+        sessions = 0
+        perm_denied = False
+
+        for line in sys.stdin:
+            line = line.strip()
+            if not line:
+                continue
+            msg = json.loads(line)
+            method = msg.get("method")
+            req_id = msg.get("id")
+            if method is None and req_id == 777:
+                outcome = msg.get("result", {}).get("outcome", {}).get("outcome")
+                perm_denied = (outcome == "cancelled")
+                continue
+            if method == "initialize":
+                sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": req_id, "result": {"protocolVersion": 1}}) + "\\n")
+                sys.stdout.flush()
+            elif method == "session/new":
+                sessions += 1
+                sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": req_id, "result": {"sessionId": f"acp-s{sessions}"}}) + "\\n")
+                sys.stdout.flush()
+            elif method == "session/prompt":
+                sid = msg["params"]["sessionId"]
+                if sessions == 1 and not perm_denied:
+                    sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": 777, "method": "session/request_permission", "params": {"sessionId": sid}}) + "\\n")
+                    sys.stdout.flush()
+                    reply = json.loads(sys.stdin.readline())
+                    perm_denied = (reply.get("result", {}).get("outcome", {}).get("outcome") == "cancelled")
+                sys.stdout.write(json.dumps({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "unrelated", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "FOREIGN"}}}}) + "\\n")
+                for part in [f"ACP({sid})", f":readonly={perm_denied}"]:
+                    sys.stdout.write(json.dumps({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": part}}}}) + "\\n")
+                sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": req_id, "result": {"stopReason": "end_turn"}}) + "\\n")
+                sys.stdout.flush()
+        """
+        try mockACPPy.write(to: mockACP, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: mockACP.path)
+
+        let acpCfg = AISettingsConfig(
+            isEnabled: true,
+            backendMode: .localCLI,
+            cliKind: .acp,
+            acpCommand: mockACP.path
+        )
+        var acpTurn1 = ""
+        for try await ev in AIRuntimeClient.stream(
+            request: AIRequest(systemPrompt: "sys", userPrompt: "hello", conversationID: "acp-c1", isFollowUpTurn: false),
+            config: acpCfg
+        ) {
+            if case .completed(let done) = ev { acpTurn1 = done }
+        }
+        expectEqual(acpTurn1, "ACP(acp-s1):readonly=True", "Standard ACP streams chunks and auto-cancels write permission requests")
+
+        var acpTurn2 = ""
+        for try await ev in AIRuntimeClient.stream(
+            request: AIRequest(systemPrompt: "sys", userPrompt: "more", conversationID: "acp-c1", isFollowUpTurn: true),
+            config: acpCfg
+        ) {
+            if case .completed(let done) = ev { acpTurn2 = done }
+        }
+        expectEqual(acpTurn2, "ACP(acp-s1):readonly=True", "Standard ACP reuses stateful sessionId across follow-up turns")
+
+        // 2d. Local Agent Auto-Discovery Catalog & One-Click Switching
+        let fakeBinDir = tmpDir.appendingPathComponent("fake-bins", isDirectory: true)
+        try FileManager.default.createDirectory(at: fakeBinDir, withIntermediateDirectories: true)
+        for tool in ["agy", "opencode"] {
+            let p = fakeBinDir.appendingPathComponent(tool)
+            try "#!/bin/sh\nexit 0\n".write(to: p, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: p.path)
+        }
+        let discovered = CLIRuntimeResolver.discoverLocalAgents(extraSearchDirectories: [fakeBinDir.path])
+        let agyAgent = discovered.first(where: { $0.id == "agy" })
+        let opencodeAgent = discovered.first(where: { $0.id == "opencode" })
+        expect(agyAgent?.isInstalled == true && agyAgent?.launchCommand == "agy acp", "Discovers Antigravity ACP agent")
+        expect(opencodeAgent?.isInstalled == true && opencodeAgent?.launchCommand == "opencode acp", "Discovers OpenCode ACP agent")
+
+        if let opencodeAgent {
+            var switchCfg = AISettingsConfig.default
+            switchCfg.applyDiscoveredAgent(opencodeAgent)
+            expectEqual(switchCfg.cliKind, .acp, "Switching to OpenCode selects standard ACP transport")
+            expectEqual(switchCfg.acpCommand, "opencode acp", "Sets OpenCode ACP launch command")
+            expect(switchCfg.matchesDiscoveredAgent(opencodeAgent), "Matches active discovered OpenCode agent")
+            expectEqual(switchCfg.activeProviderSummary, "OpenCode · ACP", "Displays human-readable OpenCode ACP summary")
+        }
+
+        // 3. Code-Block & Diagram Placeholder Vault
+        let mixedDoc = """
+        # 订单设计
+
+        这里是一段需要润色的说明。
+
+        ```go
+        func LockStock(sku string) error { return nil }
+        ```
+
+        ```mermaid
+        flowchart TD
+          A["下单"] --> B["锁库存"]
+        ```
+        """
+        let fullVault = AIMarkdownVault.lockFencedBlocks(in: mixedDoc, lockDiagrams: true)
+        expectEqual(fullVault.entries.count, 2, "Locks both code and diagram blocks for polish/relayout")
+        expect(!fullVault.maskedMarkdown.contains("func LockStock"), "Go source masked out of prompt")
+        let rewrittenMasked = fullVault.maskedMarkdown.replacingOccurrences(of: "这里是一段需要润色的说明。", with: "本节阐述订单预扣库存流程。")
+        let restored = fullVault.restore(in: rewrittenMasked)
+        expect(restored.missingPlaceholders.isEmpty, "All placeholders restored")
+        expect(restored.restoredMarkdown.contains("func LockStock(sku string) error { return nil }"), "Go code restored byte-for-byte")
+
+        let translateVault = AIMarkdownVault.lockFencedBlocks(in: mixedDoc, lockDiagrams: false)
+        expectEqual(translateVault.entries.count, 1, "Leaves diagram block unlocked when translating diagram labels")
+
+        // 4. Per-Hunk Diff Engine & Selective Hunk Toggling
+        let origDoc = "# Title\n\nFirst raw para.\n\nKeep middle.\n\nSecond raw para.\n"
+        let propDoc = "# Title\n\nFirst polished para.\n\nKeep middle.\n\nSecond polished para.\n"
+        var plan = AIDiffEngine.buildDiffPlan(original: origDoc, proposed: propDoc)
+        expectEqual(plan.hunks.count, 2, "Produces 2 distinct paragraph hunks around unchanged middle section")
+        expectEqual(plan.assembleText(), propDoc, "All accepted produces proposed text")
+        plan.toggleHunk(id: 0) // Reject first hunk, keep second hunk accepted
+        expectEqual(
+            plan.assembleText(),
+            "# Title\n\nFirst raw para.\n\nKeep middle.\n\nSecond polished para.\n",
+            "Toggling hunk #1 restores original paragraph 1 while keeping AI paragraph 2"
+        )
+        plan.setAllHunks(accepted: false)
+        expectEqual(plan.assembleText(), origDoc, "Rejecting all hunks restores exact original document")
+
+        // 5. Smart Diagram Recommendation Parser, Safety Filter & Language Auto-Detect
+        let aiDiagramRaw = """
+        RECOMMENDED: sequence
+        ALTERNATIVES: flowchart, state
+        REASON: 多服务按时间顺序调用，最适合使用「时序图」展示链路。
+        ```mermaid
+        sequenceDiagram
+          participant U as 用户
+          participant O as 订单服务
+          U->>O: 创建订单
+        ```
+        """
+        let parsedDiag = try AIDiagramResponseParser.parse(rawResponse: aiDiagramRaw, requestedChoice: .autoRecommend)
+        expectEqual(parsedDiag.recommendedChoice, .sequence, "Extracts recommended sequence diagram type")
+        expectEqual(parsedDiag.alternativeChoices, [.flowchart, .state], "Extracts clickable alternative diagram styles")
+        expect(parsedDiag.reason.contains("时序图"), "Extracts human-readable recommendation reason")
+        expectEqual(parsedDiag.fenceLanguage, "mermaid", "Extracts mermaid fence language")
+
+        var blockedUnsafe = false
+        do {
+            _ = try AIDiagramResponseParser.parse(
+                rawResponse: "```mermaid\nflowchart TD\nA-->B\nclick A \"javascript:alert(1)\"\n```",
+                requestedChoice: .flowchart
+            )
+        } catch {
+            blockedUnsafe = true
+        }
+        expect(blockedUnsafe, "Blocks unsafe click/javascript directives in AI diagram output")
+
+        expectEqual(AITargetLanguage.auto.resolvedTargetCodeAndPromptName(for: "这是一篇中文架构设计文档").fileSuffix, "en", "Chinese source auto-targets English (.en.md)")
+        expectEqual(AITargetLanguage.auto.resolvedTargetCodeAndPromptName(for: "This is an English architecture document").fileSuffix, "zh", "English source auto-targets Chinese (.zh.md)")
+
+        // 6. AST Context Inspection (enclosing diagram & section detection)
+        let cursorInMermaidLoc = (mixedDoc as NSString).range(of: "锁库存").location
+        let diagInspection = AIDocumentInspection.inspect(
+            document: mixedDoc,
+            selection: NSRange(location: cursorInMermaidLoc, length: 0)
+        )
+        expectEqual(diagInspection.enclosingDiagram?.language, "mermaid", "Detects cursor inside Mermaid fence")
+        expectEqual(diagInspection.enclosingSection?.title, "订单设计", "Detects enclosing H1 section title")
+    }
 }

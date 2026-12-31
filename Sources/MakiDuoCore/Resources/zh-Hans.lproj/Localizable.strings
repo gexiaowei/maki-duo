@@ -939,3 +939,244 @@
 "update.uptodate.message" = "Maki Duo v%@ 已是当前最新发布版本。";
 "update.error.title" = "无法检查更新";
 "update.error.message" = "连接 GitHub Releases 失败：%@";
+
+/* AI Studio & Dual-Protocol Runtime */
+"menu.ai" = "AI 助手";
+"menu.ai.open_bar" = "打开 AI 助手栏";
+"toolbar.ai_assistant" = "AI 助手";
+"shortcut.action.ai_assistant" = "唤起 AI 助手栏";
+"settings.tab.ai" = "AI 助手";
+
+"palette.ai_relayout.title" = "AI 智能重新排版";
+"palette.ai_relayout.subtitle" = "锁定代码块与资源路径，整理标题层级、列表、表格与告警块";
+"palette.ai_diagram.title" = "AI 智能配图";
+"palette.ai_diagram.subtitle" = "无需懂图表语法，AI 自动推荐最匹配的图型并本地校验渲染";
+"palette.ai_polish.title" = "AI 文章润色";
+"palette.ai_polish.subtitle" = "纠错顺句、技术文档专业化或精简提炼，支持逐段对比采纳";
+"palette.ai_translate.title" = "AI 智能翻译";
+"palette.ai_translate.subtitle" = "保护代码与链接结构，支持新建译文文件或双语对照插入";
+
+"quick_insert.ai_smart_diagram" = "AI 智能配图…";
+"quick_insert.ai_smart_diagram_sub" = "用大白话描述或按章节内容自动选择图形";
+
+"preview.ai_edit" = "AI 改图";
+"preview.ai_edit_tip" = "用自然语言调整此图表或切换图形种类";
+"preview.ai_repair" = "AI 修复";
+"preview.ai_repair_tip" = "根据引擎报错自动修复此图表语法";
+"preview.ai_candidate_banner" = "AI 预览";
+
+"ai.backend.local_cli" = "本地 Agent";
+"ai.backend.openai_http" = "通用 API";
+"ai.cli.custom" = "自定义 CLI";
+"ai.cli.custom_short" = "自定义 CLI";
+
+"ai.effort.auto" = "自动";
+"ai.effort.low" = "低";
+"ai.effort.medium" = "中";
+"ai.effort.high" = "高";
+
+"ai.preset.bailian" = "阿里云百炼";
+"ai.preset.custom" = "自定义接口";
+
+"ai.scenario.relayout" = "智能排版";
+"ai.scenario.relayout.sub" = "整理多次修改后的标题层级、列表、表格与告警块，不删减原意";
+"ai.scenario.smart_diagram" = "智能配图";
+"ai.scenario.smart_diagram.sub" = "零语法门槛，自动判断最合适的图形并校验出图";
+"ai.scenario.polish" = "文章润色";
+"ai.scenario.polish.sub" = "顺句纠错、技术专业化或精简提炼";
+"ai.scenario.translate" = "智能翻译";
+"ai.scenario.translate.sub" = "保护 Markdown 代码与链接，支持一键生成独立译文文件";
+
+"ai.relayout.format_only" = "版式整理";
+"ai.relayout.format_only.hint" = "严格保留措辞与事实细节，仅规范层级、列表、表格、告警块与代码标记";
+"ai.relayout.restructure" = "结构重组";
+"ai.relayout.restructure.hint" = "适合零散笔记或大幅增删后的草稿，归并逻辑章节并重新排版";
+
+"ai.polish.fluency" = "顺句与纠错";
+"ai.polish.technical" = "技术方案专业风";
+"ai.polish.concise" = "精简提炼";
+"ai.polish.code_safe_hint" = "自动锁定代码块、图表与图片路径，可逐段审阅采纳";
+
+"ai.translate.lang.auto" = "中 ⇄ 英";
+"ai.translate.lang.en" = "English";
+"ai.translate.lang.zh" = "简体中文";
+"ai.translate.lang.ja" = "日本語";
+"ai.translate.sync_diagrams" = "翻译图表文字";
+
+"ai.diagram.auto" = "自动匹配图型";
+"ai.diagram.sequence" = "时序图";
+"ai.diagram.flowchart" = "流程图";
+"ai.diagram.architecture" = "架构分层图";
+"ai.diagram.state" = "状态流转图";
+"ai.diagram.mindmap" = "思维导图";
+"ai.diagram.graphviz" = "依赖拓扑图";
+"ai.diagram.er" = "ER 实体图";
+"ai.diagram.uml" = "UML 类图";
+"ai.diagram.zero_syntax_hint" = "无需懂语法，自动分析内容推荐合适图形，生成后可一键换图型对比";
+"ai.diagram.modify_existing_hint" = "当前选中 %@ 图表";
+"ai.diagram.self_healed_badge" = "已校验";
+"ai.diagram.switch_style_label" = "图表类型";
+"ai.diagram.recommended_pill" = "%@ (推荐)";
+"ai.diagram.try_pill" = "%@";
+
+"ai.scope.tooltip" = "选择发送给 AI 的文稿范围";
+"ai.scope.selection_single" = "选区 (第 %d 行)";
+"ai.scope.selection_range" = "选区 (第 %d–%d 行)";
+"ai.scope.diagram" = "当前图表 %@ (第 %d–%d 行)";
+"ai.scope.diagram_short" = "当前图表块";
+"ai.scope.section" = "当前章节";
+"ai.scope.section_named" = "章节：%@";
+"ai.scope.full_doc" = "整篇文档";
+"ai.scope.cursor_line" = "光标处插入 (第 %d 行)";
+
+"ai.bar.provider_tip" = "点击打开 AI 助手设置";
+
+"ai.prompt.relayout_optional" = "补充排版要求（可选）…";
+"ai.prompt.polish_optional" = "补充润色要求（可选）…";
+"ai.prompt.translate_optional" = "补充翻译要求（可选）…";
+"ai.prompt.diagram_from_scratch" = "描述图表内容…";
+"ai.prompt.diagram_from_prose" = "补充配图要求（可选）…";
+"ai.prompt.diagram_modify" = "输入修改要求…";
+"ai.prompt.repair_optional" = "补充修复要求（可选）…";
+
+"ai.run.relayout" = "开始排版";
+"ai.run.smart_diagram" = "智能配图";
+"ai.run.update_diagram" = "更新图表";
+"ai.run.repair_diagram" = "修复图表";
+"ai.run.polish" = "开始润色";
+"ai.run.translate" = "开始翻译";
+
+"ai.status.preparing" = "正在准备文稿上下文…";
+"ai.status.generating" = "正在生成…";
+"ai.status.connecting_cli" = "正在调用 %@…";
+"ai.status.connecting_api" = "正在请求 %@…";
+"ai.status.thinking" = "正在思考分析…";
+"ai.status.streaming_chars" = "正在流式生成（已输出 %d 字）…";
+"ai.status.validating_diagram" = "正在使用本机离线引擎校验图表语法…";
+"ai.status.self_healing_diagram" = "检测到语法细节偏差，正在自动校准图表…";
+
+"ai.review.followup_placeholder" = "继续调整…";
+"ai.review.refine_btn" = "微调";
+"ai.review.no_changes_needed" = "无需改动";
+"ai.review.hunk_summary" = "已采纳 %d / %d 处改动";
+"ai.review.live_preview_hint" = "右侧与副屏已实时渲染成稿预览，点击改动块可双向跳转";
+"ai.review.select_all" = "全部采纳";
+"ai.review.keep_all_original" = "全部保留原文";
+
+"ai.hunk.accepted" = "已采纳";
+"ai.hunk.keep_original" = "保留原文";
+"ai.hunk.more_removed" = "… 另有 %d 行原内容";
+"ai.hunk.more_added" = "… 另有 %d 行新内容";
+
+"ai.commit.apply_changes" = "应用修改";
+"ai.commit.insert_at_cursor" = "在光标处插入";
+"ai.commit.insert_diagram_below" = "插入图表";
+"ai.commit.replace_selection" = "替换选区";
+"ai.commit.insert_bilingual" = "在下方双语插入";
+"ai.commit.replace_current_doc" = "替换当前文稿";
+"ai.commit.save_new_translation" = "新建译文文件 (%@)";
+
+"ai.action.stop" = "停止";
+"ai.action.discard" = "放弃";
+"ai.action.retry" = "重试";
+"ai.action.copy_result" = "复制生成结果";
+
+"ai.toast.disabled_hint" = "AI 助手已关闭，可在「设置 → AI 助手」中开启";
+"ai.toast.no_changes" = "没有需要应用的改动";
+"ai.toast.applied_undo_hint" = "已应用修改";
+"ai.toast.inserted_bilingual" = "已插入译文";
+"ai.toast.saved_translation_file" = "已保存并打开译文：%@";
+
+"ai.error.open_settings" = "AI 设置…";
+"ai.error.codex_not_found" = "未检测到本机 codex 命令。请先安装 Codex CLI 或在设置中切换为通用 API。";
+"ai.error.claude_not_found" = "未检测到本机 claude 命令。请先安装 Claude Code CLI 或在设置中切换为其他引擎。";
+"ai.error.custom_cli_empty" = "请先在「设置 → AI 助手」中填写自定义 CLI 命令。";
+"ai.error.cli_turn_failed" = "本地 CLI 执行未成功，请检查终端登录状态（如 codex login）。";
+"ai.error.cli_exit_code" = "本地 CLI 退出码异常 (%d)，请检查登录状态或网络。";
+"ai.error.timed_out" = "AI 响应超时，请缩小作用范围或重试。";
+"ai.error.empty_response" = "模型未返回有效内容，请重试。";
+"ai.error.empty_endpoint" = "请先在设置中填写 API 接口地址。";
+"ai.error.invalid_endpoint" = "API 接口地址格式无效：%@";
+"ai.error.empty_model" = "请先在设置中填写模型名称。";
+"ai.error.missing_api_key" = "请先在「设置 → AI 助手」中填写 API Key。";
+"ai.error.invalid_http_response" = "服务器返回了无法解析的响应格式。";
+"ai.error.keychain_write" = "无法写入 macOS 钥匙串，请检查系统钥匙串访问权限。";
+"ai.error.empty_diagram" = "未能提取到有效的图表代码，请补充描述后重试。";
+"ai.error.unsafe_diagram" = "图表包含不受支持的脚本或交互指令，已安全拦截。";
+"ai.error.need_diagram_prompt" = "请在输入框用大白话描述想画的内容，或先选中一段文字。";
+"ai.error.empty_document" = "当前文稿为空，请先输入内容或描述需求。";
+"ai.error.missing_locked_blocks" = "模型输出遗漏了 %d 个受保护代码块，为防止内容丢失已自动拦截，请重试。";
+"ai.error.doc_modified_during_review" = "审阅期间原稿已被手动编辑，为避免位置错乱请复制结果或重新生成。";
+
+"settings.ai.section_general" = "常规";
+"settings.ai.enable" = "启用 AI 助手";
+"settings.ai.backend_mode" = "接入方式";
+"settings.ai.section_cli" = "本地 Agent";
+"settings.ai.cli_tool" = "协议类型";
+"settings.ai.cli_not_detected" = "未找到";
+"settings.ai.redetect_cli" = "刷新";
+"settings.ai.cli_custom_path" = "自定义路径";
+"settings.ai.cli_custom_path_prompt" = "自动探测";
+"settings.ai.cli_model_override" = "指定模型";
+"settings.ai.cli_model_override_prompt" = "默认";
+"settings.ai.codex_effort" = "推理强度";
+"settings.ai.custom_cli_cmd" = "Shell 命令";
+"settings.ai.custom_cli_hint" = "stdin 输入提示词，stdout 输出结果";
+"settings.ai.section_http" = "通用 API";
+"settings.ai.http_preset" = "服务商";
+"settings.ai.http_base_url" = "API 地址";
+"settings.ai.http_model" = "模型";
+"settings.ai.key_saved_placeholder" = "已保存";
+"settings.ai.key_optional_local" = "可选";
+"settings.ai.key_enter_prompt" = "API Key";
+"settings.ai.save_key" = "保存";
+"settings.ai.clear_key" = "清除";
+"settings.ai.keychain_stored_badge" = "已保存在钥匙串";
+"settings.ai.key_saved_toast" = "API Key 已保存";
+"settings.ai.section_verify" = "选项与连接";
+"settings.ai.test_connection" = "测试连接";
+"settings.ai.test_ok" = "%@ 已连通 (%@) · 返回: %@";
+"settings.ai.privacy_footer" = "仅在你主动点击生成时发送所选范围的文稿片段，绝不后台扫描或上传本地文件。";
+
+/* Right-Side AI Sidebar & Persistent JSON-RPC (ACP / Codex App-Server) */
+"ai.cli.codex_rpc" = "Codex";
+"ai.cli.acp_standard" = "ACP";
+"ai.error.acp_cmd_empty" = "请填写 ACP 命令";
+"ai.error.invalid_rpc_response" = "JSON-RPC 响应无效";
+
+"settings.ai.acp_cmd" = "ACP 命令";
+"settings.ai.acp_presets" = "预设";
+"settings.ai.acp_not_detected" = "未找到";
+"settings.ai.acp_hint" = "使用标准 Agent Client Protocol (JSON-RPC 2.0 over stdio) 建立常驻双向连接，支持 codex-acp、claude-agent-acp、gemini --experimental-acp 等任何兼容 ACP 的本地 Agent。";
+"settings.ai.codex_rpc_hint" = "基于 codex app-server --stdio 建立常驻热连接：零重复冷启动、支持逐字增量流式输出与右侧栏多轮追问上下文保持。";
+
+"ai.sidebar.new_session" = "重置当前会话";
+"ai.sidebar.scope_label" = "作用范围";
+"ai.sidebar.target_lang" = "目标语言";
+"ai.sidebar.quick_chips_title" = "快捷指令";
+"ai.sidebar.error_title" = "执行遇到问题";
+"ai.sidebar.session_turns" = "当前会话进度（共 %d 轮）";
+
+"ai.chip.relayout_1" = "将所有对比型描述整理为规范的 Markdown 表格";
+"ai.chip.relayout_2" = "把潜在风险与注意事项提炼为 [!WARNING] / [!NOTE] 告警块";
+"ai.chip.relayout_3" = "统一各级标题序号并补齐接口、配置项的行内代码标记";
+"ai.chip.diag_new_1" = "梳理核心调用链路，重点体现异常与超时分支";
+"ai.chip.diag_new_2" = "按接入层、业务层、存储层划分清晰的架构模块";
+"ai.chip.diag_new_3" = "提炼关键概念层级，整理为清晰的思维导图";
+"ai.chip.diag_edit_1" = "补充异常失败与超时补偿回滚流程";
+"ai.chip.diag_edit_2" = "优化节点分组与命名，使布局更清晰易读";
+"ai.chip.diag_edit_3" = "增加缓存层与异步消息队列交互节点";
+"ai.chip.polish_1" = "统一全文技术术语命名，消除口语化表达";
+"ai.chip.polish_2" = "结论先行，压缩冗余描述但保留所有参数细节";
+"ai.chip.translate_1" = "采用地道开源项目 README 与 RFC 技术文档英文风格";
+"ai.chip.translate_2" = "保留专有服务名与架构术语缩写，确保上下文译名统一";
+
+/* Local ACP & JSON-RPC Agent Auto-Discovery */
+"ai.discovery.detected_header" = "已安装";
+"ai.discovery.rescan" = "重新扫描";
+"ai.discovery.none_found" = "未检测到本地 Agent";
+"ai.discovery.not_installed_list" = "未安装：%@";
+"ai.discovery.menu_section_local" = "本地 Agent";
+"ai.discovery.quick_switch_tip" = "切换 AI 引擎";
+
+"ai.error.agent_busy" = "本地助手正在处理另一项请求，请等它完成后重试。";

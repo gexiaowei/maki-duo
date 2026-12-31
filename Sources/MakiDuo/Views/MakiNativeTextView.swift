@@ -253,6 +253,19 @@ public final class MakiNativeTextView: NSTextView {
             menu.addItem(makeActionItem(L10n.tr("context.menu.insert_table_row"), action: #selector(ctxInsertTableRowBelow)))
         }
 
+        if settings.aiConfig.isEnabled {
+            menu.addItem(.separator())
+            let aiItem = NSMenuItem(title: L10n.tr("menu.ai"), action: nil, keyEquivalent: "")
+            let aiSub = NSMenu(title: L10n.tr("menu.ai"))
+            aiSub.autoenablesItems = false
+            aiSub.addItem(makeActionItem(L10n.tr("ai.scenario.relayout"), action: #selector(ctxAIRelayout), shortcut: settings.shortcut(for: .aiAssistant)))
+            aiSub.addItem(makeActionItem(L10n.tr("ai.scenario.smart_diagram"), action: #selector(ctxAISmartDiagram)))
+            aiSub.addItem(makeActionItem(L10n.tr("ai.scenario.polish"), action: #selector(ctxAIPolish)))
+            aiSub.addItem(makeActionItem(L10n.tr("ai.scenario.translate"), action: #selector(ctxAITranslate)))
+            aiItem.submenu = aiSub
+            menu.addItem(aiItem)
+        }
+
         menu.addItem(.separator())
 
         // 2. Paragraph Submenu (matches Typora screenshot with active ✓ checkmark!)
@@ -416,6 +429,26 @@ public final class MakiNativeTextView: NSTextView {
     }
 
     // MARK: - Context Menu Action Handlers
+
+    @objc private func ctxAIRelayout() {
+        guard let session = coordinator?.session else { return }
+        session.aiStudio.present(in: session, preferredScenario: .relayout)
+    }
+
+    @objc private func ctxAISmartDiagram() {
+        guard let session = coordinator?.session else { return }
+        session.aiStudio.present(in: session, preferredScenario: .smartDiagram)
+    }
+
+    @objc private func ctxAIPolish() {
+        guard let session = coordinator?.session else { return }
+        session.aiStudio.present(in: session, preferredScenario: .polish)
+    }
+
+    @objc private func ctxAITranslate() {
+        guard let session = coordinator?.session else { return }
+        session.aiStudio.present(in: session, preferredScenario: .translate)
+    }
 
     @objc private func ctxPastePlainText() { pasteAsPlainTextAction(nil) }
     @objc private func ctxSmartPasteMarkdown() { performSmartPaste(forceSmartHTML: true) }

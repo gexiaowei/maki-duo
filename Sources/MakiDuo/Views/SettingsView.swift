@@ -86,6 +86,11 @@ public struct SettingsView: View {
                 .tabItem {
                     MakiIconLabel(L10n.tr("settings.tab.engines"), icon: .tabEngines, size: 18)
                 }
+
+            AISettingsTabView(settings: settings)
+                .tabItem {
+                    MakiIconLabel(L10n.tr("settings.tab.ai"), icon: .tabAI, size: 18)
+                }
         }
         .frame(width: 650, height: 560)
         .sheet(item: $bindableLocal.editorPresentation) { item in

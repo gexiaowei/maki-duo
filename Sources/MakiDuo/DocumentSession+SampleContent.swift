@@ -2,211 +2,279 @@ import Foundation
 import MakiDuoCore
 
 extension DocumentSession {
-    // MARK: - Default Engineering Showcase Sample
+    // MARK: - Default Welcome Document
 
     public static var welcomeSampleMarkdown: String {
         L10n.currentLanguage == .simplifiedChinese ? welcomeSampleMarkdownZH : welcomeSampleMarkdownEN
     }
 
     public static let welcomeSampleMarkdownEN = #"""
-    # Maki Duo Architecture Design Showcase
+    # Order & Inventory Consistency Design
 
-    Welcome to **Maki Duo** — a native macOS dual-screen Markdown editor built for engineers and architects. Use `⌘1` for focused Source mode, `⌘2` for live Split comparison, `⌘3` for clean Preview, or press **`⇧⌘P` to open a dedicated Auxiliary Preview window** on a second display.
+    > [!NOTE]
+    > Sample technical RFC in **Maki Duo**. Switch views with `⌘1` / `⌘2` / `⌘3`, open the auxiliary preview with `⇧⌘P`, or toggle the AI sidebar with `⌘J`.
 
-    > [!IMPORTANT]
-    > **100% Offline High-Contrast Diagram Stack**: Built-in `Mermaid`, `Graphviz (DOT)`, `Nomnoml`, `Markmap`, and `KaTeX` engines. Double-click any diagram to open the **fullscreen pan & zoom inspector**, or copy a `2x Retina PNG` in one click.
+    ## 1. Context & Goals
 
-    ## 1. Business Flow Diagram (Mermaid TD)
+    During peak traffic events, the monolithic checkout module becomes a database bottleneck due to long-running distributed locks. We are splitting **Order**, **Inventory**, and **Payment** into independent services with three core targets:
+
+    - Checkout API P99 latency **< 120 ms**
+    - Strict **zero-oversell** guarantee under concurrent retries
+    - End-to-end **idempotent** payment callbacks and replayable events
+
+    ## 2. Checkout Flow & Async Outbox
 
     ```mermaid
     flowchart TD
-        A["1. CRM Scheduler Triggers Survey Push<br/>(Generates taskId & binds survey ID)"] --> B{"2. Delivery Channel"}
-        B -->|"Subscribed"| B2["Push Notification<br/>Deep-links into landing screen"]
-        B2 --> C1["Identify signed-in member userId<br/>Check completion status / show reward"]
-        C1 -->|"User taps Start"| D["4. Launch Embedded Survey Sheet<br/>Pass activityId + trace(userId_taskId)"]
-        D --> E["5. User submits answers inside sheet"]
-        E -->|"Sheet dismissed"| F["6. Return to landing screen<br/>Auto-refresh completion status"]
+        A["1. Receive CreateOrder Request<br/>Validate tenant quota & signature"] --> B{"2. Hit Idempotency Key?"}
+        B -->|"Cached"| C["Return Existing Order<br/>HTTP 200 (Idempotent)"]
+        B -->|"First Request"| D["3. Reserve SKU Stock via Redis Lua"]
+        D -->|"Insufficient"| X["Reject with 409 Out of Stock"]
+        D -->|"Reserved"| E["4. Commit Order + Outbox Event<br/>Single PostgreSQL Transaction"]
+
+        subgraph AsyncPipeline["Async Fulfillment Pipeline"]
+            direction LR
+            F["Outbox Relay"] --> G["Kafka: order.created"]
+            G --> H["Inventory & Billing Workers"]
+        end
+
+        E --> F
+        E --> I["5. Return 201 Created (PENDING)"]
     ```
 
-    ## 2. Microservice Call Topology (Graphviz DOT)
+    ## 3. Idempotent Sequence Diagram
+
+    ```mermaid
+    sequenceDiagram
+        autonumber
+        participant C as Client
+        participant G as API Gateway
+        participant O as Order Service
+        participant R as Redis Cluster
+        participant DB as PostgreSQL
+        participant P as Payment Service
+
+        C->>G: POST /v1/orders (X-Idempotency-Key)
+        G->>O: gRPC CreateOrder(req)
+        O->>R: SETNX idem:{key} EX 86400
+        alt First Request
+            R-->>O: OK + Lua Reserve Stock
+            O->>DB: INSERT orders & outbox_events
+            DB-->>O: Commit OK
+            O-->>C: 201 Created (PENDING)
+            C->>P: Pay(order_id)
+            P-->>O: Webhook(PAID)
+        else Duplicate Retry
+            R-->>O: Exists
+            O-->>C: 200 OK (Cached Snapshot)
+        end
+    ```
+
+    ## 4. Service Topology & Breakdown
 
     ```dot
-    digraph MicroserviceDAG {
+    digraph ServiceTopology {
         rankdir=LR;
         graph [pad="0.2", nodesep="0.45", ranksep="0.7"];
         node [shape=box, style="rounded,filled", fontname="Helvetica Neue"];
         edge [fontname="Helvetica Neue", fontsize=11];
 
-        Gateway [label="API Gateway"];
-        Auth    [label="Auth Service"];
-        Order   [label="Order Engine"];
-        Worker  [label="Async Worker"];
-        Redis   [label="Redis Cluster"];
-        Kafka   [label="Kafka Topic"];
-        PG      [label="Primary DB"];
+        Gateway   [label="API Gateway"];
+        Order     [label="Order Service"];
+        Inventory [label="Inventory Service"];
+        Payment   [label="Payment Callback"];
+        Redis     [label="Redis Cluster", shape=cylinder];
+        Kafka     [label="Kafka EventBus"];
+        PG        [label="PostgreSQL", shape=cylinder];
 
-        Gateway -> { Auth Order };
+        Gateway -> { Order Payment };
         Order -> Redis [label="Lua Reserve"];
-        Order -> PG [label="Primary Tx"];
-        Order -> Kafka [label="Outbox"];
-        Kafka -> Worker -> PG;
+        Order -> PG [label="Local Tx + Outbox"];
+        Order -> Kafka [label="Relay"];
+        Kafka -> Inventory -> PG;
     }
     ```
 
-    ## 3. Domain Model & Mind Map
-
-    ```nomnoml
-    #direction: right
-    [DocumentSession|+fileURL: URL?;+topVisibleLine: Double|+save();+goBack()]
-    [<abstract>DiagramRenderer|+renderSVG(code);+retainLastValidFrame()]
-    [DocumentSession] -> [DiagramRenderer]
-    ```
-
     ```markmap
-    # Maki Duo Highlights
-    ## Native macOS Experience
-    - Full-height sidebar with Outline & Syntax Check (⌃⌘S)
-    - Instant ⌘V screenshot saving & draft migration
-    - Relative .md link navigation with ◀/▶ history
-    ## Built for Engineers
-    - Last-valid diagram frame retained while editing
-    - Fullscreen pan/zoom lightbox & 2x PNG copy
-    - Privacy-first local PlantUML rendering
+    # Consistency Safeguards
+    ## Ingress Protection
+    - 24h X-Idempotency-Key deduplication
+    - Per-SKU token bucket rate limiting
+    ## Storage & Messaging
+    - Integer minor-unit amounts (int64 cents)
+    - Transactional Outbox + at-least-once relay
+    ## Recovery & Compensation
+    - Unpaid reservation auto-expiry (15 min TTL)
+    - Nightly Redis vs DB stock reconciliation
     ```
 
-    ## 4. API Contract Table & Diff
+    ## 5. Strategy Comparison & Contract Diff
 
-    | Parameter | Type | Required | Default | Semantics & Constraints |
-    | :--- | :--- | :---: | :---: | :--- |
-    | `taskId` | `string` | Yes | — | Unique CRM push task identifier |
-    | `activityId` | `string` | Yes | — | Target survey activity ID |
-    | `traceKey` | `string` | Yes | `userId_taskId` | Pass-through idempotency key for callbacks |
-    | `amount_cents` | `int64` | No | `0` | Reward amount stored in integer minor units |
-    | `retry_limit` | `int32` | No | `3` | Max exponential backoff retries on refresh |
+    | Approach | Consistency | Write Throughput | Complexity | Decision |
+    | :--- | :---: | :---: | :---: | :--- |
+    | Distributed 2PC / XA | Strong | Low | High | Rejected (lock amplification) |
+    | Redis Lua + Reservation | Eventual | High | Medium | **Adopted** for stock reservation |
+    | Transactional Outbox | Eventual | High | Low | **Adopted** for payment & fulfillment |
 
     > [!WARNING]
-    > **Currency Precision Migration**: Never use `double` in downstream settlement services; always read the integer `amount_cents` field.
+    > Stock reservation TTL (`15m`) must be strictly longer than the payment gateway timeout (`10m`) plus clock-skew buffer, preventing paid orders from hitting expired reservations.
 
     ```diff:api/order/v1/order.proto
      message CreateOrderRequest {
        string account_id = 1;
-    -  double amount = 2; // Deprecated: floating-point rounding risk
-    +  int64 amount_cents = 2; // Store in minor units (int64)
+    -  double total_amount = 2; // Deprecated: IEEE 754 rounding risk
+    +  int64 amount_cents = 2;  // Minor units (int64)
     +  string idempotency_key = 3;
+       repeated OrderLine items = 4;
      }
     ```
 
-    Estimated single-node peak throughput:
+    Single-shard peak capacity estimate with burst factor $k = 1.6$:
 
     $$
-    QPS_{\max} = \frac{N_{\text{threads}} \times 1000}{T_{\text{db}} + T_{\text{cache}}} \approx 14,200 \text{ req/s}
+    QPS_{\max} = \frac{N_{\text{workers}} \times 1000}{T_{\text{db}} + T_{\text{redis}}} \times \frac{1}{k} \approx 12,500 \text{ req/s}
     $$
 
-    ## 5. Launch Checklist (Click Checkboxes Directly in Preview)
+    ## 6. Review Checklist
 
-    - [x] Native `NSTextView` syntax highlighting with Focus & Typewriter modes
-    - [x] `⇧⌘P` auxiliary preview window with line-mapped sync scrolling
-    - [ ] Try pressing `⌘V` to paste a screenshot, or click a linked doc [Next Module Design](./next-module.md)
+    - [x] Idempotency key schema and 24-hour TTL eviction policy
+    - [x] Transactional Outbox table partitioning and relay backoff
+    - [ ] Load test at 3x peak traffic with chaos fault injection
+    - [ ] Canary rollout & 1-click traffic rollback playbook
     """#
 
     public static let welcomeSampleMarkdownZH = #"""
-    # Maki Duo 系统架构设计示例
+    # 订单与库存一致性设计方案
 
-    欢迎使用 **Maki Duo** —— 专为程序设计打造的原生 macOS 双屏 Markdown 创作工具。支持 `⌘1` 沉浸源码、`⌘2` 双栏同步对照、`⌘3` 纯净阅读，以及 **`⇧⌘P` 弹出独立副屏辅助预览窗口**。
+    > [!NOTE]
+    > **Maki Duo** 示例技术方案。支持 `⌘1` 源码、`⌘2` 双栏、`⌘3` 预览切换，`⇧⌘P` 打开独立副屏预览，`⌘J` 呼出右侧 AI 助手。
 
-    > [!IMPORTANT]
-    > **全离线高对比度图表栈**：内置 `Mermaid`、`Graphviz (DOT)`、`Nomnoml`、`Markmap` 与 `KaTeX` 离线引擎。双击任意图表可打开**全屏无级缩放平移检视器**，或一键复制 `2x Retina PNG`。
+    ## 1. 背景与设计目标
 
-    ## 1. 业务链路纵向流程图 (Mermaid TD)
+    单体交易模块在大促高峰期受限于跨表长事务锁，下单链路延迟明显抖动。本次改造将**订单**、**库存**、**支付回调**拆分为独立服务，核心目标如下：
+
+    - 下单核心接口 P99 延迟 **< 120 ms**
+    - 高并发重试场景下严格**零超卖**
+    - 支付回调与异步事件**全链路幂等**、可安全重放
+
+    ## 2. 下单主流程与异步 Outbox
 
     ```mermaid
     flowchart TD
-        A["1. CRM 后台发起问卷推送任务<br/>（生成 taskId 并绑定问卷 ID）"] --> B{"2. 消息触达通道"}
-        B -->|"已授权订阅"| B2["小程序订阅消息<br/>点击直达小程序引导页"]
-        B2 --> C1["自动识别当前登录会员 userId<br/>校验是否已完成填写 / 展示奖励说明"]
-        C1 -->|"用户点击「立即参与」按钮"| D["4. 半屏拉起问卷星小程序<br/>透传 activityId + sojumpparm(userId_taskId)"]
-        D --> E["5. 用户在半屏浮层内完成答题并提交"]
-        E -->|"客户端关闭/返回"| F["6. 回到自有小程序引导页<br/>onShow 自动刷新填写状态"]
+        A["1. 接收创建订单请求<br/>校验签名与用户配额"] --> B{"2. 命中幂等令牌？"}
+        B -->|"已命中"| C["返回历史订单快照<br/>HTTP 200 (Idempotent)"]
+        B -->|"首次请求"| D["3. Redis Lua 原子预占库存"]
+        D -->|"库存不足"| X["快速失败返回 409"]
+        D -->|"预占成功"| E["4. 本地事务写入订单表 + Outbox"]
+
+        subgraph AsyncPipeline["异步履约与账务管线"]
+            direction LR
+            F["Outbox Relay"] --> G["Kafka: order.created"]
+            G --> H["库存落库 & 账务消费"]
+        end
+
+        E --> F
+        E --> I["5. 返回 201 Created (PENDING)"]
     ```
 
-    ## 2. 微服务调用拓扑图 (Graphviz DOT)
+    ## 3. 服务间幂等时序
+
+    ```mermaid
+    sequenceDiagram
+        autonumber
+        participant C as Client
+        participant G as API Gateway
+        participant O as Order Service
+        participant R as Redis Cluster
+        participant DB as PostgreSQL
+        participant P as Payment Service
+
+        C->>G: POST /v1/orders (X-Idempotency-Key)
+        G->>O: gRPC CreateOrder(req)
+        O->>R: SETNX idem:{key} EX 86400
+        alt 首次请求
+            R-->>O: 抢锁成功 + Lua 预扣减库存
+            O->>DB: INSERT orders & outbox_events
+            DB-->>O: Commit OK
+            O-->>C: 201 Created (PENDING)
+            C->>P: 发起支付(order_id)
+            P-->>O: 支付成功回调(PAID)
+        else 并发重复重试
+            R-->>O: 已存在幂等记录
+            O-->>C: 200 OK (返回已创建订单)
+        end
+    ```
+
+    ## 4. 服务拓扑与方案拆解
 
     ```dot
-    digraph MicroserviceDAG {
+    digraph ServiceTopology {
         rankdir=LR;
         graph [pad="0.2", nodesep="0.45", ranksep="0.7"];
         node [shape=box, style="rounded,filled", fontname="PingFang SC"];
         edge [fontname="PingFang SC", fontsize=11];
 
-        Gateway [label="API Gateway"];
-        Auth    [label="Auth Service"];
-        Order   [label="Order Engine"];
-        Worker  [label="Async Worker"];
-        Redis   [label="Redis Cluster"];
-        Kafka   [label="Kafka Topic"];
-        PG      [label="Primary DB"];
+        Gateway   [label="API Gateway"];
+        Order     [label="Order Service"];
+        Inventory [label="Inventory Service"];
+        Payment   [label="Payment Callback"];
+        Redis     [label="Redis Cluster", shape=cylinder];
+        Kafka     [label="Kafka EventBus"];
+        PG        [label="PostgreSQL", shape=cylinder];
 
-        Gateway -> { Auth Order };
-        Order -> Redis [label="Lua 预扣减"];
-        Order -> PG [label="主事务"];
-        Order -> Kafka [label="Outbox"];
-        Kafka -> Worker -> PG;
+        Gateway -> { Order Payment };
+        Order -> Redis [label="Lua 预占"];
+        Order -> PG [label="主事务 + Outbox"];
+        Order -> Kafka [label="异步投递"];
+        Kafka -> Inventory -> PG;
     }
     ```
 
-    ## 3. 领域模型与方案脑图
-
-    ```nomnoml
-    #direction: right
-    [DocumentSession|+fileURL: URL?;+topVisibleLine: Double|+save();+goBack()]
-    [<abstract>DiagramRenderer|+renderSVG(code);+retainLastValidFrame()]
-    [DocumentSession] -> [DiagramRenderer]
-    ```
-
     ```markmap
-    # Maki Duo 核心特性
-    ## 原生 macOS 体验
-    - 全高毛玻璃大纲边栏 (⌃⌘S)
-    - 剪贴板 ⌘V 截图自动落盘与草稿迁移
-    - 本地相对 .md 链接跳转与 ◀/▶ 历史栈
-    ## 架构师专属增强
-    - 语法未闭合时保留上一帧图表不炸屏
-    - 双击大图无级缩放与 2x PNG 复制
-    - PlantUML 本地隐私安全锁
+    # 一致性保障要点
+    ## 接入防重
+    - 24h X-Idempotency-Key 幂等拦截
+    - 热点 SKU 令牌桶限流
+    ## 存储与消息
+    - 金额统一使用 int64 分存储
+    - 本地事务表 Outbox 至少投递一次
+    ## 补偿与对账
+    - 未支付订单 15 分钟自动关单释库
+    - Redis 与 DB 库存准实时核对
     ```
 
-    ## 4. 接口参数规范表与契约变更
+    ## 5. 方案对比与接口契约变更
 
-    | 参数名 | 类型 | 必填 | 对齐/默认值 | 业务语义与边界约束 |
-    | :--- | :--- | :---: | :---: | :--- |
-    | `taskId` | `string` | 是 | — | CRM 推送任务唯一标识，绑定问卷批次 |
-    | `activityId` | `string` | 是 | — | 问卷星小程序目标问卷 ID |
-    | `sojumpparm` | `string` | 是 | `userId_taskId` | 透传自定义追踪参数，回调幂等校验主键 |
-    | `amount_cents` | `int64` | 否 | `0` | 答题奖励积分/金额（统一以「分」存储） |
-    | `retry_limit` | `int32` | 否 | `3` | 状态刷新指数退避最大重试次数 |
+    | 方案 | 一致性模型 | 写入吞吐 | 实现复杂度 | 结论 |
+    | :--- | :---: | :---: | :---: | :--- |
+    | 分布式两阶段提交 (2PC) | 强一致 | 低 | 高 | 锁竞争严重，放弃 |
+    | Redis Lua 预占 + 异步落库 | 最终一致 | 高 | 中 | **采用**（核心库存预扣减） |
+    | 本地消息表 (Outbox) | 最终一致 | 高 | 低 | **采用**（支付回调与履约解耦） |
 
     > [!WARNING]
-    > **金额字段精度迁移**：请勿在下游结算中使用 `double`，统一读取 `amount_cents` 整型字段。
+    > 库存预占 TTL（`15m`）必须大于支付渠道超时关闭时间（`10m`）加时钟漂移冗余，避免出现“支付成功但预占库存已释放”的异常窗口。
 
     ```diff:api/order/v1/order.proto
      message CreateOrderRequest {
        string account_id = 1;
-    -  double amount_yuan = 2; // 已废弃：浮点舍入风险
-    +  int64 amount_cents = 2; // 统一使用分（int64）存储
+    -  double total_amount = 2; // 废弃：存在浮点舍入风险
+    +  int64 amount_cents = 2;  // 统一以「分」为单位存储 (int64)
     +  string idempotency_key = 3;
+       repeated OrderLine items = 4;
      }
     ```
 
-    单节点峰值吞吐边界估算：
+    计入突发流量系数 $k = 1.6$ 后的单分片峰值吞吐估算：
 
     $$
-    QPS_{\max} = \frac{N_{\text{threads}} \times 1000}{T_{\text{db}} + T_{\text{cache}}} \approx 14,200 \text{ req/s}
+    QPS_{\max} = \frac{N_{\text{workers}} \times 1000}{T_{\text{db}} + T_{\text{redis}}} \times \frac{1}{k} \approx 12,500 \text{ req/s}
     $$
 
-    ## 5. 上线检查清单（可直接在预览区点击勾选）
+    ## 6. 评审清单
 
-    - [x] 原生 `NSTextView` 语法染色与专注/打字机模式
-    - [x] `⇧⌘P` 独立副屏辅助预览窗口与行号同步滚动
-    - [ ] 试试按 `⌘V` 直接粘贴一张截图，或点击关联文档 [下一篇设计稿](./next-module.md)
+    - [x] 幂等键编码规则与 24h 过期清理策略
+    - [x] Outbox 事件表按天分区与指数退避重试
+    - [ ] 大促 3 倍峰值全链路压测与故障注入演练
+    - [ ] 灰度切流比例与一键回滚预案
     """#
 }
