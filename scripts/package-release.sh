@@ -2,7 +2,8 @@
 # Package per-architecture (or universal) app bundles. Release mode always requires signing and notarization.
 set -euo pipefail
 umask 077
-cd "$(dirname "$0")/../dist"
+script_dir="$(cd "$(dirname "$0")" && pwd)"
+cd "$script_dir/../dist"
 
 mode="${1:-}"
 case "$mode" in
@@ -35,6 +36,11 @@ rm -rf "$out"
 mkdir -p "$out"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+
+dmg_assets="$work/dmg-assets"
+mkdir -p "$dmg_assets"
+swift "$script_dir/generate-dmg-assets.swift" "$dmg_assets" >/dev/null
+dmg_bg="$dmg_assets/background.tiff"
 
 checksum_files=()
 for arch in "${target_archs[@]}"; do
@@ -77,7 +83,7 @@ for arch in "${target_archs[@]}"; do
 
   name="Maki-Duo-$version-$arch$suffix"
   stage="$work/$arch"
-  mkdir -p "$stage/image"
+  mkdir -p "$stage"
   app_copy="$stage/Maki Duo.app"
   ditto "$app" "$app_copy"
 
@@ -87,11 +93,12 @@ for arch in "${target_archs[@]}"; do
     codesign -dv --verbose=4 "$app_copy" 2>&1 | grep -Fx 'TeamIdentifier=N9XXAPACM7'
   fi
 
-  ditto "$app_copy" "$stage/image/Maki Duo.app"
-  ln -s /Applications "$stage/image/Applications"
   dmg="$stage/$name.dmg"
-  hdiutil create -volname 'Maki Duo' -srcfolder "$stage/image" -format UDZO "$dmg"
-  hdiutil verify "$dmg"
+  "$script_dir/create-dmg.sh" \
+    --app "$app_copy" \
+    --out "$dmg" \
+    --volname 'Maki Duo' \
+    --background "$dmg_bg"
 
   if [[ "$out" == release ]]; then
     "${sign[@]}" "$dmg"
