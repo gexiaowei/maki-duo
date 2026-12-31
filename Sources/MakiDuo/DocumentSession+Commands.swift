@@ -325,9 +325,13 @@ extension DocumentSession {
             fixAllDiagnostics()
 
         case .saveDocument:
-            _ = save()
+            Task { @MainActor in
+                _ = await self.saveFlushingInlineEdits()
+            }
         case .saveAsDocument:
-            _ = saveAs()
+            Task { @MainActor in
+                _ = await self.saveAsFlushingInlineEdits()
+            }
         case .openDocument:
             promptOpenPanel()
         case .findInDocument:

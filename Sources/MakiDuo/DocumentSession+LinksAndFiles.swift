@@ -201,6 +201,18 @@ extension DocumentSession {
     }
 
     @discardableResult
+    public func saveFlushingInlineEdits() async -> Bool {
+        await flushPreviewInlineEditIfNeeded()
+        return save()
+    }
+
+    @discardableResult
+    public func saveAsFlushingInlineEdits() async -> Bool {
+        await flushPreviewInlineEditIfNeeded()
+        return saveAs()
+    }
+
+    @discardableResult
     public func save() -> Bool {
         if let existingURL = fileURL {
             if hasDiskDivergedSinceBaseline(url: existingURL) {
@@ -608,6 +620,13 @@ extension DocumentSession {
 
     public func presentExportSheet(format: ExportFormat = .pdf) {
         preferredExportFormat = format
+        if isPreviewInlineEditing, previewInlineFlushHandler != nil {
+            Task { @MainActor in
+                await self.flushPreviewInlineEditIfNeeded()
+                self.isExportSheetPresented = true
+            }
+            return
+        }
         isExportSheetPresented = true
     }
 }

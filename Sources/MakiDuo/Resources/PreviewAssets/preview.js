@@ -1810,7 +1810,12 @@
       enableBlockInlineEdit: false
     }, payload.config || {});
 
-    currentSourceMarkdown = payload.markdown || '';
+    const prevSourceMarkdown = currentSourceMarkdown;
+    const incomingMarkdown = payload.markdown || '';
+    const sameMarkdown = (incomingMarkdown === prevSourceMarkdown);
+    const pendingEditorSnapshot = captureActiveBlockEditorState();
+
+    currentSourceMarkdown = incomingMarkdown;
     currentSourceLines = splitSourceLines(currentSourceMarkdown);
 
     const htmlEl = document.documentElement;
@@ -1890,7 +1895,13 @@
       clearMakiFindMarks();
     }
 
-    teardownActiveBlockEditorForRender();
+    const shouldRestoreDraft = !!(pendingEditorSnapshot && sameMarkdown && blockEditEnabled);
+    const shouldFlushDraftOnDisable = !!(pendingEditorSnapshot && sameMarkdown && !blockEditEnabled && !isExportClean);
+
+    teardownActiveBlockEditorForRender({ keepInlineEditState: shouldRestoreDraft });
+    if (shouldFlushDraftOnDisable) {
+      commitCapturedBlockEditorSnapshot(pendingEditorSnapshot);
+    }
     suppressNextInlineOpenUntilRender = false;
     clearHoveredBlock();
 
@@ -1907,6 +1918,13 @@
     }
 
     const pendingDiagrams = reconcilePreviewBlocks(container, cleanFragment, forceFullReplace);
+    if (shouldRestoreDraft) {
+      const restored = restoreCapturedBlockEditorSnapshot(pendingEditorSnapshot);
+      if (!restored) {
+        commitCapturedBlockEditorSnapshot(pendingEditorSnapshot);
+        notifyInlineEditState(false);
+      }
+    }
     if (preserveLiveScroll && Math.abs(window.scrollY - savedScrollY) > 1) {
       window.scrollTo({ left: savedScrollX, top: savedScrollY, behavior: 'auto' });
     }
@@ -2538,8 +2556,99 @@
     }
   }
 
-  function teardownActiveBlockEditorForRender() {
+  function captureActiveBlockEditorState() {
+    if (!activeBlockEditor || activeBlockEditor.closed || !activeBlockEditor.textarea) return null;
+    const state = activeBlockEditor;
+    return {
+      isAppend: !!state.isAppend,
+      startLine: state.startLine,
+      endLine: state.endLine,
+      initialValue: state.initialValue,
+      draftValue: state.textarea.value,
+      selectionStart: state.textarea.selectionStart,
+      selectionEnd: state.textarea.selectionEnd,
+      wasFocused: (document.activeElement === state.textarea)
+    };
+  }
+
+  function buildBlockCommitPayload(snapshot) {
+    if (!snapshot) return null;
+    const newVal = String(snapshot.draftValue || '');
+    if (snapshot.isAppend) {
+      if (newVal.trim().length > 0) {
+        return { kind: 'appendBlock', markdown: newVal };
+      }
+      return null;
+    }
+    const trimmedNewVal = newVal.replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\n+$/, '');
+    if (trimmedNewVal !== snapshot.initialValue) {
+      return {
+        kind: 'updateBlock',
+        startLine: snapshot.startLine,
+        endLine: snapshot.endLine,
+        markdown: newVal
+      };
+    }
+    return null;
+  }
+
+  function commitCapturedBlockEditorSnapshot(snapshot) {
+    const commit = buildBlockCommitPayload(snapshot);
+    if (!commit) return false;
+    if (commit.kind === 'appendBlock') {
+      postBridge({ type: 'appendBlock', markdown: commit.markdown });
+    } else {
+      postBridge({
+        type: 'updateBlock',
+        startLine: commit.startLine,
+        endLine: commit.endLine,
+        markdown: commit.markdown
+      });
+    }
+    return true;
+  }
+
+  function findBlockByLineSpan(startLine, endLine) {
+    const container = document.getElementById('doc-container');
+    if (!container || !startLine) return null;
+    const children = Array.from(container.children);
+    for (const el of children) {
+      if (el.classList.contains('maki-table-wrap') || el.classList.contains('maki-block-editor')) continue;
+      const s = parseInt(el.dataset.lineStart || '0', 10);
+      const e = parseInt(el.dataset.lineEnd || '0', 10);
+      if (s === startLine && (e === endLine || e >= startLine)) {
+        return el;
+      }
+    }
+    return null;
+  }
+
+  function restoreCapturedBlockEditorSnapshot(snapshot) {
+    if (!snapshot || !isBlockInlineEditAllowed()) return false;
+    if (snapshot.isAppend) {
+      openAppendBlockEditor({
+        draftValue: snapshot.draftValue,
+        selectionStart: snapshot.selectionStart,
+        selectionEnd: snapshot.selectionEnd,
+        focus: snapshot.wasFocused
+      });
+      return !!activeBlockEditor;
+    }
+    const blockEl = findBlockByLineSpan(snapshot.startLine, snapshot.endLine);
+    if (!blockEl) return false;
+    openInlineBlockEditor(blockEl, {
+      initialValueOverride: snapshot.initialValue,
+      draftValue: snapshot.draftValue,
+      selectionStart: snapshot.selectionStart,
+      selectionEnd: snapshot.selectionEnd,
+      focus: snapshot.wasFocused
+    });
+    return !!activeBlockEditor;
+  }
+
+  function teardownActiveBlockEditorForRender(options) {
     if (!activeBlockEditor) return;
+    const keepInlineEditState = !!(options && options.keepInlineEditState);
     const state = activeBlockEditor;
     state.closed = true;
     activeBlockEditor = null;
@@ -2553,8 +2662,51 @@
       const zone = document.getElementById('maki-append-zone');
       if (zone) zone.classList.remove('editing');
     }
-    notifyInlineEditState(false);
+    if (!keepInlineEditState) {
+      notifyInlineEditState(false);
+    }
   }
+
+  window.flushMakiInlineEdit = function() {
+    if (activeBlockEditor && !activeBlockEditor.closed && activeBlockEditor.textarea) {
+      const snapshot = captureActiveBlockEditorState();
+      teardownActiveBlockEditorForRender();
+      const commit = buildBlockCommitPayload(snapshot);
+      if (commit) return commit;
+      return { kind: 'none' };
+    }
+
+    const activeEl = document.activeElement;
+    if (activeEl && activeEl.matches && activeEl.matches('.maki-table-wrap th[contenteditable="true"], .maki-table-wrap td[contenteditable="true"]')) {
+      const wrap = activeEl.closest('.maki-table-wrap');
+      const tbl = wrap ? wrap.querySelector('table') : null;
+      const isDirty = activeEl.dataset.dirty === 'true' ||
+        (tbl && Array.from(tbl.querySelectorAll('th, td')).some((c) => c.dataset.dirty === 'true'));
+      if (wrap && tbl && isDirty) {
+        const sLine = parseInt(wrap.dataset.lineStart || tbl.dataset.lineStart || '0', 10);
+        const eLine = parseInt(wrap.dataset.lineEnd || tbl.dataset.lineEnd || '0', 10);
+        const mdTable = (sLine && eLine) ? serializeHTMLTableToMarkdown(tbl) : null;
+        if (mdTable) {
+          tbl.querySelectorAll('th, td').forEach((cell) => {
+            if (cell.dataset.dirty === 'true') {
+              cell.dataset.rawMd = serializeTableCellToMarkdown(cell);
+              cell.dataset.dirty = 'false';
+            }
+          });
+          notifyInlineEditState(false);
+          activeEl.blur();
+          return {
+            kind: 'updateTable',
+            startLine: sLine,
+            endLine: eLine,
+            markdown: mdTable
+          };
+        }
+      }
+    }
+
+    return { kind: 'none' };
+  };
 
   function buildBlockEditorCard({ metaText, initialValue, spellcheck, onCommit, onCancel }) {
     const editorEl = document.createElement('div');
@@ -2705,7 +2857,7 @@
     }
   }
 
-  function openInlineBlockEditor(blockEl) {
+  function openInlineBlockEditor(blockEl, restoreOptions) {
     if (!isBlockInlineEditAllowed() || suppressNextInlineOpenUntilRender || !blockEl || !blockEl.isConnected) return;
     if (activeBlockEditor) {
       const wasSameBlock = (activeBlockEditor.blockEl === blockEl);
@@ -2721,10 +2873,18 @@
 
     clearHoveredBlock();
 
+    const baseInitial = (restoreOptions && typeof restoreOptions.initialValueOverride === 'string')
+      ? restoreOptions.initialValueOverride
+      : slice.raw;
+    const editorValue = (restoreOptions && typeof restoreOptions.draftValue === 'string')
+      ? restoreOptions.draftValue
+      : baseInitial;
+    const shouldFocus = !restoreOptions || restoreOptions.focus !== false;
+
     const originalDisplay = blockEl.style.display;
     const { editorEl, textarea } = buildBlockEditorCard({
       metaText: describeBlockLabel(blockEl, slice.startLine, slice.endLine),
-      initialValue: slice.raw,
+      initialValue: editorValue,
       spellcheck: !isCodeLikeBlock(blockEl),
       onCommit: () => closeActiveBlockEditor(true),
       onCancel: () => closeActiveBlockEditor(false)
@@ -2739,7 +2899,7 @@
       textarea,
       startLine: slice.startLine,
       endLine: slice.endLine,
-      initialValue: slice.raw
+      initialValue: baseInitial
     };
 
     blockEl.style.display = 'none';
@@ -2747,13 +2907,23 @@
     autoResizeTextarea(textarea);
     notifyInlineEditState(true);
 
-    textarea.focus({ preventScroll: true });
-    const endPos = textarea.value.length;
-    textarea.setSelectionRange(endPos, endPos);
-    editorEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (shouldFocus) {
+      textarea.focus({ preventScroll: true });
+      const maxPos = textarea.value.length;
+      const selStart = (restoreOptions && typeof restoreOptions.selectionStart === 'number')
+        ? Math.max(0, Math.min(restoreOptions.selectionStart, maxPos))
+        : maxPos;
+      const selEnd = (restoreOptions && typeof restoreOptions.selectionEnd === 'number')
+        ? Math.max(selStart, Math.min(restoreOptions.selectionEnd, maxPos))
+        : selStart;
+      textarea.setSelectionRange(selStart, selEnd);
+    }
+    if (!restoreOptions) {
+      editorEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
   }
 
-  function openAppendBlockEditor() {
+  function openAppendBlockEditor(restoreOptions) {
     if (!isBlockInlineEditAllowed()) return;
     if (activeBlockEditor) {
       const wasAppend = activeBlockEditor.isAppend;
@@ -2767,9 +2937,14 @@
     clearHoveredBlock();
     zone.classList.add('editing');
 
+    const editorValue = (restoreOptions && typeof restoreOptions.draftValue === 'string')
+      ? restoreOptions.draftValue
+      : '';
+    const shouldFocus = !restoreOptions || restoreOptions.focus !== false;
+
     const { editorEl, textarea } = buildBlockEditorCard({
       metaText: t('newBlockTag'),
-      initialValue: '',
+      initialValue: editorValue,
       spellcheck: true,
       onCommit: () => closeActiveBlockEditor(true),
       onCancel: () => closeActiveBlockEditor(false)
@@ -2790,8 +2965,20 @@
     zone.appendChild(editorEl);
     autoResizeTextarea(textarea);
     notifyInlineEditState(true);
-    textarea.focus({ preventScroll: true });
-    editorEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (shouldFocus) {
+      textarea.focus({ preventScroll: true });
+      const maxPos = textarea.value.length;
+      const selStart = (restoreOptions && typeof restoreOptions.selectionStart === 'number')
+        ? Math.max(0, Math.min(restoreOptions.selectionStart, maxPos))
+        : maxPos;
+      const selEnd = (restoreOptions && typeof restoreOptions.selectionEnd === 'number')
+        ? Math.max(selStart, Math.min(restoreOptions.selectionEnd, maxPos))
+        : selStart;
+      textarea.setSelectionRange(selStart, selEnd);
+    }
+    if (!restoreOptions) {
+      editorEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
   }
 
   // Hover affordance & append-zone event listeners

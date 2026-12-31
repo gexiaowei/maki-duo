@@ -425,7 +425,9 @@ public struct MainWindowView: View {
             }
             popoverActionRow(L10n.tr("menu.file.save_as")) {
                 local.isDocumentPopoverPresented = false
-                _ = session.saveAs()
+                Task { @MainActor in
+                    _ = await session.saveAsFlushingInlineEdits()
+                }
             }
 
             Divider()
@@ -451,6 +453,7 @@ public struct MainWindowView: View {
             popoverActionRow(L10n.tr("menu.file.print")) {
                 local.isDocumentPopoverPresented = false
                 Task {
+                    await session.flushPreviewInlineEditIfNeeded()
                     await DocumentExporter.runPrintOperation(session: session, settings: settings)
                 }
             }

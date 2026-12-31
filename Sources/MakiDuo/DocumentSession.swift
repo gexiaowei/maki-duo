@@ -165,6 +165,7 @@ public final class DocumentSession: Identifiable {
     public var isPreviewInlineEditing: Bool = false
     public var previewInlineFormatToken: Int = 0
     public var pendingPreviewInlineFormatAction: String?
+    var previewInlineFlushHandler: (() async -> Void)?
     private var previewUndoStack: [String] = []
     private var previewRedoStack: [String] = []
     private static let maxPreviewUndoDepth = 60
@@ -419,9 +420,25 @@ public final class DocumentSession: Identifiable {
         }
     }
 
+    public func flushPreviewInlineEditIfNeeded() async {
+        guard isPreviewInlineEditing, let flush = previewInlineFlushHandler else { return }
+        await flush()
+    }
+
     // MARK: - View Modes & Auxiliary Dual-Screen Window
 
     public func setViewMode(_ mode: EditorViewMode) {
+        if mode != .previewOnly, viewMode == .previewOnly, isPreviewInlineEditing, previewInlineFlushHandler != nil {
+            Task { @MainActor in
+                await self.flushPreviewInlineEditIfNeeded()
+                self.applyViewModeImmediately(mode)
+            }
+            return
+        }
+        applyViewModeImmediately(mode)
+    }
+
+    private func applyViewModeImmediately(_ mode: EditorViewMode) {
         if mode != .editorOnly {
             previousPreviewMode = mode
         }
@@ -436,17 +453,20 @@ public final class DocumentSession: Identifiable {
 
     /// Typora-inspired `⌘/` instant toggle between Source Only and Split/Preview
     public func toggleSourceAndPreview() {
+        let target: EditorViewMode = (viewMode == .editorOnly) ? previousPreviewMode : .editorOnly
+        if target == .editorOnly, viewMode == .previewOnly, isPreviewInlineEditing, previewInlineFlushHandler != nil {
+            Task { @MainActor in
+                await self.flushPreviewInlineEditIfNeeded()
+                self.previousPreviewMode = self.viewMode
+                self.applyViewModeImmediately(.editorOnly)
+            }
+            return
+        }
         if viewMode == .editorOnly {
-            viewMode = previousPreviewMode
+            applyViewModeImmediately(previousPreviewMode)
         } else {
             previousPreviewMode = viewMode
-            viewMode = .editorOnly
-        }
-        if viewMode != .previewOnly {
-            isPreviewInlineEditing = false
-        }
-        if isFindBarPresented {
-            recomputeFindMatches(preferredLocation: cursorLocation, shouldScrollToMatch: false)
+            applyViewModeImmediately(.editorOnly)
         }
     }
 

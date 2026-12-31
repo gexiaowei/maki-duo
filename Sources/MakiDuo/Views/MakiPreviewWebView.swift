@@ -393,6 +393,9 @@ public struct MakiPreviewWebView: NSViewRepresentable {
         webView.navigationDelegate = context.coordinator
         configureUndoHooks(on: webView, coordinator: context.coordinator)
         context.coordinator.webView = webView
+        if !isAuxiliaryPreview {
+            registerInlineFlushHandler(on: session, coordinator: context.coordinator)
+        }
 
         if let shellURL = URL(string: "maki://bundle/preview.html") {
             webView.load(URLRequest(url: shellURL))
@@ -402,7 +405,14 @@ public struct MakiPreviewWebView: NSViewRepresentable {
 
     public static func dismantleNSView(_ nsView: WKWebView, coordinator: Coordinator) {
         if !coordinator.isAuxiliaryPreview {
+            coordinator.session.previewInlineFlushHandler = nil
             coordinator.session.isPreviewInlineEditing = false
+        }
+    }
+
+    private func registerInlineFlushHandler(on session: DocumentSession, coordinator: Coordinator) {
+        session.previewInlineFlushHandler = { [weak coordinator] in
+            await coordinator?.flushPendingInlineEdit()
         }
     }
 
@@ -441,6 +451,9 @@ public struct MakiPreviewWebView: NSViewRepresentable {
         coord.onOpenMarkdownInNewWindow = onOpenMarkdownInNewWindow
         if let makiWebView = webView as? MakiPreviewWKWebView {
             configureUndoHooks(on: makiWebView, coordinator: coord)
+        }
+        if !isAuxiliaryPreview {
+            registerInlineFlushHandler(on: session, coordinator: coord)
         }
         coord.schemeHandler?.updateAllowedDirectories(
             baseDirectoryURL: session.effectiveBaseDirectoryURL,
@@ -773,6 +786,54 @@ public struct MakiPreviewWebView: NSViewRepresentable {
             guard isWebReady, let webView else { return }
             let escaped = actionName.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'")
             webView.evaluateJavaScript("window.applyMakiInlineFormat('\(escaped)');", completionHandler: nil)
+        }
+
+        func flushPendingInlineEdit() async {
+            guard isWebReady, !isAuxiliaryPreview, let webView else { return }
+            let rawResult: Any? = await withCheckedContinuation { continuation in
+                webView.evaluateJavaScript("window.flushMakiInlineEdit ? window.flushMakiInlineEdit() : null;") { value, _ in
+                    continuation.resume(returning: value)
+                }
+            }
+            session.isPreviewInlineEditing = false
+            (webView as? MakiPreviewWKWebView)?.isInlineTextEditingActive = false
+
+            guard !renderedAICandidate,
+                  let payload = rawResult as? [String: Any],
+                  let kind = payload["kind"] as? String else { return }
+
+            switch kind {
+            case "updateBlock":
+                guard session.viewMode == .previewOnly,
+                      let startLine = (payload["startLine"] as? NSNumber)?.intValue,
+                      let endLine = (payload["endLine"] as? NSNumber)?.intValue,
+                      let markdown = payload["markdown"] as? String else { return }
+                preferImmediateNextRender = true
+                session.updateBlockFromPreview(
+                    startLine: startLine,
+                    endLine: endLine,
+                    newMarkdown: markdown
+                )
+
+            case "appendBlock":
+                guard session.viewMode == .previewOnly,
+                      let markdown = payload["markdown"] as? String else { return }
+                preferImmediateNextRender = true
+                session.appendBlockFromPreview(newMarkdown: markdown)
+
+            case "updateTable":
+                guard let startLine = (payload["startLine"] as? NSNumber)?.intValue,
+                      let endLine = (payload["endLine"] as? NSNumber)?.intValue,
+                      let markdownTable = payload["markdown"] as? String else { return }
+                session.updateTableFromPreview(
+                    startLine: startLine,
+                    endLine: endLine,
+                    newMarkdownTable: markdownTable
+                )
+
+            default:
+                break
+            }
         }
 
         func pushFindState(shouldScroll: Bool) {
