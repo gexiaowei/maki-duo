@@ -56,6 +56,7 @@ public struct MakiEditorTextView: NSViewRepresentable {
         let textStorage = NSTextStorage()
         let layoutManager = NSLayoutManager()
         layoutManager.allowsNonContiguousLayout = true
+        layoutManager.delegate = context.coordinator
         textStorage.addLayoutManager(layoutManager)
 
         let textContainer = NSTextContainer(containerSize: NSSize(width: 600, height: CGFloat.greatestFiniteMagnitude))
@@ -202,7 +203,7 @@ public struct MakiEditorTextView: NSViewRepresentable {
     // MARK: - Coordinator
 
     @MainActor
-    public final class Coordinator: NSObject, NSTextViewDelegate {
+    public final class Coordinator: NSObject, NSTextViewDelegate, @preconcurrency NSLayoutManagerDelegate {
         var session: DocumentSession
         var settings: AppSettingsStore
         var onOpenMarkdownInNewWindow: ((URL) -> Void)?
