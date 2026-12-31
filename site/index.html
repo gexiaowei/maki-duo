@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Maki Duo（手卷双生）— 为程序设计而生的 macOS 双屏 Markdown 编辑器</title>
-  <meta name="description" content="原生 macOS 双屏 Markdown 编辑器。全离线 Mermaid / Graphviz / PlantUML / KaTeX 渲染，一键导出 PDF 长卷、单文件 HTML 与 2x 长图，专为架构方案与技术评审打造；可选接入本机 AI Agent，一键重排版、智能配图、润色与翻译。">
+  <meta name="description" content="原生 macOS 双屏 Markdown 编辑器。全离线 Mermaid / Graphviz / PlantUML / KaTeX 渲染，一键导出 PDF 长卷、单文件 HTML 与 2x 长图，专为架构方案与技术评审打造；预览里双击任意块就地编辑，可选接入本机 AI Agent，一键重排版、智能配图、润色与翻译。">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#07080d">
   <meta property="og:title" content="Maki Duo（手卷双生）">
@@ -312,6 +312,7 @@
     .card.span-2 { grid-column: span 2; }
     .card.span-3 { grid-column: 1 / -1; }
     .card.ai-card { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 32px; align-items: center; padding: 30px; }
+    .card.ai-card.flip { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
     .card.ai-card h3 { margin-top: 0; }
     .card.ai-card .ai-new { font: 600 11px var(--mono); letter-spacing: .08em; color: #0b0c12; background: linear-gradient(90deg, #9a8cff, #35dcc6); padding: 2px 8px; border-radius: 999px; }
     .ai-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
@@ -328,7 +329,21 @@
     .il-ai .ai-diff .add { background: rgba(53,220,198,.12); color: #7ff0e0; }
     .il-ai .ai-act { display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 600 11.5px var(--mono); color: var(--dim); }
     .il-ai .ai-act b { font-weight: 600; color: #0b0c12; background: linear-gradient(90deg, #9a8cff, #35dcc6); padding: 4px 12px; border-radius: 8px; }
-    @media (max-width: 960px) { .card.ai-card { grid-template-columns: 1fr; gap: 20px; } }
+    /* Illus: inline preview editing */
+    .il-edit { height: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+    .il-edit .ed-h { font: 650 15px var(--sans); color: #e6e7f2; padding: 2px 4px; }
+    .il-edit .ed-block { position: relative; border-radius: 10px; border: 1px solid rgba(160,155,255,.55); background: rgba(116,113,245,.10); box-shadow: 0 0 0 3px rgba(116,113,245,.14); padding: 10px 12px 10px; }
+    .il-edit .ed-tag { position: absolute; top: -9px; left: 12px; font: 600 9.5px var(--mono); letter-spacing: .06em; color: #0b0c12; background: linear-gradient(90deg, #9a8cff, #35dcc6); padding: 1px 7px; border-radius: 999px; }
+    .il-edit .ed-src { font: 12px/1.75 var(--mono); color: #c9cbe0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .il-edit .ed-src b { color: #4fdcc8; font-weight: 500; }
+    .il-edit .ed-src .caret { display: inline-block; width: 1.5px; height: 13px; vertical-align: -2px; background: var(--violet); animation: blinkB 1.1s steps(1) infinite; }
+    .il-edit .ed-act { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; font: 600 10.5px var(--mono); color: var(--dim); }
+    .il-edit .ed-act span:last-child { display: flex; gap: 6px; }
+    .il-edit .ed-act i { font-style: normal; padding: 3px 10px; border-radius: 7px; background: rgba(255,255,255,.06); border: 1px solid var(--border); color: var(--muted); }
+    .il-edit .ed-act i.ok { color: #0b0c12; background: linear-gradient(90deg, #9a8cff, #35dcc6); border-color: transparent; }
+    .il-edit .ed-line { height: 7px; border-radius: 4px; background: rgba(255,255,255,.10); margin: 2px 4px; }
+    .il-edit .ed-add { font: 500 11.5px var(--sans); color: var(--dim); text-align: center; padding: 7px; border-radius: 9px; border: 1.5px dashed rgba(160,155,255,.35); }
+    @media (max-width: 960px) { .card.ai-card, .card.ai-card.flip { grid-template-columns: 1fr; gap: 20px; } }
     .card h3 { margin: 22px 0 8px; font-size: 19px; letter-spacing: -.01em; font-weight: 650; display: flex; align-items: center; gap: 10px; }
     .card p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.65; }
     .card kbd, .kbd {
@@ -809,7 +824,7 @@
           <!-- AI -->
           <article class="card span-3 ai-card reveal">
             <div>
-              <h3><span data-i18n="feat.ai.t">AI 写作助手</span><span class="ai-new" data-i18n="feat.ai.new">NEW</span></h3>
+              <h3><span data-i18n="feat.ai.t">AI 写作助手</span></h3>
               <p data-i18n="feat.ai.d">侧栏里让 AI 帮你重排版、生成图表、润色与翻译。所有改动先以差异形式呈现，逐条接受或保留原文，预览与副屏实时同步；图表在本机校验能否渲染后才会写入。</p>
               <div class="ai-tags">
                 <span data-i18n="feat.ai.tag1">本机 Codex / Claude / ACP Agent</span>
@@ -832,6 +847,30 @@
                 <div class="add">+ 1. 创建订单 2. 扣减库存 3. 调用支付</div>
               </div>
               <div class="ai-act"><span data-i18n="feat.ai.mock.hint">已接受 2 / 2 处修改</span><b data-i18n="feat.ai.mock.btn">应用</b></div>
+            </div>
+          </article>
+
+          <!-- Inline preview editing -->
+          <article class="card span-3 ai-card flip reveal">
+            <div class="illus il-edit" aria-hidden="true">
+              <div class="ed-h">订单服务接口设计</div>
+              <div class="ed-block">
+                <span class="ed-tag">MARKDOWN</span>
+                <div class="ed-src">下单接口 <b>**幂等**</b>，使用 <b>`order_id`</b> 去重<span class="caret"></span></div>
+                <div class="ed-act"><span data-i18n="feat.ed.mock.hint">⌘↵ 保存 · Esc 取消</span><span><i data-i18n="feat.ed.mock.cancel">取消</i><i class="ok" data-i18n="feat.ed.mock.done">完成</i></span></div>
+              </div>
+              <div class="ed-line" style="width:88%"></div>
+              <div class="ed-line" style="width:64%"></div>
+              <div class="ed-add" data-i18n="feat.ed.mock.add">点击或双击此处添加新段落…</div>
+            </div>
+            <div>
+              <h3><span data-i18n="feat.ed.t">预览里直接编辑</span><span class="ai-new" data-i18n="feat.ai.new">NEW</span></h3>
+              <p data-i18n-html="feat.ed.d">在 <kbd>⌘3</kbd> 仅预览模式下，双击标题、段落、列表、引用、代码或图表块，就地修改它的 Markdown；<kbd>⌘↵</kbd> 保存、<kbd>Esc</kbd> 取消，图表与公式立即重新渲染。改动精确回写到对应源码行，支持撤销重做，保存或导出前自动提交未完成的编辑。</p>
+              <div class="ai-tags">
+                <span data-i18n="feat.ed.tag1">双击就地编辑</span>
+                <span data-i18n="feat.ed.tag2">文末随手追加</span>
+                <span data-i18n="feat.ed.tag3">⌘Z 撤销 · 精确回写</span>
+              </div>
             </div>
           </article>
 
@@ -1074,7 +1113,7 @@
           <p data-i18n="key.sub">所有快捷键都可以在设置中重新绑定。</p>
         </div>
         <div class="keys">
-          <div class="key-card reveal"><div class="caps"><span class="cap">⌘</span><span class="cap">1</span><span class="sep">/</span><span class="cap">2</span><span class="sep">/</span><span class="cap">3</span></div><h4 data-i18n="key.k1.t">三态视图</h4><p data-i18n="key.k1.d">仅编辑器 / 双栏对照 / 仅预览</p></div>
+          <div class="key-card reveal"><div class="caps"><span class="cap">⌘</span><span class="cap">1</span><span class="sep">/</span><span class="cap">2</span><span class="sep">/</span><span class="cap">3</span></div><h4 data-i18n="key.k1.t">三态视图</h4><p data-i18n="key.k1.d">仅编辑器 / 双栏对照 / 仅预览（可编辑）</p></div>
           <div class="key-card reveal" style="--d:.05s"><div class="caps"><span class="cap">⌘</span><span class="cap">/</span></div><h4 data-i18n="key.k2.t">源码 ⇄ 预览</h4><p data-i18n="key.k2.d">在源码与预览之间快速切换</p></div>
           <div class="key-card reveal" style="--d:.1s"><div class="caps"><span class="cap">⇧</span><span class="cap">⌘</span><span class="cap">K</span></div><h4 data-i18n="key.k3.t">命令面板</h4><p data-i18n="key.k3.d">搜索并执行任何操作</p></div>
           <div class="key-card reveal" style="--d:.15s"><div class="caps"><span class="cap">⇧</span><span class="cap">⌘</span><span class="cap">I</span></div><h4 data-i18n="key.k4.t">图表速插</h4><p data-i18n="key.k4.d">插入图表与评审块模板</p></div>
@@ -1101,6 +1140,7 @@
           <details><summary data-i18n="faq.q5">怎么校验下载文件？</summary><p data-i18n-html="faq.a5">每个 Release 都附带 <code>SHA256SUMS.txt</code>，下载后在同目录执行 <code>shasum -a 256 -c SHA256SUMS.txt</code> 即可。</p></details>
           <details><summary data-i18n="faq.q6">免费吗？</summary><p data-i18n-html="faq.a6">免费，并以 MIT 协议开源。源码在 <a href="https://github.com/gexiaowei/maki-duo">GitHub</a>，欢迎提 Issue 和 PR。</p></details>
           <details><summary data-i18n="faq.q7">AI 助手会上传我的文稿吗？</summary><p data-i18n="faq.a7">AI 助手是可选功能，默认不会发送任何内容。只有你主动在侧栏发起任务时，相关文稿才会发送给你自己配置的本机 Agent（Codex、Claude、ACP 等）或兼容 OpenAI 的 API；API Key 保存在 macOS 钥匙串中。</p></details>
+          <details><summary data-i18n="faq.q8">预览模式里可以直接改文字吗？</summary><p data-i18n-html="faq.a8">可以。在 <kbd>⌘3</kbd> 仅预览模式下双击任意块（或点击右上角的「编辑」），就地修改它的 Markdown 源码，<kbd>⌘↵</kbd> 保存、<kbd>Esc</kbd> 取消。该功能只在主窗口的仅预览模式启用，双栏对照、副屏预览和导出不受影响。</p></details>
         </div>
       </div>
     </section>
@@ -1148,7 +1188,7 @@
     // ---------- 中英双语切换 ----------
     const SITE_I18N_EN = {
       'doc.title': 'Maki Duo — Dual-Pane macOS Markdown Editor for Software Design',
-      'doc.desc': 'Native macOS dual-pane Markdown editor. Offline Mermaid, Graphviz, PlantUML, and KaTeX rendering, 1-click continuous PDF, single-file HTML, and 2x Retina PNG export, plus an optional AI assistant for re-layout, diagrams, polishing, and translation.',
+      'doc.desc': 'Native macOS dual-pane Markdown editor. Offline Mermaid, Graphviz, PlantUML, and KaTeX rendering, 1-click continuous PDF, single-file HTML, and 2x Retina PNG export, in-place block editing right in the preview, plus an optional AI assistant for re-layout, diagrams, polishing, and translation.',
       'brand.sub': 'Dual-Pane Markdown',
       'nav.features': 'Features',
       'nav.export': 'Export',
@@ -1188,6 +1228,15 @@
       'feat.ai.tag1': 'Local Codex / Claude / ACP agents',
       'feat.ai.tag2': 'OpenAI-compatible API',
       'feat.ai.tag3': 'Keys stored in macOS Keychain',
+      'feat.ed.t': 'Edit Right in the Preview',
+      'feat.ed.d': 'In preview-only mode (<kbd>⌘3</kbd>), double-click any heading, paragraph, list, quote, code, or diagram block to edit its Markdown in place. <kbd>⌘↵</kbd> saves, <kbd>Esc</kbd> cancels, and diagrams and math re-render instantly. Edits write back to the exact source lines, support undo / redo, and are flushed before save or export.',
+      'feat.ed.tag1': 'Double-click to edit',
+      'feat.ed.tag2': 'Append at the end',
+      'feat.ed.tag3': '⌘Z undo · exact write-back',
+      'feat.ed.mock.hint': '⌘↵ save · Esc cancel',
+      'feat.ed.mock.cancel': 'Cancel',
+      'feat.ed.mock.done': 'Done',
+      'feat.ed.mock.add': 'Click or double-click here to add a new block…',
       'feat.ai.mock.head': 'AI Assistant',
       'feat.ai.mock.c1': 'Re-layout',
       'feat.ai.mock.c2': 'Smart Diagram',
@@ -1234,7 +1283,7 @@
       'key.head': 'Hands stay<br><span class="grad-text">on the keyboard.</span>',
       'key.sub': 'Every shortcut can be customized in Settings.',
       'key.k1.t': 'Tri-Mode View',
-      'key.k1.d': 'Source Only / Split / Preview Only',
+      'key.k1.d': 'Source Only / Split / Editable Preview',
       'key.k2.t': 'Source ⇄ Preview',
       'key.k2.d': 'Instant toggle between source & preview',
       'key.k3.t': 'Command Palette',
@@ -1264,6 +1313,8 @@
       'faq.a6': 'Yes — 100% free and open source under the MIT License on <a href="https://github.com/gexiaowei/maki-duo">GitHub</a>. Issues and PRs are welcome.',
       'faq.q7': 'Does the AI assistant upload my documents?',
       'faq.a7': 'The AI assistant is optional and sends nothing by default. Content is sent only when you start a task from the side panel, and only to the local agent (Codex, Claude, ACP, …) or OpenAI-compatible API you configured. API keys live in the macOS Keychain.',
+      'faq.q8': 'Can I edit text directly in the preview?',
+      'faq.a8': 'Yes. In preview-only mode (<kbd>⌘3</kbd>), double-click any block (or hit its Edit button) to modify its Markdown in place — <kbd>⌘↵</kbd> saves, <kbd>Esc</kbd> cancels. It is limited to the main window\'s preview-only mode, so split view, the second-display preview and exports are unaffected.',
       'dl.head': 'Write in prose.<br><span class="grad-text">Diagrams live beside it.</span>',
       'dl.sub': 'Download, drag into Applications, and double-click any <code>.md</code> file to start drafting your next architecture spec.',
       'dl.rec': 'Recommended for your Mac',

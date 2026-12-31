@@ -261,7 +261,7 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
                     "clientInfo": [
                         "name": "MakiDuo",
                         "title": "Maki Duo",
-                        "version": "1.2.0"
+                        "version": "1.3.0"
                     ]
                 ],
                 timeoutSeconds: 15
@@ -276,7 +276,7 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
                     "clientCapabilities": [:] as [String: Any],
                     "clientInfo": [
                         "name": "MakiDuo",
-                        "version": "1.2.0"
+                        "version": "1.3.0"
                     ]
                 ],
                 timeoutSeconds: 20

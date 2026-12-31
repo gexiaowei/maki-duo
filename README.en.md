@@ -32,6 +32,7 @@
 
 - **Fully offline diagrams** — Mermaid, Graphviz (WASM), Nomnoml, Markmap and KaTeX are bundled. Syntax errors keep the last valid diagram on screen instead of blanking the preview.
 - **Three view modes** — editor only (`⌘1`), split with scroll sync (`⌘2`), preview only (`⌘3`), plus a detached preview window for a second display (`⇧⌘P`).
+- **Edit right in the preview** — in preview-only mode (`⌘3`), double-click any block to edit its Markdown in place; the rendered result *is* the editor. See below.
 - **Review-ready export** — continuous PDF with no page breaks (or A4), a self-contained single-file HTML, and a 2x retina long PNG for chat apps.
 - **Editing power tools** — visual table editor, find & replace with regex, command palette (`⇧⌘K`) with custom commands, formatter and linter, smart paste, and rebindable shortcuts.
 - **AI writing assistant (optional)** — a right-hand side panel that connects to a local Codex / Claude / ACP agent or an OpenAI-compatible API to re-layout, diagram, polish, and translate. Every change arrives as a reviewable diff before it touches your document. See below.
@@ -41,6 +42,17 @@
 <p align="center">
   <img src="docs/images/diagrams.png" alt="Mermaid sequence diagram" width="820">
 </p>
+
+## Edit in the preview
+
+No more flipping between source and rendered output. In preview-only mode (`⌘3`) the rendered document itself is editable.
+
+- **Double-click to edit** — headings, paragraphs, lists, blockquotes, callouts, dividers and code blocks; or click the **Edit** button that appears on hover. Code and diagram blocks get a dedicated Edit button in their top bar (double-clicking a diagram still opens the zoomable lightbox).
+- **Raw Markdown, instant render** — the block opens as an auto-sizing Markdown editor. `⌘↵` or clicking away saves, `Esc` cancels, `Tab` / `⇧Tab` indents, and emptying a block deletes it. Diagrams, math and theme styling re-render immediately.
+- **Append anywhere** — click the “add a new block…” zone at the end of the document to keep writing.
+- **Safe by design** — edits are written back to the exact source lines, preserving your line endings and Markdown hard breaks; CJK/IME composition is never committed mid-input; pending edits are flushed before Save, Save As and export.
+- **Full undo** — `⌘Z` / `⇧⌘Z` work in preview mode, and formatting shortcuts (`⌘B`, `⌘I`, `⌘K`…) apply to the block you are editing.
+- Existing preview gestures are unchanged: click a task checkbox, edit table cells, follow links, select text. Inline block editing is limited to the main window's `⌘3` mode, so split view, the second-display preview and exports stay untouched.
 
 ## AI assistant
 
@@ -54,10 +66,10 @@ Configure it under **Settings › AI Assistant**.
 
 ## Install
 
-1. Download the matching installer from [Releases](https://github.com/gexiaowei/maki-duo/releases/latest):
+1. Download the matching installer from [Releases](https://github.com/gexiaowei/maki-duo/releases/latest) (the `.dmg` opens a guided, Retina-ready installer window; the `.zip` is for manual deployment):
    - **Apple Silicon (M-series)**: `Maki-Duo-*-arm64.dmg`
    - **Intel**: `Maki-Duo-*-x86_64.dmg`
-2. Open it and drag **Maki Duo** into Applications.
+2. Open it and follow the installer window to drag **Maki Duo** into Applications.
 
 Requires macOS 14 Sonoma or later. Separate Apple Silicon (`arm64`) and Intel (`x86_64`) builds are signed and notarized by Apple. Verify downloads with `shasum -a 256 -c SHA256SUMS.txt`.
 
