@@ -9,9 +9,17 @@ extension DocumentSession {
     public func toggleCheckboxFromPreview(oneBasedLine: Int) {
         guard !isShowingAICandidatePreview, oneBasedLine >= 1, AppSettingsStore.shared.checkboxWritebackEnabled else { return }
         if let updated = EditorCommands.toggleTaskCheckbox(in: markdownText, oneBasedLine: oneBasedLine) {
-            markdownText = updated
-            isDirty = true
-            analysis = MarkdownAnalyzer.analyze(updated)
+            if let rep = MinimalTextDiff.computeMinimalReplacement(
+                from: markdownText,
+                to: updated,
+                preservingSelection: selectedRange
+            ) {
+                applyProgrammaticReplacement(rep, preserveViewport: true)
+            } else {
+                markdownText = updated
+                isDirty = true
+                analysis = MarkdownAnalyzer.analyze(updated)
+            }
         }
     }
 
@@ -37,7 +45,8 @@ extension DocumentSession {
             tableEditorContext = TableEditorContext(
                 table: located.table,
                 targetUTF16Range: located.utf16Range,
-                isEditingExisting: true
+                isEditingExisting: true,
+                preserveViewportOnCommit: true
             )
         } else {
             presentTableEditorAtCursor()
@@ -48,12 +57,31 @@ extension DocumentSession {
         let serialized = MarkdownTableEngine.serialize(table, alignColumns: true)
         if let range = context.targetUTF16Range,
            NSMaxRange(range) <= (markdownText as NSString).length {
-            let rep = TextReplacement(
-                replaceRange: range,
-                replacementText: serialized,
-                newSelectedRange: NSRange(location: range.location + (serialized as NSString).length, length: 0)
-            )
-            applyProgrammaticReplacement(rep)
+            if context.preserveViewportOnCommit {
+                let updated = (markdownText as NSString).replacingCharacters(in: range, with: serialized)
+                if updated != markdownText {
+                    let rep = MinimalTextDiff.computeMinimalReplacement(
+                        from: markdownText,
+                        to: updated,
+                        preservingSelection: selectedRange
+                    ) ?? TextReplacement(
+                        replaceRange: range,
+                        replacementText: serialized,
+                        newSelectedRange: NSRange(
+                            location: min(selectedRange.location, (updated as NSString).length),
+                            length: 0
+                        )
+                    )
+                    applyProgrammaticReplacement(rep, preserveViewport: true)
+                }
+            } else {
+                let rep = TextReplacement(
+                    replaceRange: range,
+                    replacementText: serialized,
+                    newSelectedRange: NSRange(location: range.location + (serialized as NSString).length, length: 0)
+                )
+                applyProgrammaticReplacement(rep)
+            }
             showToast(L10n.tr("toast.table_updated"))
         } else {
             dispatchEditorAction(.insertSnippet(serialized))
@@ -74,13 +102,20 @@ extension DocumentSession {
         let currentSlice = (markdownText as NSString).substring(with: located.utf16Range)
         guard formatted != currentSlice else { return }
 
-        let safeCursor = min(cursorLocation, max(0, (markdownText as NSString).length - located.utf16Range.length + (formatted as NSString).length))
-        let rep = TextReplacement(
+        let updated = (markdownText as NSString).replacingCharacters(in: located.utf16Range, with: formatted)
+        let rep = MinimalTextDiff.computeMinimalReplacement(
+            from: markdownText,
+            to: updated,
+            preservingSelection: selectedRange
+        ) ?? TextReplacement(
             replaceRange: located.utf16Range,
             replacementText: formatted,
-            newSelectedRange: NSRange(location: safeCursor, length: 0)
+            newSelectedRange: NSRange(
+                location: min(selectedRange.location, (updated as NSString).length),
+                length: 0
+            )
         )
-        applyProgrammaticReplacement(rep)
+        applyProgrammaticReplacement(rep, preserveViewport: true)
     }
 
     // MARK: - Copy Helpers (Plain Text / HTML)

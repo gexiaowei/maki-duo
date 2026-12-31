@@ -113,6 +113,10 @@ extension DocumentSession {
                 let updated = mutable as String
                 markdownText = updated
                 isDirty = true
+                let maxLen = (updated as NSString).length
+                let safeLoc = max(0, min(replacement.newSelectedRange.location, maxLen))
+                let safeLen = max(0, min(replacement.newSelectedRange.length, maxLen - safeLoc))
+                updateSelection(NSRange(location: safeLoc, length: safeLen))
                 analysis = MarkdownAnalyzer.analyze(updated)
                 lintReport = MarkdownLinter.lint(
                     updated,

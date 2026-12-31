@@ -354,6 +354,78 @@ try {
   postBridge = origBridgeForPuml;
 }
 
+// Regression 6: Preview inline table edits preserve scroll position, suppress spurious scroll echo, and retain active row/column state across re-render
+const fillerParagraphs = Array.from({ length: 45 }, (_, idx) => `Paragraph ${idx + 1}: filler content above table to create vertical scroll range.`).join('\n\n');
+const baseTable = [
+  '| Col A | Col B |',
+  '| --- | --- |',
+  '| R1A | R1B |',
+  '| R2A | R2B |'
+].join('\n');
+const tailParagraphs = Array.from({ length: 20 }, (_, idx) => `Tail ${idx + 1}: content below table.`).join('\n\n');
+const tallTableDoc = `# Top Heading\n\n${fillerParagraphs}\n\n${baseTable}\n\n${tailParagraphs}`;
+
+await renderMakiDocument({
+  markdown: tallTableDoc,
+  config: { theme: 'typora', isDark: false, enableTableInlineEdit: true }
+});
+const tableWrapBefore = document.querySelector('#doc-container .maki-table-wrap');
+check(!!tableWrapBefore, 'Interactive table wrapper rendered');
+const tableTopY = Math.max(200, Math.round(tableWrapBefore.getBoundingClientRect().top + window.scrollY - 60));
+window.scrollTo({ top: tableTopY, behavior: 'auto' });
+await new Promise(r => setTimeout(r, 40));
+const targetScrollY = window.scrollY;
+check(targetScrollY > 150, 'Preview scrolled down to table at ' + targetScrollY);
+
+let capturedTableUpdate = null;
+let spuriousScrollEvents = 0;
+const origBridgeForTable = postBridge;
+postBridge = (msg) => {
+  if (msg.type === 'updateTable') {
+    capturedTableUpdate = msg;
+  } else if (msg.type === 'previewScrolled') {
+    spuriousScrollEvents += 1;
+  } else {
+    origBridgeForTable(msg);
+  }
+};
+try {
+  // Select second row, second column, then simulate table row insertion + Swift round-trip renderMakiDocument
+  const secondRowSecondCell = tableWrapBefore.querySelectorAll('tbody tr')[1].children[1];
+  secondRowSecondCell.click();
+  check(tableWrapBefore._makiTableState.activeRowIdx === 1 && tableWrapBefore._makiTableState.activeColIdx === 1, 'Activated cell recorded active row=1 col=1');
+
+  const updatedTableDoc = `# Top Heading\n\n${fillerParagraphs}\n\n${baseTable}\n|  |  |\n\n${tailParagraphs}`;
+  tableWrapBefore._makiTableState.activeRowIdx = 2;
+  await renderMakiDocument({
+    markdown: updatedTableDoc,
+    config: { theme: 'typora', isDark: false, enableTableInlineEdit: true }
+  });
+  await new Promise(r => setTimeout(r, 40));
+
+  const tableWrapAfter = document.querySelector('#doc-container .maki-table-wrap');
+  check(tableWrapAfter && tableWrapAfter !== tableWrapBefore, 'Modified table block reconciled cleanly');
+  check(tableWrapAfter.querySelectorAll('tbody tr').length === 3, 'Updated table has 3 body rows');
+  check(Math.abs(window.scrollY - targetScrollY) <= 2, 'Preview scrollY preserved across table re-render: expected ' + targetScrollY + ', got ' + window.scrollY);
+  check(spuriousScrollEvents === 0, 'No spurious previewScrolled echo emitted during table DOM reconciliation');
+  check(tableWrapAfter._makiTableState.activeRowIdx === 2 && tableWrapAfter._makiTableState.activeColIdx === 1, 'Active table row/col state preserved across reconciliation');
+
+  // Deliberate Tab navigation reveals off-screen target cells without jumping to top
+  const bodyRowsAfter = tableWrapAfter.querySelectorAll('tbody tr');
+  const lastRowAbsTop = bodyRowsAfter[2].getBoundingClientRect().top + window.scrollY;
+  window.scrollTo({ top: Math.max(0, Math.round(lastRowAbsTop - window.innerHeight + 6)), behavior: 'auto' });
+  await new Promise(r => setTimeout(r, 30));
+  const row1LastCell = bodyRowsAfter[1].children[1];
+  const row2FirstCell = bodyRowsAfter[2].children[0];
+  check(row2FirstCell.getBoundingClientRect().bottom > window.innerHeight, 'Third body row starts partially below viewport fold');
+  row1LastCell.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+  await new Promise(r => setTimeout(r, 30));
+  check(row2FirstCell.getBoundingClientRect().bottom <= window.innerHeight + 2, 'Tab navigation reveals off-screen destination cell');
+  check(window.scrollY > 100, 'Tab navigation did not reset scroll to top');
+} finally {
+  postBridge = origBridgeForTable;
+}
+
 // Verify AI diagram pre-flight validator & candidate preview UI flags
 check((await validateMakiDiagram('mermaid', 'flowchart TD\n  A["下单"] --> B["锁库存"]')) === '', 'Valid Mermaid passes pre-flight validation');
 check((await validateMakiDiagram('dot', 'digraph G { A -> B; }')) === '', 'Valid DOT passes pre-flight validation');

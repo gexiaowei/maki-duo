@@ -451,8 +451,16 @@
     const readEndLine = () => parseInt(wrap.dataset.lineEnd || tbl.dataset.lineEnd || '0', 10);
     if (!readStartLine() || !readEndLine()) return;
 
-    let activeRowIdx = 0; // -1 = header, >=0 = tbody row index
-    let activeColIdx = 0;
+    const state = wrap._makiTableState || { activeRowIdx: 0, activeColIdx: 0, pendingFocus: null };
+    wrap._makiTableState = state; // activeRowIdx: -1 = header, >=0 = tbody row index
+
+    const focusAndRevealCell = (targetCell) => {
+      if (!targetCell) return;
+      targetCell.focus({ preventScroll: true });
+      if (targetCell.scrollIntoView) {
+        targetCell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    };
 
     const commitTable = () => {
       const sLine = readStartLine();
@@ -482,17 +490,20 @@
         cell.dataset.dirty = 'false';
       }
 
-      cell.addEventListener('focus', () => {
+      const activateCell = () => {
         const tr = cell.parentElement;
         const tbody = tbl.querySelector('tbody');
-        activeColIdx = Array.from(tr.children).indexOf(cell);
+        state.activeColIdx = Array.from(tr.children).indexOf(cell);
         if (tr.parentElement && tr.parentElement.tagName === 'THEAD') {
-          activeRowIdx = -1;
+          state.activeRowIdx = -1;
         } else if (tbody) {
-          activeRowIdx = Array.from(tbody.children).indexOf(tr);
+          state.activeRowIdx = Array.from(tbody.children).indexOf(tr);
         }
         updateAlignButtons();
-      });
+      };
+      cell.addEventListener('mousedown', activateCell);
+      cell.addEventListener('click', activateCell);
+      cell.addEventListener('focus', activateCell);
 
       cell.addEventListener('input', () => {
         cell.dataset.dirty = 'true';
@@ -515,9 +526,9 @@
           const allCells = Array.from(tbl.querySelectorAll('thead th, tbody td'));
           const idx = allCells.indexOf(cell);
           if (e.shiftKey) {
-            if (idx > 0) allCells[idx - 1].focus();
+            if (idx > 0) focusAndRevealCell(allCells[idx - 1]);
           } else if (idx >= 0 && idx + 1 < allCells.length) {
-            allCells[idx + 1].focus();
+            focusAndRevealCell(allCells[idx + 1]);
           } else {
             appendRowAndFocus();
           }
@@ -541,8 +552,12 @@
         tr.appendChild(td);
       }
       tbody.appendChild(tr);
+      const newRowIdx = tbody.children.length - 1;
+      state.activeRowIdx = newRowIdx;
+      state.activeColIdx = 0;
+      state.pendingFocus = { row: newRowIdx, col: 0 };
       commitTable();
-      if (tr.firstElementChild) tr.firstElementChild.focus();
+      focusAndRevealCell(tr.firstElementChild);
     };
 
     tbl.querySelectorAll('th, td').forEach(bindEditableCell);
@@ -592,35 +607,36 @@
         tr.appendChild(td);
       }
       const rows = Array.from(tbody.children);
-      const insertPos = activeRowIdx >= 0 && activeRowIdx < rows.length ? activeRowIdx + 1 : rows.length;
+      const insertPos = state.activeRowIdx >= 0 && state.activeRowIdx < rows.length ? state.activeRowIdx + 1 : rows.length;
       tbody.insertBefore(tr, rows[insertPos] || null);
+      state.activeRowIdx = insertPos;
       commitTable();
     }));
 
     leftGroup.appendChild(mkBtn(t('delRow'), t('delRowTip'), () => {
       const tbody = tbl.querySelector('tbody');
       if (!tbody || tbody.children.length <= 1) return;
-      const targetIdx = (activeRowIdx >= 0 && activeRowIdx < tbody.children.length) ? activeRowIdx : tbody.children.length - 1;
+      const targetIdx = (state.activeRowIdx >= 0 && state.activeRowIdx < tbody.children.length) ? state.activeRowIdx : tbody.children.length - 1;
       tbody.removeChild(tbody.children[targetIdx]);
-      activeRowIdx = Math.max(0, targetIdx - 1);
+      state.activeRowIdx = Math.max(0, targetIdx - 1);
       commitTable();
     }));
 
     leftGroup.appendChild(mkBtn('↑', t('moveUpTip'), () => {
       const tbody = tbl.querySelector('tbody');
-      if (!tbody || activeRowIdx <= 0 || activeRowIdx >= tbody.children.length) return;
-      const row = tbody.children[activeRowIdx];
-      tbody.insertBefore(row, tbody.children[activeRowIdx - 1]);
-      activeRowIdx -= 1;
+      if (!tbody || state.activeRowIdx <= 0 || state.activeRowIdx >= tbody.children.length) return;
+      const row = tbody.children[state.activeRowIdx];
+      tbody.insertBefore(row, tbody.children[state.activeRowIdx - 1]);
+      state.activeRowIdx -= 1;
       commitTable();
     }));
 
     leftGroup.appendChild(mkBtn('↓', t('moveDownTip'), () => {
       const tbody = tbl.querySelector('tbody');
-      if (!tbody || activeRowIdx < 0 || activeRowIdx >= tbody.children.length - 1) return;
-      const row = tbody.children[activeRowIdx];
-      tbody.insertBefore(row, tbody.children[activeRowIdx + 2] || null);
-      activeRowIdx += 1;
+      if (!tbody || state.activeRowIdx < 0 || state.activeRowIdx >= tbody.children.length - 1) return;
+      const row = tbody.children[state.activeRowIdx];
+      tbody.insertBefore(row, tbody.children[state.activeRowIdx + 2] || null);
+      state.activeRowIdx += 1;
       commitTable();
     }));
 
@@ -629,7 +645,7 @@
     leftGroup.appendChild(mkBtn(t('addCol'), t('addColTip'), () => {
       const headTr = tbl.querySelector('thead tr');
       if (!headTr) return;
-      const insertCol = Math.min(headTr.children.length, activeColIdx + 1);
+      const insertCol = Math.min(headTr.children.length, Math.max(0, state.activeColIdx) + 1);
       const th = document.createElement('th');
       th.textContent = t('colPrefix') + (headTr.children.length + 1);
       bindEditableCell(th);
@@ -639,18 +655,21 @@
         bindEditableCell(td);
         tr.insertBefore(td, tr.children[insertCol] || null);
       });
+      state.activeColIdx = insertCol;
+      updateAlignButtons();
       commitTable();
     }));
 
     leftGroup.appendChild(mkBtn(t('delCol'), t('delColTip'), () => {
       const headTr = tbl.querySelector('thead tr');
       if (!headTr || headTr.children.length <= 1) return;
-      const targetCol = Math.min(headTr.children.length - 1, Math.max(0, activeColIdx));
+      const targetCol = Math.min(headTr.children.length - 1, Math.max(0, state.activeColIdx));
       headTr.removeChild(headTr.children[targetCol]);
       tbl.querySelectorAll('tbody tr').forEach(tr => {
         if (targetCol < tr.children.length) tr.removeChild(tr.children[targetCol]);
       });
-      activeColIdx = Math.max(0, targetCol - 1);
+      state.activeColIdx = Math.max(0, targetCol - 1);
+      updateAlignButtons();
       commitTable();
     }));
 
@@ -659,7 +678,7 @@
     const setColAlign = (align) => {
       const headTr = tbl.querySelector('thead tr');
       if (!headTr) return;
-      const col = Math.min(headTr.children.length - 1, Math.max(0, activeColIdx));
+      const col = Math.min(headTr.children.length - 1, Math.max(0, state.activeColIdx));
       if (headTr.children[col]) headTr.children[col].style.textAlign = align;
       tbl.querySelectorAll('tbody tr').forEach(tr => {
         if (tr.children[col]) tr.children[col].style.textAlign = align;
@@ -675,7 +694,7 @@
     const updateAlignButtons = () => {
       const headTr = tbl.querySelector('thead tr');
       if (!headTr) return;
-      const col = Math.min(headTr.children.length - 1, Math.max(0, activeColIdx));
+      const col = Math.min(headTr.children.length - 1, Math.max(0, state.activeColIdx));
       const cell = headTr.children[col];
       const cur = (cell && (cell.style.textAlign || cell.getAttribute('align')) || 'left').toLowerCase();
       alignLeftBtn.classList.toggle('active', cur !== 'center' && cur !== 'right');
@@ -683,6 +702,24 @@
       alignRightBtn.classList.toggle('active', cur === 'right');
     };
     updateAlignButtons();
+    wrap._makiApplyTableState = (priorState) => {
+      if (!priorState) return;
+      const tbody = tbl.querySelector('tbody');
+      const headTr = tbl.querySelector('thead tr');
+      const maxRow = tbody ? Math.max(0, tbody.children.length - 1) : 0;
+      const maxCol = headTr ? Math.max(0, headTr.children.length - 1) : 0;
+      state.activeRowIdx = priorState.activeRowIdx === -1 ? -1 : Math.min(maxRow, Math.max(0, priorState.activeRowIdx || 0));
+      state.activeColIdx = Math.min(maxCol, Math.max(0, priorState.activeColIdx || 0));
+      state.pendingFocus = null;
+      updateAlignButtons();
+      if (priorState.pendingFocus && tbody) {
+        const focusRow = tbody.children[Math.min(maxRow, Math.max(0, priorState.pendingFocus.row || 0))];
+        const focusCell = focusRow && focusRow.children[Math.min(maxCol, Math.max(0, priorState.pendingFocus.col || 0))];
+        if (focusCell && focusCell.isConnected && focusCell.focus) {
+          focusCell.focus({ preventScroll: true });
+        }
+      }
+    };
 
     leftGroup.appendChild(alignLeftBtn);
     leftGroup.appendChild(alignCenterBtn);
@@ -1648,6 +1685,7 @@
 
     const newMidEnd = newLen - suffix;
     const desiredMiddle = [];
+    const upgradedTables = [];
 
     for (let j = prefix; j < newMidEnd; j++) {
       const inc = incoming[j];
@@ -1673,6 +1711,9 @@
         upgraded._makiSig = inc._makiSig;
         runKaTeXOnElement(upgraded);
 
+        if (upgraded.classList && upgraded.classList.contains('maki-table-wrap')) {
+          upgradedTables.push(upgraded);
+        }
         if (upgraded.classList && upgraded.classList.contains('maki-diagram-card')) {
           const eng = upgraded.dataset.engine || '';
           const newSlot = upgraded.dataset.slot || '';
@@ -1686,9 +1727,15 @@
     }
 
     // Remove unused old middle nodes first
+    const evictedTableStates = [];
     const reusedSet = new Set(desiredMiddle);
     for (let i = oldMidStart; i < oldMidEnd; i++) {
       if (!reusedSet.has(existing[i]) && existing[i].parentNode === container) {
+        if (existing[i].nodeType === Node.ELEMENT_NODE &&
+            existing[i].classList.contains('maki-table-wrap') &&
+            existing[i]._makiTableState) {
+          evictedTableStates.push(existing[i]._makiTableState);
+        }
         container.removeChild(existing[i]);
       }
     }
@@ -1699,6 +1746,10 @@
       if (node.parentNode !== container || node.nextSibling !== anchorAfterMiddle) {
         container.insertBefore(node, anchorAfterMiddle);
       }
+    }
+
+    if (upgradedTables.length === 1 && evictedTableStates.length === 1 && upgradedTables[0]._makiApplyTableState) {
+      upgradedTables[0]._makiApplyTableState(evictedTableStates[0]);
     }
 
     return collectUnfinishedDiagrams(container);
@@ -1780,6 +1831,13 @@
     const forceFullReplace = (envKey !== lastRenderEnvKey);
     lastRenderEnvKey = envKey;
 
+    const preserveLiveScroll = !isExportClean;
+    const savedScrollX = preserveLiveScroll ? window.scrollX : 0;
+    const savedScrollY = preserveLiveScroll ? window.scrollY : 0;
+    if (preserveLiveScroll) {
+      suppressUserScrollReportUntil = Math.max(suppressUserScrollReportUntil, performance.now() + 140);
+    }
+
     if (activeFindMarks.length > 0) {
       clearMakiFindMarks();
     }
@@ -1797,6 +1855,9 @@
     }
 
     const pendingDiagrams = reconcilePreviewBlocks(container, cleanFragment, forceFullReplace);
+    if (preserveLiveScroll && Math.abs(window.scrollY - savedScrollY) > 1) {
+      window.scrollTo({ left: savedScrollX, top: savedScrollY, behavior: 'auto' });
+    }
     if (pendingDiagrams.length > 0) {
       await renderAllDiagrams(seq, pendingDiagrams);
     }
