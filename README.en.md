@@ -26,7 +26,7 @@
   <img src="docs/images/hero-split.png" alt="Split view: live-highlighted source on the left, offline preview on the right" width="900">
 </p>
 
-> The app UI is currently in Simplified Chinese.
+> The app UI is available in Simplified Chinese and English.
 
 ## Highlights
 
@@ -34,12 +34,23 @@
 - **Three view modes** — editor only (`⌘1`), split with scroll sync (`⌘2`), preview only (`⌘3`), plus a detached preview window for a second display (`⇧⌘P`).
 - **Review-ready export** — continuous PDF with no page breaks (or A4), a self-contained single-file HTML, and a 2x retina long PNG for chat apps.
 - **Editing power tools** — visual table editor, find & replace with regex, command palette (`⇧⌘K`) with custom commands, formatter and linter, smart paste, and rebindable shortcuts.
+- **AI writing assistant (optional)** — a right-hand side panel that connects to a local Codex / Claude / ACP agent or an OpenAI-compatible API to re-layout, diagram, polish, and translate. Every change arrives as a reviewable diff before it touches your document. See below.
 - **Local-first assets** — paste or drop images into `./assets/`, optional PicGo / PicList upload, relative-link navigation with back/forward history.
 - **Native and light** — SwiftUI + AppKit, no Electron, no network required.
 
 <p align="center">
   <img src="docs/images/diagrams.png" alt="Mermaid sequence diagram" width="820">
 </p>
+
+## AI assistant
+
+The AI assistant is entirely optional — nothing is sent anywhere until you configure a backend and start a task.
+
+- **Four workflows** — *Re-layout* (clean up headings, lists, tables, callouts), *Smart Diagram* (picks the best diagram type and validates that it renders locally before inserting), *Polish* (typos and fluency, technical tone, or concise rewrite), *Translate* (keeps code and assets; save as a sibling file or replace in place).
+- **Review every change** — edits show up as a diff; accept hunks one by one, accept all, or keep the original. You can refine with follow-up prompts, and the preview and second display update live.
+- **Bring your own backend** — a local agent (Codex, Claude CLI, any standard ACP agent, or a custom command; installed agents are auto-detected and switchable from the panel) or an OpenAI-compatible API. API keys are stored in the macOS Keychain.
+
+Configure it under **Settings › AI Assistant**.
 
 ## Install
 
