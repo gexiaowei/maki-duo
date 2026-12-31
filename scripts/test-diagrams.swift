@@ -354,7 +354,26 @@ try {
   postBridge = origBridgeForPuml;
 }
 
-return 'Passed diagram, custom theme, preview security, and incremental DOM diff checks';
+// Verify AI diagram pre-flight validator & candidate preview UI flags
+check((await validateMakiDiagram('mermaid', 'flowchart TD\n  A["下单"] --> B["锁库存"]')) === '', 'Valid Mermaid passes pre-flight validation');
+check((await validateMakiDiagram('dot', 'digraph G { A -> B; }')) === '', 'Valid DOT passes pre-flight validation');
+check((await validateMakiDiagram('nomnoml', '[Order] -> [Stock]')) === '', 'Valid Nomnoml passes pre-flight validation');
+check((await validateMakiDiagram('markmap', '# Root\n- Child A\n- Child B')) === '', 'Valid Markmap passes pre-flight validation');
+check((await validateMakiDiagram('mermaid', 'flowchart TD\n  A[broken --> B')) !== '', 'Broken Mermaid fails pre-flight validation with error detail');
+check((await validateMakiDiagram('dot', 'digraph G { A -> ')) !== '', 'Broken DOT fails pre-flight validation with error detail');
+
+await renderMakiDocument({
+  markdown: '```mermaid\nflowchart TD\n  A["Node"] --> B["Done"]\n```',
+  config: {theme: 'typora', isDark: false, enableAI: true, isAICandidatePreview: true}
+});
+check(document.documentElement.getAttribute('data-ai-enabled') === 'true', 'Sets data-ai-enabled attribute');
+check(document.documentElement.getAttribute('data-ai-candidate') === 'true', 'Sets data-ai-candidate attribute');
+const aiEditBtn = document.querySelector('[data-maki-action="ai-diagram-edit"]');
+check(!!aiEditBtn && getComputedStyle(aiEditBtn).display !== 'none', 'AI Edit button visible on diagram card when enableAI is true');
+const candidateBanner = document.getElementById('maki-ai-candidate-banner');
+check(!!candidateBanner && getComputedStyle(candidateBanner).display === 'flex', 'AI candidate live preview banner visible during review');
+
+return 'Passed diagram, custom theme, preview security, incremental DOM diff, and AI diagram validation checks';
 """#
 
 func finish(_ status: Int32) -> Never {

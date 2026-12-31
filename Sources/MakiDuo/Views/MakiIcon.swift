@@ -12,6 +12,7 @@ public enum MakiIconName: String, CaseIterable, Sendable {
     case modeSplit = "mode-split"
     case modePreview = "mode-preview"
 
+    case actionAI = "action-ai"
     case actionInsert = "action-insert"
     case actionFormat = "action-format"
     case actionLint = "action-lint"
@@ -31,6 +32,7 @@ public enum MakiIconName: String, CaseIterable, Sendable {
     case tabCommands = "tab-commands"
     case tabLinks = "tab-links"
     case tabEngines = "tab-engines"
+    case tabAI = "tab-ai"
 }
 
 public enum MakiIconLoader {

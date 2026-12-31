@@ -440,8 +440,34 @@ struct MakiMenuCommands: Commands {
             .disabled(session == nil)
         }
 
-        // Commands Menu (Command Palette + User Custom Commands)
+        // Commands Menu (AI Studio + Command Palette + User Custom Commands)
         CommandMenu(L10n.tr("menu.commands")) {
+            Button(L10n.tr("menu.ai.open_bar")) {
+                if let session {
+                    session.aiStudio.present(in: session)
+                }
+            }
+            .optionalKeyboardShortcut(settings.shortcut(for: .aiAssistant))
+            .disabled(session == nil)
+
+            Menu(L10n.tr("menu.ai")) {
+                Button(L10n.tr("ai.scenario.relayout")) {
+                    if let session { session.aiStudio.present(in: session, preferredScenario: .relayout) }
+                }
+                Button(L10n.tr("ai.scenario.smart_diagram")) {
+                    if let session { session.aiStudio.present(in: session, preferredScenario: .smartDiagram) }
+                }
+                Button(L10n.tr("ai.scenario.polish")) {
+                    if let session { session.aiStudio.present(in: session, preferredScenario: .polish) }
+                }
+                Button(L10n.tr("ai.scenario.translate")) {
+                    if let session { session.aiStudio.present(in: session, preferredScenario: .translate) }
+                }
+            }
+            .disabled(session == nil)
+
+            Divider()
+
             Button(L10n.tr("menu.commands.palette")) {
                 session?.isCommandPalettePresented = true
             }

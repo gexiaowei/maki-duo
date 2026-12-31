@@ -7,6 +7,11 @@
     fullscreen: 'Expand',
     source: 'Source',
     locate: 'Locate',
+    aiEdit: 'AI Edit',
+    aiEditTip: 'Modify this diagram with natural language',
+    aiRepair: 'AI Repair',
+    aiRepairTip: 'Automatically repair diagram syntax with AI',
+    aiCandidateBanner: 'AI Live Preview (Not yet written to document)',
     copy: 'Copy',
     copied: 'Copied',
     addRow: '+ Row',
@@ -61,6 +66,7 @@
     image:    `<svg class="maki-ico" viewBox="0 0 16 16"><rect x="2.2" y="3" width="11.6" height="10" rx="2"/><circle class="accent" cx="10.3" cy="6.2" r="1.0"/><path class="accent" d="M2.6 11.4l3.2-3a.9.9 0 0 1 1.25 0l2.1 1.95 1.7-1.55a.9.9 0 0 1 1.25 0l1.3 1.25"/></svg>`,
     code:     `<svg class="maki-ico" viewBox="0 0 16 16"><path d="M5.4 5.2L2.5 8l2.9 2.8M10.6 5.2L13.5 8l-2.9 2.8"/><path class="accent" d="M9.2 3.5L6.8 12.5"/></svg>`,
     locate:   `<svg class="maki-ico" viewBox="0 0 16 16"><path d="M10.8 4.2h1.7a1 1 0 0 1 1 1v6.3a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V5.2a1 1 0 0 1 1-1h1.7"/><path class="accent" d="M8 2.4v6.9M5.6 7l2.4 2.4L10.4 7"/></svg>`,
+    ai:       `<svg class="maki-ico" viewBox="0 0 16 16"><path d="M6.8 2.5C7 5.2 7.8 6 10.5 6.2 7.8 6.4 7 7.2 6.8 9.9 6.6 7.2 5.8 6.4 3.1 6.2 5.8 6 6.6 5.2 6.8 2.5z"/><path class="accent-fill" d="M12.2 8.8c.15 1.4.55 1.8 1.95 1.95-1.4.15-1.8.55-1.95 1.95-.15-1.4-.55-1.8-1.95-1.95 1.4-.15 1.8-.55 1.95-1.95z"/></svg>`,
     copy:     `<svg class="maki-ico" viewBox="0 0 16 16"><path d="M10.8 5.2V3.8a1.6 1.6 0 0 0-1.6-1.6H3.8a1.6 1.6 0 0 0-1.6 1.6v5.4a1.6 1.6 0 0 0 1.6 1.6h1.4"/><rect class="accent-fill" x="5.3" y="5.3" width="8.2" height="8.2" rx="1.8"/></svg>`,
     file:     `<svg class="maki-ico" viewBox="0 0 16 16"><path d="M9.5 2.2H4.4a1.4 1.4 0 0 0-1.4 1.4v8.8a1.4 1.4 0 0 0 1.4 1.4h7.2a1.4 1.4 0 0 0 1.4-1.4V5.7L9.5 2.2z"/><path class="accent-fill" d="M9.3 2.3v3.5h3.5z"/></svg>`,
     check:    `<svg class="maki-ico" viewBox="0 0 16 16"><path class="accent" d="M3.3 8.4l3.1 3.1 6.3-6.6"/></svg>`,
@@ -256,13 +262,17 @@
               <button type="button" class="maki-mini-btn" data-maki-action="lightbox" data-slot="${slotId}" data-label="${labelEsc}">${MAKI_ICONS.expand}<span>${escapeHTML(t('fullscreen'))}</span></button>
               <button type="button" class="maki-mini-btn" data-maki-action="copy-png" data-slot="${slotId}">${MAKI_ICONS.image}<span>PNG</span></button>
               <button type="button" class="maki-mini-btn" data-maki-action="copy-svg" data-slot="${slotId}">${MAKI_ICONS.code}<span>SVG</span></button>
+              <button type="button" class="maki-mini-btn maki-ai-btn" data-maki-action="ai-diagram-edit" title="${escapeHTML(t('aiEditTip'))}">${MAKI_ICONS.ai}<span>${escapeHTML(t('aiEdit'))}</span></button>
               <button type="button" class="maki-mini-btn" data-maki-action="jump-line" data-line="${startLine}">${MAKI_ICONS.locate}<span>${escapeHTML(t('source'))}</span></button>
             </div>
           </div>
           <div class="maki-diagram-stage" id="stage-${slotId}" data-maki-dblaction="lightbox" data-slot="${slotId}" data-label="${labelEsc}"></div>
           <div class="maki-syntax-banner" id="err-${slotId}">
             <span style="display:inline-flex;align-items:center;gap:6px;">${MAKI_ICONS.warning}<span id="errmsg-${slotId}"></span></span>
-            <button type="button" class="maki-mini-btn" data-maki-action="jump-line" data-line="${startLine}">${MAKI_ICONS.locate}<span>${escapeHTML(t('locate'))}</span></button>
+            <div style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0;">
+              <button type="button" class="maki-mini-btn maki-ai-btn" data-maki-action="ai-diagram-repair" title="${escapeHTML(t('aiRepairTip'))}">${MAKI_ICONS.ai}<span>${escapeHTML(t('aiRepair'))}</span></button>
+              <button type="button" class="maki-mini-btn" data-maki-action="jump-line" data-line="${startLine}">${MAKI_ICONS.locate}<span>${escapeHTML(t('locate'))}</span></button>
+            </div>
           </div>
         </div>`;
     }
@@ -1297,7 +1307,9 @@
       } catch (err) {
         if (!card.isConnected || lastRenderEnvKey !== targetEnvKey) continue;
         // Non-Destructive Last-Good SVG Retention!
-        const cleanErr = String(err && err.message ? err.message : err).split('\n')[0].slice(0, 120);
+        const rawErrDetail = String(err && err.message ? err.message : err).slice(0, 600);
+        errMsg.dataset.rawError = rawErrDetail;
+        const cleanErr = rawErrDetail.split('\n')[0].slice(0, 120);
         if (lastValidSVGCache.has(cacheKey)) {
           stage.innerHTML = lastValidSVGCache.get(cacheKey);
           stage.classList.add('stale');
@@ -1712,6 +1724,12 @@
 
     htmlEl.setAttribute('data-theme', currentConfig.theme || 'typora');
     htmlEl.setAttribute('data-dark', effectiveDark ? 'true' : 'false');
+    htmlEl.setAttribute('data-ai-enabled', currentConfig.enableAI ? 'true' : 'false');
+    htmlEl.setAttribute('data-ai-candidate', currentConfig.isAICandidatePreview ? 'true' : 'false');
+    const aiBannerLabel = document.getElementById('maki-ai-candidate-label');
+    if (aiBannerLabel) {
+      aiBannerLabel.textContent = t('aiCandidateBanner');
+    }
     htmlEl.style.setProperty('--base-size', (currentConfig.fontSize || 15) + 'px');
     htmlEl.style.setProperty('--line-height', String(currentConfig.lineHeight || 1.68));
     htmlEl.style.setProperty('--max-width', (currentConfig.maxWidth || 780) + 'px');
@@ -2123,6 +2141,16 @@
       } else if (act === 'jump-line') {
         const line = parseInt(actionBtn.dataset.line || '1', 10);
         if (line > 0) jumpToSource(line);
+      } else if (act === 'ai-diagram-edit') {
+        const card = actionBtn.closest('.maki-diagram-card');
+        const line = parseInt((card && card.dataset.lineStart) || '1', 10);
+        if (line > 0) postBridge({ type: 'aiEditDiagram', line: line });
+      } else if (act === 'ai-diagram-repair') {
+        const card = actionBtn.closest('.maki-diagram-card');
+        const line = parseInt((card && card.dataset.lineStart) || '1', 10);
+        const errSpan = card ? card.querySelector('.maki-syntax-banner [id^="errmsg-"]') : null;
+        const rawErr = (errSpan && (errSpan.dataset.rawError || errSpan.textContent)) || '';
+        if (line > 0) postBridge({ type: 'aiRepairDiagram', line: line, error: rawErr });
       } else if (act === 'copy-code') {
         copyRawCode(actionBtn);
       }
@@ -2384,6 +2412,40 @@
       computedBackgroundHex,
       inlineStyleText: Array.from(document.querySelectorAll('head style')).map(s => s.textContent).join('\n')
     };
+  };
+
+  // Headless pre-flight diagram syntax validator invoked by AIDiagramValidator
+  window.validateMakiDiagram = async function(engine, code) {
+    const lang = String(engine || '').toLowerCase();
+    const src = String(code || '').trim();
+    if (!src) return 'Empty diagram source';
+    const valId = 'maki_val_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
+    try {
+      if (lang === 'mermaid') {
+        DiagramTheme.configureMermaid(false);
+        const res = await window.mermaid.render(valId, src);
+        if (!res || !res.svg || !res.svg.includes('<svg')) {
+          return 'Mermaid did not produce valid SVG output';
+        }
+      } else if (lang === 'dot' || lang === 'graphviz') {
+        if (!vizInstancePromise) vizInstancePromise = window.Viz.instance();
+        const viz = await vizInstancePromise;
+        const svgEl = viz.renderSVGElement(src);
+        if (!svgEl) return 'Graphviz did not produce valid SVG output';
+      } else if (lang === 'nomnoml') {
+        const svg = renderUnifiedNomnomlSVG(src, false, valId);
+        if (!svg || !svg.includes('<svg')) return 'Nomnoml did not produce valid SVG output';
+      } else if (lang === 'markmap') {
+        const svg = renderOfflineMarkmapSVG(src, false);
+        if (!svg || !svg.includes('<svg')) return 'Markmap did not produce valid SVG output';
+      }
+      return '';
+    } catch (err) {
+      return String(err && err.message ? err.message : err).slice(0, 500);
+    } finally {
+      const stray = document.getElementById('d' + valId) || document.getElementById(valId);
+      if (stray && stray.parentNode) stray.parentNode.removeChild(stray);
+    }
   };
 
   postBridge({ type: 'ready' });

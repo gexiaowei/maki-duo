@@ -384,6 +384,20 @@ public struct MainWindowView: View {
                 .popover(isPresented: $bindableLocal.isViewOptionsPopoverPresented, arrowEdge: .bottom) {
                     viewOptionsPopoverContent
                 }
+
+                if settings.aiConfig.isEnabled {
+                    MakiToolbarIconButton(
+                        icon: .actionAI,
+                        help: settings.helpText(L10n.tr("toolbar.ai_assistant"), action: .aiAssistant),
+                        isSelected: session.aiStudio.isPresented
+                    ) {
+                        if session.aiStudio.isPresented && session.aiStudio.phase != .running {
+                            session.aiStudio.discardReview(in: session, keepBarOpen: false)
+                        } else {
+                            session.aiStudio.present(in: session)
+                        }
+                    }
+                }
             }
         }
     }
@@ -530,62 +544,78 @@ public struct MainWindowView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - Detail Area
+    // MARK: - Detail Area (Document Canvas + Right-Side Full-Height AI Assistant Sidebar)
 
     private var detailContentArea: some View {
-        ZStack(alignment: .bottomTrailing) {
-            workspaceCanvas
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        HStack(spacing: 0) {
+            ZStack(alignment: .bottomTrailing) {
+                workspaceCanvas
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            if settings.showWordCountHUD {
-                HStack(spacing: 8) {
-                    if session.isUploadingImage {
-                        uploadingImageCapsule
+                if settings.showWordCountHUD {
+                    HStack(spacing: 8) {
+                        if session.isUploadingImage {
+                            uploadingImageCapsule
+                        }
+                        if session.isRunningShellCommand {
+                            runningCommandCapsule
+                        }
+                        if settings.lintOptions.enabled {
+                            floatingLintStatusCapsule
+                        }
+                        floatingWordCountCapsule
                     }
-                    if session.isRunningShellCommand {
-                        runningCommandCapsule
-                    }
-                    if settings.lintOptions.enabled {
-                        floatingLintStatusCapsule
-                    }
-                    floatingWordCountCapsule
+                    .padding(.trailing, 16)
+                    .padding(.bottom, 12)
                 }
-                .padding(.trailing, 16)
-                .padding(.bottom, 12)
+
+                if let toast = session.toastMessage {
+                    HStack {
+                        Spacer()
+                        HStack(spacing: 6) {
+                            Image(systemName: session.toastIsWarning ? "exclamationmark.triangle" : "checkmark.circle")
+                                .symbolRenderingMode(.monochrome)
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(session.toastIsWarning ? Color.orange : Color.green)
+                            Text(toast)
+                                .font(.system(size: 12, weight: .medium))
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .background(.regularMaterial, in: Capsule())
+                        .overlay(Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 0.8))
+                        .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
+                        Spacer()
+                    }
+                    .padding(.bottom, 14)
+                    .allowsHitTesting(false)
+                }
             }
-
-            if let toast = session.toastMessage {
-                HStack {
-                    Spacer()
-                    HStack(spacing: 6) {
-                        Image(systemName: session.toastIsWarning ? "exclamationmark.triangle" : "checkmark.circle")
-                            .symbolRenderingMode(.monochrome)
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(session.toastIsWarning ? Color.orange : Color.green)
-                        Text(toast)
-                            .font(.system(size: 12, weight: .medium))
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
-                    .background(.regularMaterial, in: Capsule())
-                    .overlay(Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 0.8))
-                    .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
-                    Spacer()
+            .overlay(alignment: .topTrailing) {
+                if session.isFindBarPresented {
+                    FindReplaceBarView(session: session, settings: settings)
+                        .padding(.top, 10)
+                        .padding(.trailing, 14)
+                        .transition(.move(edge: .top).combined(with: .opacity))
                 }
-                .padding(.bottom, 14)
-                .allowsHitTesting(false)
+            }
+            .animation(.easeOut(duration: 0.16), value: session.isFindBarPresented)
+            .animation(.easeOut(duration: 0.14), value: session.isReplaceBarExpanded)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if session.aiStudio.isPresented && settings.aiConfig.isEnabled {
+                AISidebarResizeDivider(width: $settings.aiSidebarWidth)
+
+                AIStudioBarView(
+                    session: session,
+                    settings: settings,
+                    onOpenNewMarkdown: { url in openWindow(value: url) }
+                )
+                .frame(width: CGFloat(settings.aiSidebarWidth))
+                .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
-        .overlay(alignment: .topTrailing) {
-            if session.isFindBarPresented {
-                FindReplaceBarView(session: session, settings: settings)
-                    .padding(.top, 10)
-                    .padding(.trailing, 14)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
-        .animation(.easeOut(duration: 0.16), value: session.isFindBarPresented)
-        .animation(.easeOut(duration: 0.14), value: session.isReplaceBarExpanded)
+        .animation(.easeOut(duration: 0.16), value: session.aiStudio.isPresented)
     }
 
     // MARK: - Split / Single Content Canvas

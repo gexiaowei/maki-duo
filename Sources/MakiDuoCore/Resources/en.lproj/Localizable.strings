@@ -939,3 +939,242 @@
 "update.uptodate.message" = "Maki Duo v%@ is currently the newest version available.";
 "update.error.title" = "Could Not Check for Updates";
 "update.error.message" = "Failed to reach GitHub Releases: %@";
+
+/* AI Studio & Dual-Protocol Runtime */
+"menu.ai" = "AI Assistant";
+"menu.ai.open_bar" = "Open AI Assistant Bar";
+"toolbar.ai_assistant" = "AI Assistant";
+"shortcut.action.ai_assistant" = "Toggle AI Assistant Bar";
+"settings.tab.ai" = "AI Assistant";
+
+"palette.ai_relayout.title" = "AI Smart Re-layout";
+"palette.ai_relayout.subtitle" = "Restructure headings, lists, tables, and callouts while locking code blocks";
+"palette.ai_diagram.title" = "AI Smart Diagram";
+"palette.ai_diagram.subtitle" = "Auto-recommend the best diagram type without writing syntax, validated offline";
+"palette.ai_polish.title" = "AI Polish Writing";
+"palette.ai_polish.subtitle" = "Fix fluency, elevate engineering tone, or tighten prose with hunk-by-hunk review";
+"palette.ai_translate.title" = "AI Translate Markdown";
+"palette.ai_translate.subtitle" = "Preserve code and links, save as a new translated .md file or insert bilingual text";
+
+"quick_insert.ai_smart_diagram" = "AI Smart Diagram…";
+"quick_insert.ai_smart_diagram_sub" = "Describe in plain words or auto-pick from section";
+
+"preview.ai_edit" = "AI Edit";
+"preview.ai_edit_tip" = "Modify this diagram or switch diagram style using natural language";
+"preview.ai_repair" = "AI Repair";
+"preview.ai_repair_tip" = "Automatically fix diagram syntax errors with AI";
+"preview.ai_candidate_banner" = "AI Preview";
+
+"ai.backend.local_cli" = "Local Agent";
+"ai.backend.openai_http" = "Compatible API";
+"ai.cli.custom" = "Custom CLI";
+"ai.cli.custom_short" = "Custom CLI";
+
+"ai.effort.auto" = "Auto";
+"ai.effort.low" = "Low";
+"ai.effort.medium" = "Medium";
+"ai.effort.high" = "High";
+
+"ai.preset.bailian" = "Alibaba Bailian";
+"ai.preset.custom" = "Custom Endpoint";
+
+"ai.scenario.relayout" = "Re-layout";
+"ai.scenario.relayout.sub" = "Clean up heading levels, lists, tables, and callouts after heavy edits without losing details";
+"ai.scenario.smart_diagram" = "Smart Diagram";
+"ai.scenario.smart_diagram.sub" = "Zero syntax needed—AI picks the best diagram type and validates rendering locally";
+"ai.scenario.polish" = "Polish";
+"ai.scenario.polish.sub" = "Fix typos & fluency, professional engineering style, or concise tightening";
+"ai.scenario.translate" = "Translate";
+"ai.scenario.translate.sub" = "Preserve Markdown code & assets, save as a sibling translated file or replace";
+
+"ai.relayout.format_only" = "Clean Layout";
+"ai.relayout.format_only.hint" = "Keep wording and facts intact; organize headings, lists, tables, callouts, and inline code";
+"ai.relayout.restructure" = "Restructure";
+"ai.relayout.restructure.hint" = "Ideal for scattered notes—group related points into logical sections and format cleanly";
+
+"ai.polish.fluency" = "Fluency & Typos";
+"ai.polish.technical" = "Engineering Spec";
+"ai.polish.concise" = "Concise";
+"ai.polish.code_safe_hint" = "Code blocks, diagrams, and image paths are locked; review changes hunk by hunk";
+
+"ai.translate.lang.auto" = "ZH ⇄ EN";
+"ai.translate.lang.en" = "English";
+"ai.translate.lang.zh" = "Simplified Chinese";
+"ai.translate.lang.ja" = "Japanese";
+"ai.translate.sync_diagrams" = "Translate diagram text";
+
+"ai.diagram.auto" = "Auto-Match Type";
+"ai.diagram.sequence" = "Sequence";
+"ai.diagram.flowchart" = "Flowchart";
+"ai.diagram.architecture" = "Architecture";
+"ai.diagram.state" = "State Machine";
+"ai.diagram.mindmap" = "Mindmap";
+"ai.diagram.graphviz" = "Topology DAG";
+"ai.diagram.er" = "ER Diagram";
+"ai.diagram.uml" = "UML Class";
+"ai.diagram.zero_syntax_hint" = "No syntax required—AI picks the best diagram type and offers 1-click alternatives";
+"ai.diagram.modify_existing_hint" = "Editing %@ diagram";
+"ai.diagram.self_healed_badge" = "Verified";
+"ai.diagram.switch_style_label" = "Diagram Type";
+"ai.diagram.recommended_pill" = "%@ (Recommended)";
+"ai.diagram.try_pill" = "%@";
+
+"ai.scope.tooltip" = "Choose the document scope sent to AI";
+"ai.scope.selection_single" = "Selection (L%d)";
+"ai.scope.selection_range" = "Selection (L%d–%d)";
+"ai.scope.diagram" = "Diagram %@ (L%d–%d)";
+"ai.scope.diagram_short" = "Current Diagram";
+"ai.scope.section" = "Current Section";
+"ai.scope.section_named" = "Section: %@";
+"ai.scope.full_doc" = "Full Document";
+"ai.scope.cursor_line" = "Insert at Cursor (L%d)";
+
+"ai.bar.provider_tip" = "Click to open AI Assistant settings";
+
+"ai.prompt.relayout_optional" = "Optional layout notes…";
+"ai.prompt.polish_optional" = "Optional polish notes…";
+"ai.prompt.translate_optional" = "Optional translation notes…";
+"ai.prompt.diagram_from_scratch" = "Describe diagram…";
+"ai.prompt.diagram_from_prose" = "Optional diagram notes…";
+"ai.prompt.diagram_modify" = "Describe changes…";
+"ai.prompt.repair_optional" = "Optional repair notes…";
+
+"ai.run.relayout" = "Re-layout";
+"ai.run.smart_diagram" = "Generate Diagram";
+"ai.run.update_diagram" = "Update Diagram";
+"ai.run.repair_diagram" = "Repair Diagram";
+"ai.run.polish" = "Polish";
+"ai.run.translate" = "Translate";
+
+"ai.status.preparing" = "Preparing document context…";
+"ai.status.generating" = "Generating…";
+"ai.status.connecting_cli" = "Running %@…";
+"ai.status.connecting_api" = "Requesting %@…";
+"ai.status.thinking" = "Analyzing & reasoning…";
+"ai.status.streaming_chars" = "Streaming response (%d chars)…";
+"ai.status.validating_diagram" = "Validating diagram syntax with offline engine…";
+"ai.status.self_healing_diagram" = "Calibrating diagram syntax automatically…";
+
+"ai.review.followup_placeholder" = "Refine…";
+"ai.review.refine_btn" = "Refine";
+"ai.review.no_changes_needed" = "No changes needed";
+"ai.review.hunk_summary" = "Accepted %d / %d changes";
+"ai.review.live_preview_hint" = "Live preview updated on the right & secondary display; click a hunk to jump";
+"ai.review.select_all" = "Accept All";
+"ai.review.keep_all_original" = "Keep All Original";
+
+"ai.hunk.accepted" = "Accepted";
+"ai.hunk.keep_original" = "Keep Original";
+"ai.hunk.more_removed" = "… %d more original lines";
+"ai.hunk.more_added" = "… %d more new lines";
+
+"ai.commit.apply_changes" = "Apply Changes";
+"ai.commit.insert_at_cursor" = "Insert at Cursor";
+"ai.commit.insert_diagram_below" = "Insert Diagram";
+"ai.commit.replace_selection" = "Replace Selection";
+"ai.commit.insert_bilingual" = "Insert Bilingual Below";
+"ai.commit.replace_current_doc" = "Replace Document";
+"ai.commit.save_new_translation" = "Save New File (%@)";
+
+"ai.action.stop" = "Stop";
+"ai.action.discard" = "Discard";
+"ai.action.retry" = "Retry";
+"ai.action.copy_result" = "Copy Result";
+
+"ai.toast.disabled_hint" = "AI Assistant is disabled. Enable it in Settings → AI Assistant.";
+"ai.toast.no_changes" = "No changes to apply.";
+"ai.toast.applied_undo_hint" = "Changes applied";
+"ai.toast.inserted_bilingual" = "Translation inserted";
+"ai.toast.saved_translation_file" = "Saved and opened translation: %@";
+
+"ai.error.open_settings" = "AI Settings…";
+"ai.error.codex_not_found" = "Local codex CLI not found. Install Codex CLI or switch to OpenAI-Compatible API in Settings.";
+"ai.error.claude_not_found" = "Local claude CLI not found. Install Claude Code CLI or switch provider in Settings.";
+"ai.error.custom_cli_empty" = "Enter a Custom CLI command in Settings → AI Assistant.";
+"ai.error.cli_turn_failed" = "Local CLI execution failed. Please verify your CLI login (e.g. codex login).";
+"ai.error.cli_exit_code" = "Local CLI exited with code %d. Check login status or network.";
+"ai.error.timed_out" = "AI request timed out. Try a smaller scope or retry.";
+"ai.error.empty_response" = "The model returned an empty response. Please retry.";
+"ai.error.empty_endpoint" = "Please enter an API endpoint URL in Settings.";
+"ai.error.invalid_endpoint" = "Invalid API endpoint URL: %@";
+"ai.error.empty_model" = "Please enter a model name in Settings.";
+"ai.error.missing_api_key" = "Please enter an API Key in Settings → AI Assistant.";
+"ai.error.invalid_http_response" = "Received an unreadable response from the server.";
+"ai.error.keychain_write" = "Failed to save API Key to macOS Keychain. Check Keychain permissions.";
+"ai.error.empty_diagram" = "Could not extract valid diagram code. Add more detail and retry.";
+"ai.error.unsafe_diagram" = "Blocked unsafe script or click directive in generated diagram.";
+"ai.error.need_diagram_prompt" = "Describe what to draw in plain words, or select a section of text first.";
+"ai.error.empty_document" = "Document is empty. Write some content or enter a prompt first.";
+"ai.error.missing_locked_blocks" = "Model omitted %d protected code block(s); blocked to prevent data loss. Please retry.";
+"ai.error.doc_modified_during_review" = "Document was edited during review. Copy the result or regenerate to avoid offset mismatch.";
+
+"settings.ai.section_general" = "General";
+"settings.ai.enable" = "Enable AI Assistant";
+"settings.ai.backend_mode" = "Backend";
+"settings.ai.section_cli" = "Local Agent";
+"settings.ai.cli_tool" = "Protocol";
+"settings.ai.cli_not_detected" = "Not found";
+"settings.ai.redetect_cli" = "Refresh";
+"settings.ai.cli_custom_path" = "Custom Path";
+"settings.ai.cli_custom_path_prompt" = "Auto-detect";
+"settings.ai.cli_model_override" = "Model";
+"settings.ai.cli_model_override_prompt" = "Default";
+"settings.ai.codex_effort" = "Effort";
+"settings.ai.custom_cli_cmd" = "Command";
+"settings.ai.custom_cli_hint" = "stdin → stdout";
+"settings.ai.section_http" = "Compatible API";
+"settings.ai.http_preset" = "Provider";
+"settings.ai.http_base_url" = "Base URL";
+"settings.ai.http_model" = "Model";
+"settings.ai.key_saved_placeholder" = "Saved";
+"settings.ai.key_optional_local" = "Optional";
+"settings.ai.key_enter_prompt" = "API Key";
+"settings.ai.save_key" = "Save";
+"settings.ai.clear_key" = "Clear";
+"settings.ai.keychain_stored_badge" = "Saved in Keychain";
+"settings.ai.key_saved_toast" = "API Key saved";
+"settings.ai.section_verify" = "Options & Connection";
+"settings.ai.test_connection" = "Test Connection";
+"settings.ai.test_ok" = "%@ connected (%@) · Reply: %@";
+"settings.ai.privacy_footer" = "Only the selected document scope is sent when you explicitly run an AI action. No background scanning or file uploads.";
+
+/* Right-Side AI Sidebar & Persistent JSON-RPC (ACP / Codex App-Server) */
+"ai.cli.codex_rpc" = "Codex";
+"ai.cli.acp_standard" = "ACP";
+"ai.error.acp_cmd_empty" = "Enter ACP command";
+"ai.error.invalid_rpc_response" = "Invalid JSON-RPC response";
+
+"settings.ai.acp_cmd" = "ACP Command";
+"settings.ai.acp_presets" = "Presets";
+"settings.ai.acp_not_detected" = "Not found";
+"settings.ai.acp_hint" = "Maintains a persistent bidirectional JSON-RPC 2.0 stdio session via Agent Client Protocol (supports codex-acp, claude-agent-acp, gemini --experimental-acp, etc.).";
+"settings.ai.codex_rpc_hint" = "Maintains a warm codex app-server --stdio JSON-RPC connection: zero cold-start penalty, token-by-token delta streaming, and stateful multi-turn follow-ups.";
+
+"ai.sidebar.new_session" = "Reset Current Session";
+"ai.sidebar.scope_label" = "Target Scope";
+"ai.sidebar.target_lang" = "Language";
+"ai.sidebar.quick_chips_title" = "Quick Prompts";
+"ai.sidebar.error_title" = "Execution Failed";
+"ai.sidebar.session_turns" = "Session History (%d turns)";
+
+"ai.chip.relayout_1" = "Convert multi-attribute comparisons into clean Markdown tables";
+"ai.chip.relayout_2" = "Extract caveats and risks into [!WARNING] / [!NOTE] callout blocks";
+"ai.chip.relayout_3" = "Normalize heading levels and wrap API/config identifiers in inline code";
+"ai.chip.diag_new_1" = "Show core request flow including error and timeout branches";
+"ai.chip.diag_new_2" = "Group components into clear gateway, service, and storage layers";
+"ai.chip.diag_new_3" = "Organize key concepts into a structured mindmap hierarchy";
+"ai.chip.diag_edit_1" = "Add failure handling and timeout rollback branches";
+"ai.chip.diag_edit_2" = "Refine node grouping and labels for cleaner visual layout";
+"ai.chip.diag_edit_3" = "Add cache layer and async message queue interactions";
+"ai.chip.polish_1" = "Unify technical terminology and remove conversational filler";
+"ai.chip.polish_2" = "Lead with conclusions and tighten prose while keeping all parameters";
+"ai.chip.translate_1" = "Use idiomatic open-source README and engineering RFC phrasing";
+"ai.chip.translate_2" = "Keep proprietary service names intact and ensure glossary consistency";
+
+/* Local ACP & JSON-RPC Agent Auto-Discovery */
+"ai.discovery.detected_header" = "Installed";
+"ai.discovery.rescan" = "Rescan";
+"ai.discovery.none_found" = "No local agent detected";
+"ai.discovery.not_installed_list" = "Not installed: %@";
+"ai.discovery.menu_section_local" = "Local Agent";
+"ai.discovery.quick_switch_tip" = "Switch AI Engine";

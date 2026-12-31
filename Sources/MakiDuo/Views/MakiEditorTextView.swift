@@ -17,6 +17,7 @@ public struct MakiEditorTextView: NSViewRepresentable {
     private var cmdToken: Int { session.commandToken }
     private var findHighlightRev: Int { session.findHighlightRevision }
     private var findScrollToken: Int { session.findScrollRequestToken }
+    private var aiPreviewRev: UInt64 { session.aiPreviewRevision }
     private var editorFocusToken: Int { session.editorFocusRestoreToken }
     private var fontSize: Double { settings.editorFontSize }
     private var lineHeight: Double { settings.lineHeightMultiple }
@@ -161,9 +162,10 @@ public struct MakiEditorTextView: NSViewRepresentable {
             }
         }
 
-        // Handle in-document Find & Replace highlights (temporary layout attributes, zero re-parse lag)
-        if findHighlightRev != coord.lastHandledFindHighlightRev {
+        // Handle in-document Find & Replace or AI Review hunk highlights (temporary layout attributes, zero re-parse lag)
+        if findHighlightRev != coord.lastHandledFindHighlightRev || aiPreviewRev != coord.lastHandledAIPreviewRev {
             coord.lastHandledFindHighlightRev = findHighlightRev
+            coord.lastHandledAIPreviewRev = aiPreviewRev
             coord.applyFindHighlights()
         }
 
@@ -225,6 +227,7 @@ public struct MakiEditorTextView: NSViewRepresentable {
         var lastHandledCommandToken = 0
         var lastHandledFindHighlightRev = 0
         var lastHandledFindScrollToken = 0
+        var lastHandledAIPreviewRev: UInt64 = 0
         var lastHandledEditorFocusToken = 0
         private var scrollObserver: NSObjectProtocol?
 
@@ -482,21 +485,39 @@ public struct MakiEditorTextView: NSViewRepresentable {
             let fullRange = NSRange(location: 0, length: fullLen)
             layoutManager.removeTemporaryAttribute(.backgroundColor, forCharacterRange: fullRange)
 
-            guard session.isFindBarPresented, !session.findMatches.isEmpty else { return }
-
             let isDark = textView.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            let normalBG = NSColor.systemYellow.withAlphaComponent(isDark ? 0.28 : 0.34)
-            let activeBG = NSColor.systemOrange.withAlphaComponent(isDark ? 0.62 : 0.56)
-            let activeIndex = session.activeFindMatchIndex
 
-            for (idx, match) in session.findMatches.enumerated() {
-                let r = match.range
-                guard r.location >= 0, r.length > 0, NSMaxRange(r) <= fullLen else { continue }
-                layoutManager.addTemporaryAttribute(
-                    .backgroundColor,
-                    value: (idx == activeIndex) ? activeBG : normalBG,
-                    forCharacterRange: r
-                )
+            if session.isFindBarPresented, !session.findMatches.isEmpty {
+                let normalBG = NSColor.systemYellow.withAlphaComponent(isDark ? 0.28 : 0.34)
+                let activeBG = NSColor.systemOrange.withAlphaComponent(isDark ? 0.62 : 0.56)
+                let activeIndex = session.activeFindMatchIndex
+
+                for (idx, match) in session.findMatches.enumerated() {
+                    let r = match.range
+                    guard r.location >= 0, r.length > 0, NSMaxRange(r) <= fullLen else { continue }
+                    layoutManager.addTemporaryAttribute(
+                        .backgroundColor,
+                        value: (idx == activeIndex) ? activeBG : normalBG,
+                        forCharacterRange: r
+                    )
+                }
+                return
+            }
+
+            // Highlight changed source blocks while AI Review is active
+            let aiHighlights = session.aiStudio.activeEditorHighlightRanges
+            if !aiHighlights.all.isEmpty {
+                let hunkBG = NSColor.controlAccentColor.withAlphaComponent(isDark ? 0.14 : 0.10)
+                let focusedHunkBG = NSColor.controlAccentColor.withAlphaComponent(isDark ? 0.28 : 0.20)
+                for r in aiHighlights.all {
+                    guard r.location >= 0, r.length > 0, NSMaxRange(r) <= fullLen else { continue }
+                    let isFocused = (aiHighlights.focused == r)
+                    layoutManager.addTemporaryAttribute(
+                        .backgroundColor,
+                        value: isFocused ? focusedHunkBG : hunkBG,
+                        forCharacterRange: r
+                    )
+                }
             }
         }
 

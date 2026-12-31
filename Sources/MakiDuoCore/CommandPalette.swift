@@ -23,6 +23,7 @@ public enum CommandPaletteCategory: String, CaseIterable, Sendable {
 }
 
 public enum CommandPaletteAction: Equatable, Sendable {
+    case openAIAssistant(scenario: AIScenario?)
     case runCustomCommand(id: String)
     case createCustomCommand
     case manageCustomCommands
@@ -131,7 +132,48 @@ public enum CommandPaletteCatalog {
             ))
         }
 
-        // 2. Formatting & Syntax Check
+        // 2. AI Studio Workflows & Formatting / Syntax Check
+        entries.append(contentsOf: [
+            CommandPaletteEntry(
+                id: "builtin:ai-relayout",
+                title: L10n.tr("palette.ai_relayout.title"),
+                subtitle: L10n.tr("palette.ai_relayout.subtitle"),
+                category: .formatAndLint,
+                shortcut: shortcutMap.displayString(for: .aiAssistant),
+                keywords: ["ai", "relayout", "typeset", "restructure", "重新排版", "智能排版", "整理结构"],
+                badge: "AI",
+                action: .openAIAssistant(scenario: .relayout)
+            ),
+            CommandPaletteEntry(
+                id: "builtin:ai-diagram",
+                title: L10n.tr("palette.ai_diagram.title"),
+                subtitle: L10n.tr("palette.ai_diagram.subtitle"),
+                category: .template,
+                keywords: ["ai", "diagram", "mermaid", "flowchart", "sequence", "智能配图", "画图", "生成图表", "流程图", "时序图"],
+                badge: "AI",
+                action: .openAIAssistant(scenario: .smartDiagram)
+            ),
+            CommandPaletteEntry(
+                id: "builtin:ai-polish",
+                title: L10n.tr("palette.ai_polish.title"),
+                subtitle: L10n.tr("palette.ai_polish.subtitle"),
+                category: .edit,
+                keywords: ["ai", "polish", "rewrite", "refine", "润色", "优化表达", "纠错"],
+                badge: "AI",
+                action: .openAIAssistant(scenario: .polish)
+            ),
+            CommandPaletteEntry(
+                id: "builtin:ai-translate",
+                title: L10n.tr("palette.ai_translate.title"),
+                subtitle: L10n.tr("palette.ai_translate.subtitle"),
+                category: .edit,
+                keywords: ["ai", "translate", "english", "chinese", "bilingual", "翻译", "英文", "中英互译"],
+                badge: "AI",
+                action: .openAIAssistant(scenario: .translate)
+            )
+        ])
+
+        // 2b. Formatting & Syntax Check
         entries.append(contentsOf: [
             CommandPaletteEntry(
                 id: "builtin:format-doc",
