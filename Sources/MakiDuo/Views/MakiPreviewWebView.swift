@@ -202,16 +202,58 @@ final class MakiURLSchemeHandler: NSObject, WKURLSchemeHandler {
     }
 }
 
+// MARK: - Custom WKWebView Subclass (Routes Preview-Mode ⌘Z / ⇧⌘Z Undo/Redo When Not Inside an Active Text Editor)
+
+@MainActor
+final class MakiPreviewWKWebView: WKWebView {
+    var isInlineTextEditingActive: Bool = false
+    var canPerformPreviewUndo: (() -> Bool)?
+    var canPerformPreviewRedo: (() -> Bool)?
+    var onPerformPreviewUndo: (() -> Void)?
+    var onPerformPreviewRedo: (() -> Void)?
+
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(undo(_:)) {
+            if !isInlineTextEditingActive && (canPerformPreviewUndo?() == true) {
+                return true
+            }
+            return super.validateUserInterfaceItem(item)
+        }
+        if item.action == #selector(redo(_:)) {
+            if !isInlineTextEditingActive && (canPerformPreviewRedo?() == true) {
+                return true
+            }
+            return super.validateUserInterfaceItem(item)
+        }
+        return super.validateUserInterfaceItem(item)
+    }
+
+    @objc func undo(_ sender: Any?) {
+        if !isInlineTextEditingActive && (canPerformPreviewUndo?() == true) {
+            onPerformPreviewUndo?()
+        }
+    }
+
+    @objc func redo(_ sender: Any?) {
+        if !isInlineTextEditingActive && (canPerformPreviewRedo?() == true) {
+            onPerformPreviewRedo?()
+        }
+    }
+}
+
 // MARK: - SwiftUI WKWebView Wrapper (`MakiPreviewWebView`)
 
 public struct MakiPreviewWebView: NSViewRepresentable {
     public var session: DocumentSession
     public var settings: AppSettingsStore
+    public var isAuxiliaryPreview: Bool = false
     public var onOpenMarkdownInNewWindow: ((URL) -> Void)?
 
     // Observed properties
     private var markdownRevision: UInt64 { session.markdownRevision }
     private var aiPreviewRevision: UInt64 { session.aiPreviewRevision }
+    private var viewMode: EditorViewMode { session.viewMode }
+    private var previewInlineFormatToken: Int { session.previewInlineFormatToken }
     private var baseDirPath: String { session.effectiveBaseDirectoryURL.path }
     private var scrollLine: Double { session.topVisibleLine }
     private var jumpToken: Int { session.jumpRequestToken }
@@ -231,6 +273,9 @@ public struct MakiPreviewWebView: NSViewRepresentable {
     private var plantUMLMode: PlantUMLRenderMode { settings.plantUMLMode }
     private var plantUMLServer: String { settings.plantUMLCustomServerURL }
     private var enableTableInlineEdit: Bool { settings.previewTableInlineEditEnabled }
+    private var enableBlockInlineEdit: Bool {
+        !isAuxiliaryPreview && viewMode == .previewOnly && !session.isShowingAICandidatePreview
+    }
     private var enableAI: Bool { settings.aiConfig.isEnabled }
     private var languageRevision: Int { settings.languageRevision }
 
@@ -276,7 +321,14 @@ public struct MakiPreviewWebView: NSViewRepresentable {
             "diagramWaiting": L10n.tr("preview.diagram_waiting"),
             "diagramSyntaxPrefix": L10n.tr("preview.diagram_syntax_prefix"),
             "plantumlNotFound": L10n.tr("preview.plantuml_not_found"),
-            "invalidRegex": L10n.tr("preview.invalid_regex")
+            "invalidRegex": L10n.tr("preview.invalid_regex"),
+            "editBlock": L10n.tr("preview.block_edit.edit"),
+            "editBlockTip": L10n.tr("preview.block_edit.edit_tip"),
+            "editDone": L10n.tr("preview.block_edit.done"),
+            "editCancel": L10n.tr("preview.block_edit.cancel"),
+            "appendBlockPlaceholder": L10n.tr("preview.block_edit.append_placeholder"),
+            "newBlockTag": L10n.tr("preview.block_edit.new_block"),
+            "editTextareaPlaceholder": L10n.tr("preview.block_edit.textarea_placeholder")
         ]
     }
 
@@ -294,15 +346,22 @@ public struct MakiPreviewWebView: NSViewRepresentable {
     public init(
         session: DocumentSession,
         settings: AppSettingsStore,
+        isAuxiliaryPreview: Bool = false,
         onOpenMarkdownInNewWindow: ((URL) -> Void)? = nil
     ) {
         self.session = session
         self.settings = settings
+        self.isAuxiliaryPreview = isAuxiliaryPreview
         self.onOpenMarkdownInNewWindow = onOpenMarkdownInNewWindow
     }
 
     public func makeCoordinator() -> Coordinator {
-        Coordinator(session: session, settings: settings, onOpenMarkdownInNewWindow: onOpenMarkdownInNewWindow)
+        Coordinator(
+            session: session,
+            settings: settings,
+            isAuxiliaryPreview: isAuxiliaryPreview,
+            onOpenMarkdownInNewWindow: onOpenMarkdownInNewWindow
+        )
     }
 
     public func makeNSView(context: Context) -> WKWebView {
@@ -329,10 +388,14 @@ public struct MakiPreviewWebView: NSViewRepresentable {
         contentController.add(LeakSafeScriptHandler(delegate: context.coordinator), name: "makiBridge")
         config.userContentController = contentController
 
-        let webView = WKWebView(frame: .zero, configuration: config)
+        let webView = MakiPreviewWKWebView(frame: .zero, configuration: config)
         webView.setValue(false, forKey: "drawsBackground")
         webView.navigationDelegate = context.coordinator
+        configureUndoHooks(on: webView, coordinator: context.coordinator)
         context.coordinator.webView = webView
+        if !isAuxiliaryPreview {
+            registerInlineFlushHandler(on: session, coordinator: context.coordinator)
+        }
 
         if let shellURL = URL(string: "maki://bundle/preview.html") {
             webView.load(URLRequest(url: shellURL))
@@ -340,23 +403,82 @@ public struct MakiPreviewWebView: NSViewRepresentable {
         return webView
     }
 
+    public static func dismantleNSView(_ nsView: WKWebView, coordinator: Coordinator) {
+        if !coordinator.isAuxiliaryPreview {
+            coordinator.session.previewInlineFlushHandler = nil
+            coordinator.session.isPreviewInlineEditing = false
+        }
+    }
+
+    private func registerInlineFlushHandler(on session: DocumentSession, coordinator: Coordinator) {
+        session.previewInlineFlushHandler = { [weak coordinator] in
+            await coordinator?.flushPendingInlineEdit()
+        }
+    }
+
+    private func configureUndoHooks(on webView: MakiPreviewWKWebView, coordinator: Coordinator) {
+        webView.canPerformPreviewUndo = { [weak coordinator] in
+            guard let coordinator,
+                  !coordinator.isAuxiliaryPreview,
+                  coordinator.session.viewMode == .previewOnly,
+                  !coordinator.session.isShowingAICandidatePreview else { return false }
+            return coordinator.session.canPreviewUndo
+        }
+        webView.canPerformPreviewRedo = { [weak coordinator] in
+            guard let coordinator,
+                  !coordinator.isAuxiliaryPreview,
+                  coordinator.session.viewMode == .previewOnly,
+                  !coordinator.session.isShowingAICandidatePreview else { return false }
+            return coordinator.session.canPreviewRedo
+        }
+        webView.onPerformPreviewUndo = { [weak coordinator] in
+            guard let coordinator else { return }
+            coordinator.preferImmediateNextRender = true
+            coordinator.session.performPreviewUndo()
+        }
+        webView.onPerformPreviewRedo = { [weak coordinator] in
+            guard let coordinator else { return }
+            coordinator.preferImmediateNextRender = true
+            coordinator.session.performPreviewRedo()
+        }
+    }
+
     public func updateNSView(_ webView: WKWebView, context: Context) {
         let coord = context.coordinator
         coord.session = session
         coord.settings = settings
+        coord.isAuxiliaryPreview = isAuxiliaryPreview
         coord.onOpenMarkdownInNewWindow = onOpenMarkdownInNewWindow
+        if let makiWebView = webView as? MakiPreviewWKWebView {
+            configureUndoHooks(on: makiWebView, coordinator: coord)
+        }
+        if !isAuxiliaryPreview {
+            registerInlineFlushHandler(on: session, coordinator: coord)
+        }
         coord.schemeHandler?.updateAllowedDirectories(
             baseDirectoryURL: session.effectiveBaseDirectoryURL,
             additionalDirectories: [session.assetManager.stagingRootDirectory]
         )
 
         coord.isDark = isDark(in: context)
-        let renderSignature = "\(markdownRevision)|\(aiPreviewRevision)|\(session.isShowingAICandidatePreview)|\(baseDirPath)|\(selectedThemeID)|\(themeRevision)|\(coord.isDark)|\(fontSize)|\(lineHeight)|\(maxWidth)|\(enableKaTeX)|\(enableMermaid)|\(enableGraphviz)|\(enableMarkmap)|\(enableNomnoml)|\(plantUMLMode.rawValue)|\(plantUMLServer)|\(enableTableInlineEdit)|\(enableAI)|\(languageRevision)"
+        let renderSignature = "\(markdownRevision)|\(aiPreviewRevision)|\(session.isShowingAICandidatePreview)|\(enableBlockInlineEdit)|\(baseDirPath)|\(selectedThemeID)|\(themeRevision)|\(coord.isDark)|\(fontSize)|\(lineHeight)|\(maxWidth)|\(enableKaTeX)|\(enableMermaid)|\(enableGraphviz)|\(enableMarkmap)|\(enableNomnoml)|\(plantUMLMode.rawValue)|\(plantUMLServer)|\(enableTableInlineEdit)|\(enableAI)|\(languageRevision)"
 
         if renderSignature != coord.lastRenderSignature {
             coord.lastRenderSignature = renderSignature
             coord.lastPreviewFindQuerySignature = ""
-            coord.scheduleRender()
+            if coord.preferImmediateNextRender {
+                coord.preferImmediateNextRender = false
+                coord.pushRenderImmediately()
+            } else {
+                coord.scheduleRender()
+            }
+        }
+
+        if previewInlineFormatToken != coord.lastHandledInlineFormatToken {
+            coord.lastHandledInlineFormatToken = previewInlineFormatToken
+            if enableBlockInlineEdit, let actionName = session.pendingPreviewInlineFormatAction {
+                coord.applyInlineFormatAction(actionName)
+            }
         }
 
         if syncScroll && abs(scrollLine - coord.lastSyncedLine) > 0.05 {
@@ -397,6 +519,7 @@ public struct MakiPreviewWebView: NSViewRepresentable {
     public final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         var session: DocumentSession
         var settings: AppSettingsStore
+        var isAuxiliaryPreview: Bool
         var onOpenMarkdownInNewWindow: ((URL) -> Void)?
         weak var webView: WKWebView?
         var schemeHandler: MakiURLSchemeHandler?
@@ -408,13 +531,21 @@ public struct MakiPreviewWebView: NSViewRepresentable {
         var lastHandledJumpToken: Int = 0
         var lastHandledFindHighlightRev: Int = 0
         var lastHandledFindScrollToken: Int = 0
+        var lastHandledInlineFormatToken: Int = 0
         var lastPreviewFindQuerySignature: String = ""
+        var preferImmediateNextRender = false
         private var renderedAICandidate = false
         private var renderDebounceTask: Task<Void, Never>?
 
-        init(session: DocumentSession, settings: AppSettingsStore, onOpenMarkdownInNewWindow: ((URL) -> Void)?) {
+        init(
+            session: DocumentSession,
+            settings: AppSettingsStore,
+            isAuxiliaryPreview: Bool,
+            onOpenMarkdownInNewWindow: ((URL) -> Void)?
+        ) {
             self.session = session
             self.settings = settings
+            self.isAuxiliaryPreview = isAuxiliaryPreview
             self.onOpenMarkdownInNewWindow = onOpenMarkdownInNewWindow
         }
 
@@ -493,6 +624,32 @@ public struct MakiPreviewWebView: NSViewRepresentable {
                         newMarkdownTable: markdownTable
                     )
                 }
+
+            case "updateBlock":
+                guard !renderedAICandidate, !isAuxiliaryPreview, session.viewMode == .previewOnly else { return }
+                if let startLine = body["startLine"] as? Int,
+                   let endLine = body["endLine"] as? Int,
+                   let markdown = body["markdown"] as? String {
+                    preferImmediateNextRender = true
+                    session.updateBlockFromPreview(
+                        startLine: startLine,
+                        endLine: endLine,
+                        newMarkdown: markdown
+                    )
+                }
+
+            case "appendBlock":
+                guard !renderedAICandidate, !isAuxiliaryPreview, session.viewMode == .previewOnly else { return }
+                if let markdown = body["markdown"] as? String {
+                    preferImmediateNextRender = true
+                    session.appendBlockFromPreview(newMarkdown: markdown)
+                }
+
+            case "inlineEditState":
+                guard !isAuxiliaryPreview else { return }
+                let active = (body["active"] as? Bool) ?? false
+                session.isPreviewInlineEditing = active
+                (webView as? MakiPreviewWKWebView)?.isInlineTextEditingActive = active
 
             case "openTableEditor":
                 guard !renderedAICandidate else { return }
@@ -594,6 +751,7 @@ public struct MakiPreviewWebView: NSViewRepresentable {
                 "plantUMLMode": settings.plantUMLMode.displayName,
                 "plantUMLServer": settings.plantUMLCustomServerURL,
                 "enableTableInlineEdit": settings.previewTableInlineEditEnabled,
+                "enableBlockInlineEdit": !isAuxiliaryPreview && session.viewMode == .previewOnly && !session.isShowingAICandidatePreview,
                 "enableAI": settings.aiConfig.isEnabled,
                 "isAICandidatePreview": session.isShowingAICandidatePreview,
                 "htmlLang": settings.resolvedLanguage.htmlLang,
@@ -622,6 +780,60 @@ public struct MakiPreviewWebView: NSViewRepresentable {
             guard isWebReady, let webView else { return }
             let escaped = slug.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'")
             webView.evaluateJavaScript("window.scrollToHeadingAnchor('\(escaped)');", completionHandler: nil)
+        }
+
+        func applyInlineFormatAction(_ actionName: String) {
+            guard isWebReady, let webView else { return }
+            let escaped = actionName.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'")
+            webView.evaluateJavaScript("window.applyMakiInlineFormat('\(escaped)');", completionHandler: nil)
+        }
+
+        func flushPendingInlineEdit() async {
+            guard isWebReady, !isAuxiliaryPreview, let webView else { return }
+            let rawResult: Any? = await withCheckedContinuation { continuation in
+                webView.evaluateJavaScript("window.flushMakiInlineEdit ? window.flushMakiInlineEdit() : null;") { value, _ in
+                    continuation.resume(returning: value)
+                }
+            }
+            session.isPreviewInlineEditing = false
+            (webView as? MakiPreviewWKWebView)?.isInlineTextEditingActive = false
+
+            guard !renderedAICandidate,
+                  let payload = rawResult as? [String: Any],
+                  let kind = payload["kind"] as? String else { return }
+
+            switch kind {
+            case "updateBlock":
+                guard session.viewMode == .previewOnly,
+                      let startLine = (payload["startLine"] as? NSNumber)?.intValue,
+                      let endLine = (payload["endLine"] as? NSNumber)?.intValue,
+                      let markdown = payload["markdown"] as? String else { return }
+                preferImmediateNextRender = true
+                session.updateBlockFromPreview(
+                    startLine: startLine,
+                    endLine: endLine,
+                    newMarkdown: markdown
+                )
+
+            case "appendBlock":
+                guard session.viewMode == .previewOnly,
+                      let markdown = payload["markdown"] as? String else { return }
+                preferImmediateNextRender = true
+                session.appendBlockFromPreview(newMarkdown: markdown)
+
+            case "updateTable":
+                guard let startLine = (payload["startLine"] as? NSNumber)?.intValue,
+                      let endLine = (payload["endLine"] as? NSNumber)?.intValue,
+                      let markdownTable = payload["markdown"] as? String else { return }
+                session.updateTableFromPreview(
+                    startLine: startLine,
+                    endLine: endLine,
+                    newMarkdownTable: markdownTable
+                )
+
+            default:
+                break
+            }
         }
 
         func pushFindState(shouldScroll: Bool) {

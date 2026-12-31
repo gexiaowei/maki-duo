@@ -126,6 +126,7 @@ extension DocumentSession {
             forwardStack.removeAll()
         }
 
+        clearPreviewUndoHistory()
         fileURL = targetURL
         markdownText = content
         hasExternalFileConflict = false
@@ -197,6 +198,18 @@ extension DocumentSession {
         if panel.runModal() == .OK, let picked = panel.url {
             navigateToMarkdownFile(picked, pushBackHistory: fileURL != nil)
         }
+    }
+
+    @discardableResult
+    public func saveFlushingInlineEdits() async -> Bool {
+        await flushPreviewInlineEditIfNeeded()
+        return save()
+    }
+
+    @discardableResult
+    public func saveAsFlushingInlineEdits() async -> Bool {
+        await flushPreviewInlineEditIfNeeded()
+        return saveAs()
     }
 
     @discardableResult
@@ -352,6 +365,7 @@ extension DocumentSession {
         }
 
         if !isDirty {
+            clearPreviewUndoHistory()
             markdownText = diskText
             recordDiskBaseline(for: url, content: diskText)
             hasExternalFileConflict = false
@@ -384,6 +398,7 @@ extension DocumentSession {
         }
         do {
             let diskText = try String(contentsOf: url, encoding: .utf8)
+            clearPreviewUndoHistory()
             markdownText = diskText
             recordDiskBaseline(for: url, content: diskText)
             isDirty = false
@@ -486,6 +501,7 @@ extension DocumentSession {
         if fileURL == nil, let prevStagingID = draft.resolvedUntitledStagingSessionID {
             assetManager.adoptStagedAssets(fromPreviousSessionID: prevStagingID)
         }
+        clearPreviewUndoHistory()
         markdownText = draft.markdownText
         isDirty = true
         persistCurrentDraftSynchronously()
@@ -604,6 +620,13 @@ extension DocumentSession {
 
     public func presentExportSheet(format: ExportFormat = .pdf) {
         preferredExportFormat = format
+        if isPreviewInlineEditing, previewInlineFlushHandler != nil {
+            Task { @MainActor in
+                await self.flushPreviewInlineEditIfNeeded()
+                self.isExportSheetPresented = true
+            }
+            return
+        }
         isExportSheetPresented = true
     }
 }

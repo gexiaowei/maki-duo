@@ -454,7 +454,112 @@ for (const isAICandidatePreview of [false, true, false]) {
         'Table writeback must match candidate state');
 }
 
-return 'Passed diagram, custom theme, preview security, incremental DOM diff, and AI diagram validation checks';
+// Verify Preview-Mode Inline Block Editing (⌘3) UI flags, button visibility, sanitization, and clean export
+const blockEditDoc = `# Heading\n\nParagraph text.\n\n\`\`\`swift\nlet x = 1\n\`\`\`\n\n\`\`\`mermaid\nflowchart TD\n  A --> B\n\`\`\`\n\n<div data-maki-action="edit-block" class="maki-block-editor">untrusted</div>`;
+
+await renderMakiDocument({
+  markdown: blockEditDoc,
+  config: { theme: 'typora', isDark: false, enableBlockInlineEdit: false, isAICandidatePreview: false }
+});
+check(document.documentElement.getAttribute('data-block-edit') === 'false', 'Split/auxiliary preview keeps data-block-edit=false');
+const codeEditBtnOff = document.querySelector('.maki-code-card [data-maki-action="edit-block"]');
+check(!!codeEditBtnOff && getComputedStyle(codeEditBtnOff).display === 'none', 'Code inline edit button hidden when block editing disabled');
+const appendZoneEl = document.getElementById('maki-append-zone');
+check(!!appendZoneEl && getComputedStyle(appendZoneEl).display === 'none', 'Append zone hidden when block editing disabled');
+
+await renderMakiDocument({
+  markdown: blockEditDoc,
+  config: { theme: 'typora', isDark: false, enableBlockInlineEdit: true, isAICandidatePreview: false }
+});
+check(document.documentElement.getAttribute('data-block-edit') === 'true', 'Preview-only mode enables data-block-edit=true');
+const codeEditBtnOn = document.querySelector('.maki-code-card [data-maki-action="edit-block"]');
+const diagEditBtnOn = document.querySelector('.maki-diagram-card .maki-diagram-actions [data-maki-action="edit-block"]');
+check(!!codeEditBtnOn && getComputedStyle(codeEditBtnOn).display !== 'none', 'Code inline edit button visible in preview-only mode');
+check(!!diagEditBtnOn && getComputedStyle(diagEditBtnOn).display !== 'none', 'Diagram inline edit button visible in preview-only mode');
+check(getComputedStyle(appendZoneEl).display === 'block', 'Append zone visible in preview-only mode');
+check(!document.querySelector('#doc-container div[data-maki-action="edit-block"]'), 'Untrusted HTML data-maki-action="edit-block" stripped by sanitizer');
+
+// Verify inline block draft survives appearance/config-only re-renders and flushes cleanly for Save (⌘S)
+const origBridgeForBlockEdit = postBridge;
+const blockBridgeEvents = [];
+postBridge = function(payload) {
+  blockBridgeEvents.push(payload);
+};
+try {
+  const paraBlock = document.querySelector('#doc-container > p[data-line-start="3"]');
+  check(!!paraBlock, 'Located editable paragraph block at line 3');
+  openInlineBlockEditor(paraBlock);
+  const ta1 = document.querySelector('.maki-block-editor .maki-block-textarea');
+  check(!!ta1 && ta1.value === 'Paragraph text.', 'Inline editor opened with raw block Markdown');
+  ta1.value = 'Paragraph text edited in place.';
+  ta1.setSelectionRange(10, 14);
+
+  // Trigger a config-only render (light -> dark mode flip) with identical Markdown
+  await renderMakiDocument({
+    markdown: blockEditDoc,
+    config: { theme: 'typora', isDark: true, enableBlockInlineEdit: true, isAICandidatePreview: false }
+  });
+  const taAfterDarkFlip = document.querySelector('.maki-block-editor .maki-block-textarea');
+  check(!!taAfterDarkFlip && taAfterDarkFlip.value === 'Paragraph text edited in place.', 'Pending inline edit draft preserved across dark/light appearance render');
+  check(taAfterDarkFlip.selectionStart === 10 && taAfterDarkFlip.selectionEnd === 14, 'Inline editor selection preserved across config-only render');
+
+  // Flush pending inline edit (as invoked by ⌘S Save)
+  const flushedBlock = window.flushMakiInlineEdit();
+  check(flushedBlock && flushedBlock.kind === 'updateBlock' && flushedBlock.startLine === 3 && flushedBlock.endLine === 3 && flushedBlock.markdown === 'Paragraph text edited in place.',
+        'flushMakiInlineEdit returns uncommitted block Markdown for Save');
+  check(!document.querySelector('.maki-block-editor'), 'flushMakiInlineEdit closes inline editor after flushing');
+
+  // Re-open, type uncommitted text, then disable block editing (e.g. AI candidate preview) -> must flush via bridge
+  const paraBlock2 = document.querySelector('#doc-container > p[data-line-start="3"]');
+  openInlineBlockEditor(paraBlock2);
+  const ta2 = document.querySelector('.maki-block-editor .maki-block-textarea');
+  ta2.value = 'Flushed on mode disable';
+  blockBridgeEvents.length = 0;
+  await renderMakiDocument({
+    markdown: blockEditDoc,
+    config: { theme: 'typora', isDark: true, enableBlockInlineEdit: false, isAICandidatePreview: false }
+  });
+  check(blockBridgeEvents.some(e => e.type === 'updateBlock' && e.startLine === 3 && e.markdown === 'Flushed on mode disable'),
+        'Disabling block editing flushes uncommitted draft before tearing down');
+
+  // Verify append-block editor also survives config-only renders and flushes cleanly
+  await renderMakiDocument({
+    markdown: blockEditDoc,
+    config: { theme: 'typora', isDark: false, enableBlockInlineEdit: true, isAICandidatePreview: false }
+  });
+  openAppendBlockEditor();
+  const appendTa = document.querySelector('#maki-append-zone .maki-block-textarea');
+  check(!!appendTa, 'Append block editor opened');
+  appendTa.value = 'Appended footer note';
+  await renderMakiDocument({
+    markdown: blockEditDoc,
+    config: { theme: 'github', isDark: false, enableBlockInlineEdit: true, isAICandidatePreview: false }
+  });
+  const appendTaAfterTheme = document.querySelector('#maki-append-zone .maki-block-textarea');
+  check(!!appendTaAfterTheme && appendTaAfterTheme.value === 'Appended footer note', 'Append block draft preserved across theme change');
+  const flushedAppend = window.flushMakiInlineEdit();
+  check(flushedAppend && flushedAppend.kind === 'appendBlock' && flushedAppend.markdown === 'Appended footer note',
+        'flushMakiInlineEdit returns pending appended block');
+} finally {
+  postBridge = origBridgeForBlockEdit;
+}
+
+await renderMakiDocument({
+  markdown: blockEditDoc,
+  config: { theme: 'typora', isDark: false, enableBlockInlineEdit: true, isAICandidatePreview: true }
+});
+check(document.documentElement.getAttribute('data-block-edit') === 'false', 'AI candidate preview disables block inline editing');
+check(getComputedStyle(appendZoneEl).display === 'none', 'Append zone hidden during AI candidate preview');
+
+const cleanExport = await prepareMakiExport({
+  markdown: '# Clean Export\n\nBody copy.\n',
+  config: { theme: 'typora', isDark: false, enableBlockInlineEdit: true }
+});
+check(document.documentElement.getAttribute('data-block-edit') === 'false', 'Export mode disables data-block-edit');
+check(getComputedStyle(appendZoneEl).display === 'none', 'Export mode hides append zone');
+check(!cleanExport.bodyHTML.includes('maki-block-editor') && !cleanExport.bodyHTML.includes('maki-append-zone'), 'Export bodyHTML contains no inline editor chrome');
+
+return 'Passed diagram, custom theme, preview security, incremental DOM diff, inline block edit, and AI diagram validation checks';
 """#
 
 func finish(_ status: Int32) -> Never {

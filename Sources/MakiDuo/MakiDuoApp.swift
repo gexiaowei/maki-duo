@@ -105,13 +105,19 @@ struct MakiMenuCommands: Commands {
 
         CommandGroup(replacing: .printItem) {
             Button(L10n.tr("menu.file.save")) {
-                _ = session?.save()
+                guard let s = session else { return }
+                Task { @MainActor in
+                    _ = await s.saveFlushingInlineEdits()
+                }
             }
             .keyboardShortcut("s", modifiers: [.command])
             .disabled(session == nil)
 
             Button(L10n.tr("menu.file.save_as")) {
-                _ = session?.saveAs()
+                guard let s = session else { return }
+                Task { @MainActor in
+                    _ = await s.saveAsFlushingInlineEdits()
+                }
             }
             .keyboardShortcut("s", modifiers: [.command, .shift])
             .disabled(session == nil)
@@ -133,6 +139,7 @@ struct MakiMenuCommands: Commands {
                 Button(L10n.tr("menu.file.export_pdf_continuous")) {
                     guard let s = session else { return }
                     Task {
+                        await s.flushPreviewInlineEditIfNeeded()
                         _ = await DocumentExporter.promptAndExport(
                             session: s,
                             settings: settings,
@@ -143,6 +150,7 @@ struct MakiMenuCommands: Commands {
                 Button(L10n.tr("menu.file.export_pdf_a4")) {
                     guard let s = session else { return }
                     Task {
+                        await s.flushPreviewInlineEditIfNeeded()
                         _ = await DocumentExporter.promptAndExport(
                             session: s,
                             settings: settings,
@@ -154,6 +162,7 @@ struct MakiMenuCommands: Commands {
                 Button(L10n.tr("menu.file.export_html")) {
                     guard let s = session else { return }
                     Task {
+                        await s.flushPreviewInlineEditIfNeeded()
                         _ = await DocumentExporter.promptAndExport(
                             session: s,
                             settings: settings,
@@ -164,6 +173,7 @@ struct MakiMenuCommands: Commands {
                 Button(L10n.tr("menu.file.export_png")) {
                     guard let s = session else { return }
                     Task {
+                        await s.flushPreviewInlineEditIfNeeded()
                         _ = await DocumentExporter.promptAndExport(
                             session: s,
                             settings: settings,
@@ -191,6 +201,7 @@ struct MakiMenuCommands: Commands {
             Button(L10n.tr("menu.file.print")) {
                 guard let s = session else { return }
                 Task {
+                    await s.flushPreviewInlineEditIfNeeded()
                     await DocumentExporter.runPrintOperation(session: s, settings: settings)
                 }
             }

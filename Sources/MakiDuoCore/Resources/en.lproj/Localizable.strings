@@ -964,6 +964,13 @@
 "preview.ai_repair" = "AI Repair";
 "preview.ai_repair_tip" = "Automatically fix diagram syntax errors with AI";
 "preview.ai_candidate_banner" = "AI Preview";
+"preview.block_edit.edit" = "Edit";
+"preview.block_edit.edit_tip" = "Edit block Markdown in place (Double-click)";
+"preview.block_edit.done" = "Done";
+"preview.block_edit.cancel" = "Cancel";
+"preview.block_edit.append_placeholder" = "Click or double-click here to add a new block…";
+"preview.block_edit.new_block" = "NEW BLOCK";
+"preview.block_edit.textarea_placeholder" = "Write Markdown here… (⌘↵ to save, Esc to cancel)";
 
 "ai.backend.local_cli" = "Local Agent";
 "ai.backend.openai_http" = "Compatible API";
