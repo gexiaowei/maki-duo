@@ -92,11 +92,18 @@ public final class DocumentSession: Identifiable {
         public let table: MarkdownTable
         public let targetUTF16Range: NSRange?
         public let isEditingExisting: Bool
+        public let preserveViewportOnCommit: Bool
 
-        public init(table: MarkdownTable, targetUTF16Range: NSRange?, isEditingExisting: Bool) {
+        public init(
+            table: MarkdownTable,
+            targetUTF16Range: NSRange?,
+            isEditingExisting: Bool,
+            preserveViewportOnCommit: Bool = false
+        ) {
             self.table = table
             self.targetUTF16Range = targetUTF16Range
             self.isEditingExisting = isEditingExisting
+            self.preserveViewportOnCommit = preserveViewportOnCommit
         }
     }
 

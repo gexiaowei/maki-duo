@@ -1150,6 +1150,46 @@ struct MakiDuoCoreTests {
         } else {
             expect(false, "Expected lookahead single replacement to succeed")
         }
+
+        // Preview table edit selection mapping: preserves top-of-document cursor and shifts trailing selections
+        let tableBefore = """
+        # Intro
+
+        Paragraph above.
+
+        | Name | Value |
+        | ---  | ---   |
+        | A    | 1     |
+
+        Trailing anchor text.
+        """
+        let tableAfter = """
+        # Intro
+
+        Paragraph above.
+
+        | Name | Value |
+        | ---  | ---   |
+        | A    | 1     |
+        |      |       |
+
+        Trailing anchor text.
+        """
+        let topCursorDiff = MinimalTextDiff.computeMinimalReplacement(
+            from: tableBefore,
+            to: tableAfter,
+            preservingSelection: NSRange(location: 0, length: 0)
+        )
+        expectEqual(topCursorDiff?.newSelectedRange, NSRange(location: 0, length: 0), "Cursor at top of editor stays at offset 0 on preview table row insertion")
+
+        let trailingOldLoc = (tableBefore as NSString).range(of: "Trailing anchor").location
+        let trailingNewLoc = (tableAfter as NSString).range(of: "Trailing anchor").location
+        let trailingCursorDiff = MinimalTextDiff.computeMinimalReplacement(
+            from: tableBefore,
+            to: tableAfter,
+            preservingSelection: NSRange(location: trailingOldLoc, length: 8)
+        )
+        expectEqual(trailingCursorDiff?.newSelectedRange, NSRange(location: trailingNewLoc, length: 8), "Selection below modified preview table shifts cleanly by inserted row delta")
     }
 
     @Test("App Localization parity, format specifiers, and live switching")

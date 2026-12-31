@@ -209,6 +209,7 @@ public struct MakiEditorTextView: NSViewRepresentable {
         weak var textView: MakiNativeTextView?
 
         var isUpdatingFromDelegate = false
+        var isPreservingViewportReplacement = false
         var lastTypographySignature = ""
         var lastFocusModeEnabled = false
         var lastLintEnabled = true
@@ -281,7 +282,7 @@ public struct MakiEditorTextView: NSViewRepresentable {
 
             if !textView.hasMarkedText() {
                 applySyntaxHighlighting(force: false, previousText: previousText)
-                if settings.typewriterScrolling {
+                if settings.typewriterScrolling && !isPreservingViewportReplacement {
                     centerCaretInViewport()
                 }
             }
@@ -457,8 +458,88 @@ public struct MakiEditorTextView: NSViewRepresentable {
             applyTextReplacement(rep, in: textView, preserveViewport: false)
         }
 
+        private struct ViewportAnchorSnapshot {
+            let visibleOriginY: CGFloat
+            let anchorCharOffset: Int?
+            let anchorGlyphMinY: CGFloat
+        }
+
+        private func captureViewportAnchorSnapshot(for replaceRange: NSRange, in textView: NSTextView) -> ViewportAnchorSnapshot? {
+            guard let scrollView,
+                  let layoutManager = textView.layoutManager,
+                  let textContainer = textView.textContainer else { return nil }
+            let originY = scrollView.documentVisibleRect.origin.y
+            let oldLen = (textView.string as NSString).length
+            guard oldLen > 0, originY > 0.5 else {
+                return ViewportAnchorSnapshot(visibleOriginY: originY, anchorCharOffset: nil, anchorGlyphMinY: 0)
+            }
+            let topYInContainer = max(0, originY - textView.textContainerOrigin.y + 8)
+            let topGlyph = layoutManager.glyphIndex(for: NSPoint(x: 12, y: topYInContainer), in: textContainer)
+            let topChar = min(oldLen - 1, layoutManager.characterIndexForGlyph(at: topGlyph))
+            if NSMaxRange(replaceRange) <= topChar {
+                let anchorGlyph = layoutManager.glyphIndexForCharacter(at: topChar)
+                let anchorMinY = layoutManager.lineFragmentRect(forGlyphAt: anchorGlyph, effectiveRange: nil).minY
+                return ViewportAnchorSnapshot(visibleOriginY: originY, anchorCharOffset: topChar, anchorGlyphMinY: anchorMinY)
+            }
+            return ViewportAnchorSnapshot(visibleOriginY: originY, anchorCharOffset: nil, anchorGlyphMinY: 0)
+        }
+
+        private func restoreEditorViewport(
+            snapshot: ViewportAnchorSnapshot?,
+            replaceRange: NSRange,
+            replacementLength: Int,
+            savedTopLine: Double
+        ) {
+            suppressPreviewScrollEchoUntil = ProcessInfo.processInfo.systemUptime + 0.20
+            defer {
+                session.topVisibleLine = savedTopLine
+            }
+            guard let textView,
+                  let scrollView,
+                  let layoutManager = textView.layoutManager,
+                  let textContainer = textView.textContainer,
+                  let snapshot else { return }
+
+            var targetY = snapshot.visibleOriginY
+            let newLen = (textView.string as NSString).length
+            let deltaUTF16 = replacementLength - replaceRange.length
+
+            if let oldAnchorChar = snapshot.anchorCharOffset, newLen > 0 {
+                let newAnchorChar = max(0, min(newLen - 1, oldAnchorChar + deltaUTF16))
+                layoutManager.ensureLayout(forCharacterRange: NSRange(location: 0, length: newAnchorChar + 1))
+                let newAnchorGlyph = layoutManager.glyphIndexForCharacter(at: newAnchorChar)
+                let newAnchorMinY = layoutManager.lineFragmentRect(forGlyphAt: newAnchorGlyph, effectiveRange: nil).minY
+                targetY += (newAnchorMinY - snapshot.anchorGlyphMinY)
+            }
+
+            targetY = max(0, targetY)
+            let ensureRect = NSRect(
+                x: 0,
+                y: max(0, targetY - textView.textContainerOrigin.y),
+                width: max(1, textContainer.containerSize.width),
+                height: scrollView.contentSize.height + 240
+            )
+            layoutManager.ensureLayout(forBoundingRect: ensureRect, in: textContainer)
+            textView.layoutSubtreeIfNeeded()
+
+            let maxScrollY = max(0, textView.frame.height - scrollView.contentSize.height)
+            let clampedY = max(0, min(targetY, maxScrollY))
+            if abs(scrollView.documentVisibleRect.origin.y - clampedY) > 0.5 {
+                scrollView.contentView.scroll(to: NSPoint(x: 0, y: clampedY))
+                scrollView.reflectScrolledClipView(scrollView.contentView)
+            }
+        }
+
         func applyTextReplacement(_ rep: TextReplacement, in textView: NSTextView, preserveViewport: Bool = false) {
             let savedTopLine = session.topVisibleLine
+            let viewportSnapshot = preserveViewport ? captureViewportAnchorSnapshot(for: rep.replaceRange, in: textView) : nil
+            if preserveViewport {
+                suppressPreviewScrollEchoUntil = ProcessInfo.processInfo.systemUptime + 0.20
+                isPreservingViewportReplacement = true
+            }
+            defer {
+                isPreservingViewportReplacement = false
+            }
             if textView.shouldChangeText(in: rep.replaceRange, replacementString: rep.replacementText) {
                 textView.textStorage?.replaceCharacters(in: rep.replaceRange, with: rep.replacementText)
                 textView.didChangeText()
@@ -467,7 +548,12 @@ public struct MakiEditorTextView: NSViewRepresentable {
                 let len = min(rep.newSelectedRange.length, maxLen - loc)
                 textView.setSelectedRange(NSRange(location: loc, length: max(0, len)))
                 if preserveViewport {
-                    scrollEditorToSourceLine(savedTopLine)
+                    restoreEditorViewport(
+                        snapshot: viewportSnapshot,
+                        replaceRange: rep.replaceRange,
+                        replacementLength: (rep.replacementText as NSString).length,
+                        savedTopLine: savedTopLine
+                    )
                 } else {
                     textView.scrollRangeToVisible(textView.selectedRange())
                 }
