@@ -59,8 +59,12 @@ No more flipping between source and rendered output. In preview-only mode (`⌘3
 The AI assistant is entirely optional — nothing is sent anywhere until you configure a backend and start a task.
 
 - **Four workflows** — *Re-layout* (clean up headings, lists, tables, callouts), *Smart Diagram* (picks the best diagram type and validates that it renders locally before inserting), *Polish* (typos and fluency, technical tone, or concise rewrite), *Translate* (keeps code and assets; save as a sibling file or replace in place).
+- **Fine-grained options** — Re-layout can *clean up formatting only* or *restructure*; Polish offers fluency & typos, engineering-spec tone, or concise; Translate handles ZH ⇄ EN, English, Simplified Chinese or Japanese, can translate diagram text too, and can insert a bilingual copy below the original; Smart Diagram lets you pick the type (sequence, flowchart, architecture, state machine, mindmap, topology DAG, ER, UML) or edit an existing diagram.
+- **AI Repair for diagrams** — when a diagram has a syntax error, click **AI Repair** on it; the assistant fixes the syntax from the engine's error message and re-validates it locally.
+- **Choose the scope** — send just the selection, the current diagram, the current section, or the whole document, or insert at the cursor.
+- **Built-in guardrails** — code blocks, diagrams and image paths are locked during Polish / Translate (a response that drops protected content is rejected); unsafe scripts and click directives in generated diagrams are blocked; you're warned if the document changed during review.
 - **Review every change** — edits show up as a diff; accept hunks one by one, accept all, or keep the original. You can refine with follow-up prompts, and the preview and second display update live.
-- **Bring your own backend** — a local agent (Codex, Claude CLI, any standard ACP agent, or a custom command; installed agents are auto-detected and switchable from the panel) or an OpenAI-compatible API. API keys are stored in the macOS Keychain.
+- **Bring your own backend** — a local agent (Codex, Claude CLI, any standard ACP agent, or a custom command; installed agents are auto-detected and switchable from the panel) or an OpenAI-compatible API (Alibaba Bailian preset or any custom endpoint), with optional model and reasoning-effort overrides. API keys are stored in the macOS Keychain.
 
 Configure it under **Settings › AI Assistant**.
 
