@@ -224,6 +224,83 @@ public final class AppSettingsStore {
         }
     }
 
+    public var aiConfig: AISettingsConfig {
+        didSet {
+            if let data = try? JSONEncoder().encode(aiConfig) {
+                defaults.set(data, forKey: "maki.aiConfig")
+            }
+        }
+    }
+
+    public var aiSidebarWidth: Double {
+        didSet {
+            let clamped = min(500.0, max(300.0, aiSidebarWidth))
+            if clamped != aiSidebarWidth {
+                aiSidebarWidth = clamped
+            } else {
+                defaults.set(clamped, forKey: "maki.aiSidebarWidth")
+            }
+        }
+    }
+
+    public var detectedCodexCLIStatus: CLIDetectionStatus = .notFound
+    public var detectedACPStatus: CLIDetectionStatus = .notFound
+    public var detectedClaudeCLIStatus: CLIDetectionStatus = .notFound
+    public var discoveredLocalAgents: [AIDiscoveredLocalAgent] = []
+    public var isProbingAICLI: Bool = false
+
+    public var installedLocalAgents: [AIDiscoveredLocalAgent] {
+        discoveredLocalAgents.filter(\.isInstalled)
+    }
+
+    public func switchToDiscoveredLocalAgent(_ agent: AIDiscoveredLocalAgent) {
+        aiConfig.applyDiscoveredAgent(agent)
+        AIJSONRPCDaemonPool.shared.resetAllSessions()
+        refreshDetectedCLIsAsync()
+    }
+
+    public var activeCLIDetectionStatus: CLIDetectionStatus {
+        switch aiConfig.cliKind {
+        case .codex: return detectedCodexCLIStatus
+        case .acp: return detectedACPStatus
+        case .claude: return detectedClaudeCLIStatus
+        case .custom:
+            let ok = !aiConfig.customCLICommand.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            return CLIDetectionStatus(isAvailable: ok, resolvedPath: ok ? aiConfig.customCLICommand : nil)
+        }
+    }
+
+    public func refreshDetectedCLIsAsync() {
+        guard !isProbingAICLI else { return }
+        isProbingAICLI = true
+        let customPath = aiConfig.customCLIBinaryPath
+        let acpCmd = aiConfig.acpCommand
+        let activeKind = aiConfig.cliKind
+        Task.detached(priority: .utility) {
+            let agents = CLIRuntimeResolver.discoverLocalAgents()
+            let codexStatus = CLIRuntimeResolver.probeCLIStatus(
+                kind: .codex,
+                customPath: activeKind == .codex ? customPath : ""
+            )
+            let acpStatus = CLIRuntimeResolver.probeCLIStatus(
+                kind: .acp,
+                customPath: acpCmd
+            )
+            let claudeStatus = CLIRuntimeResolver.probeCLIStatus(
+                kind: .claude,
+                customPath: activeKind == .claude ? customPath : ""
+            )
+            await MainActor.run {
+                let store = AppSettingsStore.shared
+                store.discoveredLocalAgents = agents
+                store.detectedCodexCLIStatus = codexStatus
+                store.detectedACPStatus = acpStatus
+                store.detectedClaudeCLIStatus = claudeStatus
+                store.isProbingAICLI = false
+            }
+        }
+    }
+
     public let customCommandRepository: CustomCommandRepository
     public let detectedPlantUMLCLIPath: String?
 
@@ -288,11 +365,20 @@ public final class AppSettingsStore {
         } else {
             self.shortcutMap = .default
         }
+        if let aiData = d.data(forKey: "maki.aiConfig"),
+           let decodedAI = try? JSONDecoder().decode(AISettingsConfig.self, from: aiData) {
+            self.aiConfig = decodedAI
+        } else {
+            self.aiConfig = .default
+        }
+        let savedSidebarW = d.object(forKey: "maki.aiSidebarWidth") as? Double ?? 356.0
+        self.aiSidebarWidth = min(500.0, max(300.0, savedSidebarW))
         self.detectedPlantUMLCLIPath = PlantUMLEnvironmentDetector.detectInstalledCLIPath()
 
         reloadThemesFromDisk(bumpRevision: false)
         startThemesDirectoryWatcher()
         applyLanguagePreference()
+        refreshDetectedCLIsAsync()
     }
 
     public func applyLanguagePreference() {

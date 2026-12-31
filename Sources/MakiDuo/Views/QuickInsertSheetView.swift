@@ -75,6 +75,44 @@ public struct QuickInsertSheetView: View {
             HStack(spacing: 0) {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 3) {
+                        if AppSettingsStore.shared.aiConfig.isEnabled {
+                            Button {
+                                dismiss()
+                                Task { @MainActor in
+                                    await Task.yield()
+                                    session.aiStudio.present(in: session, preferredScenario: .smartDiagram)
+                                }
+                            } label: {
+                                HStack(spacing: 9) {
+                                    ZStack {
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .fill(Color.accentColor.opacity(0.15))
+                                        MakiIconImage(.actionAI, size: 15.5)
+                                    }
+                                    .frame(width: 25, height: 25)
+
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(L10n.tr("quick_insert.ai_smart_diagram"))
+                                            .font(.system(size: 12.5, weight: .semibold))
+                                            .foregroundStyle(Color.accentColor)
+                                        Text(L10n.tr("quick_insert.ai_smart_diagram_sub"))
+                                            .font(.system(size: 10.5))
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .fill(Color.accentColor.opacity(0.08))
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.bottom, 4)
+                        }
+
                         ForEach(filteredTemplates) { item in
                             templateRow(item)
                         }

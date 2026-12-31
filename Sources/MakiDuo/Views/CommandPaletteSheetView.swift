@@ -282,6 +282,9 @@ public struct CommandPaletteSheetView: View {
     }
 
     private func makiIcon(for entry: CommandPaletteEntry) -> MakiIconName {
+        if case .openAIAssistant = entry.action {
+            return .actionAI
+        }
         switch entry.category {
         case .custom:
             if case .createCustomCommand = entry.action { return .actionInsert }

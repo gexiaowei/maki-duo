@@ -284,6 +284,9 @@ extension DocumentSession {
         openNewWindowHandler: ((URL) -> Void)? = nil
     ) {
         switch action {
+        case .openAIAssistant(let scenario):
+            aiStudio.present(in: self, preferredScenario: scenario)
+
         case .runCustomCommand(let id):
             if let cmd = settings.customCommands.first(where: { $0.id == id }) {
                 executeCustomCommand(cmd)

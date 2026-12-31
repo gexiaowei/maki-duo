@@ -81,7 +81,8 @@ public enum ShortcutGroup: String, CaseIterable, Identifiable, Sendable {
 }
 
 public enum ShortcutActionID: String, CaseIterable, Identifiable, Codable, Hashable, Sendable {
-    // Format, Lint & Commands
+    // Format, Lint, Commands & AI
+    case aiAssistant = "ai_assistant"
     case commandPalette = "command_palette"
     case formatDocument = "format_document"
     case formatSelection = "format_selection"
@@ -132,7 +133,7 @@ public enum ShortcutActionID: String, CaseIterable, Identifiable, Codable, Hasha
 
     public var group: ShortcutGroup {
         switch self {
-        case .commandPalette, .formatDocument, .formatSelection, .toggleDiagnostics, .fixAllDiagnostics:
+        case .aiAssistant, .commandPalette, .formatDocument, .formatSelection, .toggleDiagnostics, .fixAllDiagnostics:
             return .formatAndCommands
         case .viewSource, .viewSplit, .viewPreview, .toggleSourceAndPreview,
              .toggleSidebar, .toggleAuxiliaryPreview, .toggleTypewriter, .toggleFocusMode, .toggleWordCountHUD:
@@ -149,6 +150,7 @@ public enum ShortcutActionID: String, CaseIterable, Identifiable, Codable, Hasha
 
     public var title: String {
         switch self {
+        case .aiAssistant: return L10n.tr("shortcut.action.ai_assistant")
         case .commandPalette: return L10n.tr("shortcut.action.command_palette")
         case .formatDocument: return L10n.tr("shortcut.action.format_document")
         case .formatSelection: return L10n.tr("shortcut.action.format_selection")
@@ -193,6 +195,7 @@ public enum ShortcutActionID: String, CaseIterable, Identifiable, Codable, Hasha
 
     public var defaultShortcut: KeyShortcut? {
         switch self {
+        case .aiAssistant: return KeyShortcut(key: "j", modifiers: [.command])
         case .commandPalette: return KeyShortcut(key: "k", modifiers: [.command, .shift])
         case .formatDocument: return KeyShortcut(key: "f", modifiers: [.option, .shift])
         case .formatSelection: return nil

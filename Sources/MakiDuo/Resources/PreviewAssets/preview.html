@@ -518,10 +518,39 @@
   }
   .maki-syntax-banner.visible { display: flex; }
 
+  .maki-ai-btn { display: none; }
+  html[data-ai-enabled="true"] .maki-ai-btn { display: inline-flex; }
+
+  #maki-ai-candidate-banner {
+    display: none;
+    position: sticky;
+    top: 10px;
+    z-index: 40;
+    margin: 10px auto 0 auto;
+    width: fit-content;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--accent);
+    background: color-mix(in srgb, var(--bg) 86%, var(--accent) 14%);
+    border: 1px solid color-mix(in srgb, var(--accent) 36%, transparent);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+  html[data-ai-candidate="true"] #maki-ai-candidate-banner {
+    display: flex;
+  }
+
   /* Clean Export & Print Mode: hide interactive chrome buttons & prevent mid-block page cuts */
   html.maki-export-clean .maki-diagram-bar,
   html.maki-export-clean .maki-code-header button,
   html.maki-export-clean .maki-syntax-banner,
+  html.maki-export-clean .maki-ai-btn,
+  html.maki-export-clean #maki-ai-candidate-banner,
   html.maki-export-clean #maki-lightbox {
     display: none !important;
   }
@@ -536,6 +565,8 @@
     .maki-diagram-bar,
     .maki-code-header button,
     .maki-syntax-banner,
+    .maki-ai-btn,
+    #maki-ai-candidate-banner,
     #maki-lightbox {
       display: none !important;
     }
@@ -638,6 +669,10 @@
 <style id="maki-custom-theme-style"></style>
 </head>
 <body>
+  <div id="maki-ai-candidate-banner">
+    <span>✨</span>
+    <span id="maki-ai-candidate-label">AI Live Preview</span>
+  </div>
   <main id="doc-container"></main>
 
   <!-- Fullscreen Pan & Zoom Inspector -->
