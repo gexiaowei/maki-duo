@@ -2,13 +2,44 @@ import AppKit
 import MakiDuoCore
 
 extension MakiEditorTextView.Coordinator {
+    public func layoutManager(
+        _ layoutManager: NSLayoutManager,
+        shouldSetLineFragmentRect lineFragmentRect: UnsafeMutablePointer<NSRect>,
+        lineFragmentUsedRect: UnsafeMutablePointer<NSRect>,
+        baselineOffset: UnsafeMutablePointer<CGFloat>,
+        in textContainer: NSTextContainer,
+        forGlyphRange glyphRange: NSRange
+    ) -> Bool {
+        // Put the extra leading above the text, outside the bounds AppKit uses for the caret.
+        let leading = lineFragmentUsedRect.pointee.height * CGFloat(settings.lineHeightMultiple - 1)
+        guard leading > 0 else { return false }
+        lineFragmentRect.pointee.size.height += leading
+        lineFragmentUsedRect.pointee.origin.y += leading
+        baselineOffset.pointee += leading
+        return true
+    }
+
     // MARK: - Live Incremental Block Syntax Highlighting + Temporary Layout Overlays
 
     func applySyntaxHighlighting(force: Bool, previousText: String? = nil) {
         guard let textView, !textView.hasMarkedText(), let storage = textView.textStorage else { return }
         let newNS = textView.string as NSString
         let fullLen = storage.length
+        let baseSize = CGFloat(settings.editorFontSize)
+        let baseFont: NSFont = settings.useMonospaceEditorFont
+            ? NSFont.monospacedSystemFont(ofSize: baseSize, weight: .regular)
+            : NSFont.systemFont(ofSize: baseSize, weight: .regular)
+        let paraStyle = NSMutableParagraphStyle()
+        paraStyle.paragraphSpacing = round(baseSize * 0.42)
+        let primaryFG = NSColor.labelColor
+        let baseAttributes: [NSAttributedString.Key: Any] = [
+            .font: baseFont,
+            .foregroundColor: primaryFG,
+            .paragraphStyle: paraStyle
+        ]
+
         guard fullLen > 0, newNS.length == fullLen else {
+            textView.typingAttributes = baseAttributes
             cachedCodeFenceRanges = []
             appliedLintRanges = []
             lastFocusActiveParagraphRange = nil
@@ -17,22 +48,13 @@ extension MakiEditorTextView.Coordinator {
         }
 
         let fullRange = NSRange(location: 0, length: fullLen)
-        let baseSize = CGFloat(settings.editorFontSize)
-        let baseFont: NSFont = settings.useMonospaceEditorFont
-            ? NSFont.monospacedSystemFont(ofSize: baseSize, weight: .regular)
-            : NSFont.systemFont(ofSize: baseSize, weight: .regular)
         let boldBaseFont: NSFont = settings.useMonospaceEditorFont
             ? NSFont.monospacedSystemFont(ofSize: baseSize, weight: .bold)
             : NSFont.systemFont(ofSize: baseSize, weight: .bold)
         let italicBaseFont: NSFont = NSFontManager.shared.convert(baseFont, toHaveTrait: .italicFontMask)
         let monoFont = NSFont.monospacedSystemFont(ofSize: max(11, baseSize * 0.93), weight: .regular)
 
-        let paraStyle = NSMutableParagraphStyle()
-        paraStyle.lineHeightMultiple = CGFloat(settings.lineHeightMultiple)
-        paraStyle.paragraphSpacing = round(baseSize * 0.42)
-
         let isDark = textView.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let primaryFG = NSColor.labelColor
         let punctColor = NSColor.tertiaryLabelColor
         let codeBlockBG = isDark
             ? NSColor(calibratedWhite: 1.0, alpha: 0.055)
@@ -102,11 +124,7 @@ extension MakiEditorTextView.Coordinator {
 
         if targetRange.length > 0 {
             storage.beginEditing()
-            storage.setAttributes([
-                .font: baseFont,
-                .foregroundColor: primaryFG,
-                .paragraphStyle: paraStyle
-            ], range: targetRange)
+            storage.setAttributes(baseAttributes, range: targetRange)
 
             func safe(_ r: NSRange) -> NSRange? {
                 let clipped = NSIntersectionRange(r, targetRange)
@@ -219,11 +237,7 @@ extension MakiEditorTextView.Coordinator {
         }
 
         // Keep typingAttributes clean so next typed character doesn't inherit code background
-        textView.typingAttributes = [
-            .font: baseFont,
-            .foregroundColor: primaryFG,
-            .paragraphStyle: paraStyle
-        ]
+        textView.typingAttributes = baseAttributes
 
         updateFocusModeDimming(forceFull: true)
         applyLintHighlights()
