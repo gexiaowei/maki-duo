@@ -373,6 +373,15 @@ check(!!aiEditBtn && getComputedStyle(aiEditBtn).display !== 'none', 'AI Edit bu
 const candidateBanner = document.getElementById('maki-ai-candidate-banner');
 check(!!candidateBanner && getComputedStyle(candidateBanner).display === 'flex', 'AI candidate live preview banner visible during review');
 
+const reviewMarkdown = '- [ ] Review\n\n| Name | Value |\n| --- | --- |\n| A | B |';
+for (const isAICandidatePreview of [false, true, false]) {
+  await renderMakiDocument({markdown: reviewMarkdown, config: {enableTableInlineEdit: true, isAICandidatePreview}});
+  check(document.querySelector('#doc-container input[type="checkbox"]')?.disabled === isAICandidatePreview,
+        'Task writeback must match candidate state');
+  check(Boolean(document.querySelector('#doc-container .maki-table-toolbar')) === !isAICandidatePreview,
+        'Table writeback must match candidate state');
+}
+
 return 'Passed diagram, custom theme, preview security, incremental DOM diff, and AI diagram validation checks';
 """#
 

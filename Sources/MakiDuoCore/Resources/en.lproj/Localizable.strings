@@ -1178,3 +1178,5 @@
 "ai.discovery.not_installed_list" = "Not installed: %@";
 "ai.discovery.menu_section_local" = "Local Agent";
 "ai.discovery.quick_switch_tip" = "Switch AI Engine";
+
+"ai.error.agent_busy" = "The local agent is running another request. Try again when it finishes.";

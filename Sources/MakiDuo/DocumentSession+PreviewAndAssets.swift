@@ -7,7 +7,7 @@ extension DocumentSession {
     // MARK: - Preview Checkbox & Inline Table Writeback
 
     public func toggleCheckboxFromPreview(oneBasedLine: Int) {
-        guard oneBasedLine >= 1, AppSettingsStore.shared.checkboxWritebackEnabled else { return }
+        guard !isShowingAICandidatePreview, oneBasedLine >= 1, AppSettingsStore.shared.checkboxWritebackEnabled else { return }
         if let updated = EditorCommands.toggleTaskCheckbox(in: markdownText, oneBasedLine: oneBasedLine) {
             markdownText = updated
             isDirty = true
@@ -32,6 +32,7 @@ extension DocumentSession {
     }
 
     public func presentTableEditorFromPreview(startLine: Int, endLine: Int) {
+        guard !isShowingAICandidatePreview else { return }
         if let located = MarkdownTableEngine.locateTable(in: markdownText, startLine: startLine, endLine: endLine) {
             tableEditorContext = TableEditorContext(
                 table: located.table,
@@ -62,7 +63,7 @@ extension DocumentSession {
     }
 
     public func updateTableFromPreview(startLine: Int, endLine: Int, newMarkdownTable: String) {
-        guard startLine >= 1, endLine >= startLine,
+        guard !isShowingAICandidatePreview, startLine >= 1, endLine >= startLine,
               AppSettingsStore.shared.previewTableInlineEditEnabled else { return }
         guard let located = MarkdownTableEngine.locateTable(in: markdownText, startLine: startLine, endLine: endLine),
               let parsed = MarkdownTableEngine.parse(lines: newMarkdownTable.components(separatedBy: "\n")) else {

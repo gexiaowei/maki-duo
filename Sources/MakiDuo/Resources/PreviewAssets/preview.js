@@ -444,7 +444,7 @@
   }
 
   function enhanceInteractiveTable(wrap, tbl) {
-    if (!currentConfig.enableTableInlineEdit || document.documentElement.classList.contains('maki-export-clean')) {
+    if (currentConfig.isAICandidatePreview || !currentConfig.enableTableInlineEdit || document.documentElement.classList.contains('maki-export-clean')) {
       return;
     }
     const readStartLine = () => parseInt(wrap.dataset.lineStart || tbl.dataset.lineStart || '0', 10);
@@ -764,12 +764,13 @@
           const cb = document.createElement('input');
           cb.type = 'checkbox';
           cb.checked = checked;
+          cb.disabled = !!currentConfig.isAICandidatePreview;
           // Compute exact source line of this `li` dynamically from parent list + sibling index
           const parentList = li.closest('ul, ol');
           const siblings = parentList ? Array.from(parentList.children) : [];
           const offsetIdx = Math.max(0, siblings.indexOf(li));
           cb.addEventListener('change', (e) => {
-            if (!e.isTrusted) return;
+            if (!e.isTrusted || currentConfig.isAICandidatePreview) return;
             const curBase = (parentList && parentList.dataset.lineStart) ? parseInt(parentList.dataset.lineStart, 10) : 1;
             postBridge({ type: 'toggleCheckbox', line: curBase + offsetIdx });
           });
@@ -1711,7 +1712,8 @@
       forceDark: false,
       customCSS: '',
       diagramAccent: null,
-      diagramCanvas: null
+      diagramCanvas: null,
+      isAICandidatePreview: false
     }, payload.config || {});
 
     const htmlEl = document.documentElement;
@@ -1771,6 +1773,7 @@
       currentConfig.plantUMLMode || '',
       currentConfig.plantUMLServer || '',
       currentConfig.enableTableInlineEdit ? '1' : '0',
+      currentConfig.isAICandidatePreview ? 'candidate' : 'source',
       currentConfig.htmlLang || '',
       isExportClean ? 'export' : 'live'
     ].join('|');

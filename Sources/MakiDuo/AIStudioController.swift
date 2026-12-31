@@ -79,6 +79,14 @@ public final class AIStudioController {
             return
         }
 
+        guard phase != .running else {
+            isPresented = true
+            return
+        }
+        if phase == .reviewing, let preferredScenario, preferredScenario != scenario {
+            discardReview(in: session, keepBarOpen: true)
+        }
+
         explicitDiagramLine = diagramLine
         pendingDiagramSyntaxError = syntaxError
 

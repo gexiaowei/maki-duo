@@ -100,6 +100,7 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
 
     private var pendingRPCResponses: [Int: (Result<[String: Any], Error>) -> Void] = [:]
     private var activeTurn: ActiveTurnHandler?
+    private var requestOwner: UUID?
     /// Maps Maki Duo UI `conversationID` -> underlying ACP `sessionId` or Codex `threadId`
     private var remoteSessionMap: [String: String] = [:]
 
@@ -173,7 +174,18 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
         effort: String
     ) -> AsyncThrowingStream<AIStreamEvent, Error> {
         AsyncThrowingStream { continuation in
+            let owner = UUID()
             let task = Task {
+                let reserved = withLock {
+                    guard requestOwner == nil, !isShuttingDown else { return false }
+                    requestOwner = owner
+                    return true
+                }
+                guard reserved else {
+                    continuation.finish(throwing: AIRuntimeError(L10n.tr("ai.error.agent_busy")))
+                    return
+                }
+                let outcome: Result<Void, Error>
                 do {
                     try await ensureStartedAndInitialized(onStatus: { msg in
                         continuation.yield(.status(msg))
@@ -184,6 +196,7 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
                     case .codexAppServer:
                         try await executeCodexAppServerTurn(
                             request: request,
+                            owner: owner,
                             modelOverride: modelOverride,
                             effort: effort,
                             continuation: continuation
@@ -191,20 +204,25 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
                     case .standardACP:
                         try await executeStandardACPTurn(
                             request: request,
+                            owner: owner,
                             continuation: continuation
                         )
                     }
-                } catch is CancellationError {
-                    continuation.finish(throwing: CancellationError())
+                    outcome = .success(())
                 } catch {
-                    continuation.finish(throwing: error)
+                    outcome = .failure(error)
+                }
+                withLock { requestOwner = nil }
+                switch outcome {
+                case .success: continuation.finish()
+                case .failure(let error): continuation.finish(throwing: error)
                 }
             }
 
             continuation.onTermination = { @Sendable [weak self] reason in
                 if case .cancelled = reason {
                     task.cancel()
-                    self?.cancelActiveTurnSoftly()
+                    self?.cancelActiveTurnSoftly(owner: owner)
                 }
             }
         }
@@ -320,6 +338,7 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
 
     private func executeCodexAppServerTurn(
         request: AIRequest,
+        owner: UUID,
         modelOverride: String,
         effort: String,
         continuation: AsyncThrowingStream<AIStreamEvent, Error>.Continuation
@@ -376,11 +395,10 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
             }
 
             lock.lock()
-            if let stale = activeTurn {
-                activeTurn = nil
+            guard !Task.isCancelled, !isShuttingDown else {
                 lock.unlock()
-                stale.onFinish(.failure(CancellationError()))
-                lock.lock()
+                finishOnce(.failure(CancellationError()))
+                return
             }
             activeTurn = ActiveTurnHandler(
                 dialect: .codexAppServer,
@@ -417,25 +435,25 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
                     let startResp = try await self.sendRPCRequest(
                         method: "turn/start",
                         params: turnParams,
-                        timeoutSeconds: request.timeoutSeconds
-                    )
-                    if let turnObj = startResp["turn"] as? [String: Any],
-                       let turnID = turnObj["id"] as? String {
-                        self.withLock {
-                            if self.activeTurn?.sessionOrThreadID == threadID {
-                                self.activeTurn?.codexTurnID = turnID
+                        timeoutSeconds: request.timeoutSeconds,
+                        onResponse: { response in
+                            guard let turn = response["turn"] as? [String: Any],
+                                  let turnID = turn["id"] as? String else { return }
+                            self.withLock {
+                                if self.requestOwner == owner {
+                                    self.activeTurn?.codexTurnID = turnID
+                                }
                             }
                         }
-
-                        // Handle instant completion if turn already settled synchronously
-                        if let status = turnObj["status"] as? String, status == "failed" {
-                            let errMsg = ((turnObj["error"] as? [String: Any])?["message"] as? String)
-                                ?? L10n.tr("ai.error.cli_turn_failed")
-                            self.clearActiveTurnAndFinish(.failure(AIRuntimeError(errMsg)))
-                        }
+                    )
+                    if let turn = startResp["turn"] as? [String: Any],
+                       turn["status"] as? String == "failed" {
+                        let message = (turn["error"] as? [String: Any])?["message"] as? String
+                            ?? L10n.tr("ai.error.cli_turn_failed")
+                        self.clearActiveTurnAndFinish(owner: owner, .failure(AIRuntimeError(message)))
                     }
                 } catch {
-                    self.clearActiveTurnAndFinish(.failure(error))
+                    self.clearActiveTurnAndFinish(owner: owner, .failure(error))
                 }
             }
         }
@@ -446,13 +464,13 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
         }
         continuation.yield(.partialText(trimmed))
         continuation.yield(.completed(trimmed))
-        continuation.finish()
     }
 
     // MARK: - Standard ACP Turn (`session/new` + `session/prompt` + `session/update`)
 
     private func executeStandardACPTurn(
         request: AIRequest,
+        owner: UUID,
         continuation: AsyncThrowingStream<AIStreamEvent, Error>.Continuation
     ) async throws {
         let convKey = request.conversationID ?? UUID().uuidString
@@ -510,11 +528,10 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
             }
 
             lock.lock()
-            if let stale = activeTurn {
-                activeTurn = nil
+            guard !Task.isCancelled, !isShuttingDown else {
                 lock.unlock()
-                stale.onFinish(.failure(CancellationError()))
-                lock.lock()
+                finishOnce(.failure(CancellationError()))
+                return
             }
             let reqID = allocateRPCIDLocked()
             activeTurn = ActiveTurnHandler(
@@ -531,9 +548,13 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
                 case .success(let resObj):
                     let stopReason = (resObj["stopReason"] as? String) ?? "end_turn"
                     if stopReason == "cancelled" {
-                        self.clearActiveTurnAndFinish(.failure(CancellationError()))
+                        self.clearActiveTurnAndFinish(owner: owner, .failure(CancellationError()))
                     } else {
                         self.lock.lock()
+                        guard self.requestOwner == owner, self.activeTurn?.promptRequestID == reqID else {
+                            self.lock.unlock()
+                            return
+                        }
                         var acc = self.activeTurn?.accumulatedText ?? ""
                         if acc.isEmpty, let directText = resObj["text"] as? String {
                             acc = directText
@@ -543,7 +564,7 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
                         finishOnce(.success(acc))
                     }
                 case .failure(let err):
-                    self.clearActiveTurnAndFinish(.failure(err))
+                    self.clearActiveTurnAndFinish(owner: owner, .failure(err))
                 }
             }
             lock.unlock()
@@ -562,7 +583,7 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
                 lock.lock()
                 pendingRPCResponses.removeValue(forKey: reqID)
                 lock.unlock()
-                clearActiveTurnAndFinish(.failure(error))
+                clearActiveTurnAndFinish(owner: owner, .failure(error))
             }
         }
 
@@ -572,15 +593,21 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
         }
         continuation.yield(.partialText(trimmed))
         continuation.yield(.completed(trimmed))
-        continuation.finish()
     }
 
     // MARK: - Soft Turn Cancellation (`turn/interrupt` & `session/cancel`)
 
-    private func cancelActiveTurnSoftly() {
+    private func cancelActiveTurnSoftly(owner: UUID) {
         lock.lock()
+        guard requestOwner == owner else {
+            lock.unlock()
+            return
+        }
         let turn = activeTurn
         activeTurn = nil
+        if let turn {
+            remoteSessionMap = remoteSessionMap.filter { $0.value != turn.sessionOrThreadID }
+        }
         if let pid = turn?.promptRequestID {
             pendingRPCResponses.removeValue(forKey: pid)
         }
@@ -612,8 +639,12 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
         turn.onFinish(.failure(CancellationError()))
     }
 
-    private func clearActiveTurnAndFinish(_ result: Result<String, Error>) {
+    private func clearActiveTurnAndFinish(owner: UUID, _ result: Result<String, Error>) {
         lock.lock()
+        guard requestOwner == owner else {
+            lock.unlock()
+            return
+        }
         let turn = activeTurn
         activeTurn = nil
         lock.unlock()
@@ -636,14 +667,17 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
     private func sendRPCRequest(
         method: String,
         params: [String: Any],
-        timeoutSeconds: TimeInterval
+        timeoutSeconds: TimeInterval,
+        onResponse: (([String: Any]) -> Void)? = nil
     ) async throws -> [String: Any] {
         try await withCheckedThrowingContinuation { cont in
             let flag = AtomicOnceFlag()
             let complete: (Result<[String: Any], Error>) -> Void = { res in
                 guard flag.tryFire() else { return }
                 switch res {
-                case .success(let dict): cont.resume(returning: dict)
+                case .success(let dict):
+                    onResponse?(dict)
+                    cont.resume(returning: dict)
                 case .failure(let err): cont.resume(throwing: err)
                 }
             }
@@ -805,13 +839,27 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
     }
 
     private func handleServerNotification(method: String, params: [String: Any]) {
+        let owner: UUID? = withLock {
+            guard let turn = activeTurn else { return nil }
+            switch dialect {
+            case .standardACP:
+                guard params["sessionId"] as? String == turn.sessionOrThreadID else { return nil }
+            case .codexAppServer:
+                let turnID = (params["turnId"] as? String) ?? (params["turn"] as? [String: Any])?["id"] as? String
+                guard params["threadId"] as? String == turn.sessionOrThreadID, let turnID,
+                      turn.codexTurnID == turnID || (turn.codexTurnID == nil && method == "turn/started") else { return nil }
+                activeTurn?.codexTurnID = turnID
+            }
+            return requestOwner
+        }
+        guard let owner else { return }
         switch dialect {
         case .standardACP:
             guard method == "session/update",
                   let update = params["update"] as? [String: Any] else { return }
             let kind = (update["sessionUpdate"] as? String) ?? ""
             if kind == "agent_thought_chunk" {
-                emitThinkingIfNeeded()
+                emitThinkingIfNeeded(owner: owner)
             } else if kind == "agent_message_chunk" {
                 let delta: String = {
                     if let content = update["content"] as? [String: Any],
@@ -821,28 +869,28 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
                     return (update["text"] as? String) ?? ""
                 }()
                 if !delta.isEmpty {
-                    appendTurnDelta(delta)
+                    appendTurnDelta(delta, owner: owner)
                 }
             }
 
         case .codexAppServer:
             if method == "item/agentMessage/delta" {
                 if let delta = params["delta"] as? String, !delta.isEmpty {
-                    appendTurnDelta(delta)
+                    appendTurnDelta(delta, owner: owner)
                 }
             } else if method == "item/reasoning/summaryTextDelta" || method == "item/reasoning/textDelta" {
-                emitThinkingIfNeeded()
+                emitThinkingIfNeeded(owner: owner)
             } else if method == "item/started" {
                 if let item = params["item"] as? [String: Any],
                    (item["type"] as? String) == "reasoning" {
-                    emitThinkingIfNeeded()
+                    emitThinkingIfNeeded(owner: owner)
                 }
             } else if method == "item/completed" {
                 if let item = params["item"] as? [String: Any] {
                     let t = (item["type"] as? String) ?? ""
                     if (t == "agentMessage" || t == "agent_message"),
                        let fullText = item["text"] as? String, !fullText.isEmpty {
-                        replaceTurnTextIfLonger(fullText)
+                        replaceTurnTextIfLonger(fullText, owner: owner)
                     }
                 }
             } else if method == "error" {
@@ -850,19 +898,23 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
                 if !willRetry,
                    let errObj = params["error"] as? [String: Any],
                    let msg = errObj["message"] as? String, !msg.isEmpty {
-                    clearActiveTurnAndFinish(.failure(AIRuntimeError(msg)))
+                    clearActiveTurnAndFinish(owner: owner, .failure(AIRuntimeError(msg)))
                 }
             } else if method == "turn/completed" {
                 guard let turnObj = params["turn"] as? [String: Any] else { return }
                 let status = (turnObj["status"] as? String) ?? "completed"
                 if status == "interrupted" {
-                    clearActiveTurnAndFinish(.failure(CancellationError()))
+                    clearActiveTurnAndFinish(owner: owner, .failure(CancellationError()))
                 } else if status == "failed" {
                     let msg = ((turnObj["error"] as? [String: Any])?["message"] as? String)
                         ?? L10n.tr("ai.error.cli_turn_failed")
-                    clearActiveTurnAndFinish(.failure(AIRuntimeError(msg)))
+                    clearActiveTurnAndFinish(owner: owner, .failure(AIRuntimeError(msg)))
                 } else {
                     lock.lock()
+                    guard requestOwner == owner else {
+                        lock.unlock()
+                        return
+                    }
                     let finalAcc = activeTurn?.accumulatedText ?? ""
                     let cb = activeTurn?.onFinish
                     activeTurn = nil
@@ -873,10 +925,10 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
         }
     }
 
-    private func emitThinkingIfNeeded() {
+    private func emitThinkingIfNeeded(owner: UUID) {
         var eventCallback: ((AIStreamEvent) -> Void)?
         lock.lock()
-        if let turn = activeTurn, !turn.emittedThinking, turn.accumulatedText.isEmpty {
+        if requestOwner == owner, let turn = activeTurn, !turn.emittedThinking, turn.accumulatedText.isEmpty {
             activeTurn?.emittedThinking = true
             eventCallback = turn.onEvent
         }
@@ -884,11 +936,11 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
         eventCallback?(.status(L10n.tr("ai.status.thinking")))
     }
 
-    private func appendTurnDelta(_ delta: String) {
+    private func appendTurnDelta(_ delta: String, owner: UUID) {
         var snapshot = ""
         var cb: ((AIStreamEvent) -> Void)?
         lock.lock()
-        if activeTurn != nil {
+        if requestOwner == owner, activeTurn != nil {
             activeTurn?.accumulatedText += delta
             snapshot = activeTurn?.accumulatedText ?? ""
             cb = activeTurn?.onEvent
@@ -899,11 +951,11 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
         }
     }
 
-    private func replaceTurnTextIfLonger(_ text: String) {
+    private func replaceTurnTextIfLonger(_ text: String, owner: UUID) {
         var snapshot = ""
         var cb: ((AIStreamEvent) -> Void)?
         lock.lock()
-        if let cur = activeTurn?.accumulatedText, text.count > cur.count {
+        if requestOwner == owner, let cur = activeTurn?.accumulatedText, text.count > cur.count {
             activeTurn?.accumulatedText = text
             snapshot = text
             cb = activeTurn?.onEvent

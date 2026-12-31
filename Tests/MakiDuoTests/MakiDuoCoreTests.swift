@@ -1284,7 +1284,7 @@ struct MakiDuoCoreTests {
         let mockCodex = tmpDir.appendingPathComponent("mock-codex")
         let mockCodexPy = """
         #!/usr/bin/env python3
-        import json, sys
+        import json, sys, time
 
         init_count = 0
         thread_count = 0
@@ -1315,8 +1315,20 @@ struct MakiDuoCoreTests {
                     chunks = ["RECOMMENDED: sequence\\n", "ALTERNATIVES: flowchart, state\\n", "REASON: 多角色调用\\n```mermaid\\nsequenceDiagram\\n  A->>B: Turn1\\n```"]
                 else:
                     chunks = [f"REUSED:{tid}:init={init_count}:threads={thread_count}"]
+                if turn_count == 2:
+                    sys.stdout.write(json.dumps({"method": "turn/started", "params": {"threadId": tid, "turn": {"id": turn_id}}}) + "\\n")
+                    foreign = [
+                        {"method": "item/agentMessage/delta", "params": {"threadId": "unrelated", "turnId": turn_id, "delta": "FOREIGN"}},
+                        {"method": "item/agentMessage/delta", "params": {"threadId": tid, "turnId": "turn-1", "delta": "STALE"}},
+                        {"method": "turn/completed", "params": {"threadId": tid, "turn": {"id": "turn-1", "status": "completed"}}},
+                    ]
+                    for notification in foreign:
+                        sys.stdout.write(json.dumps(notification) + "\\n")
                 for ch in chunks:
                     sys.stdout.write(json.dumps({"method": "item/agentMessage/delta", "params": {"threadId": tid, "turnId": turn_id, "itemId": "m1", "delta": ch}}) + "\\n")
+                if turn_count == 1:
+                    sys.stdout.flush()
+                    time.sleep(0.5)
                 sys.stdout.write(json.dumps({"method": "turn/completed", "params": {"threadId": tid, "turn": {"id": turn_id, "status": "completed", "items": []}}}) + "\\n")
                 sys.stdout.flush()
         """
@@ -1331,10 +1343,23 @@ struct MakiDuoCoreTests {
         )
         let convID = "conv-test-1"
         var codexTurn1 = ""
+        var triedConcurrentRequest = false
         for try await ev in AIRuntimeClient.stream(
             request: AIRequest(systemPrompt: "sys", userPrompt: "draw", conversationID: convID, isFollowUpTurn: false),
             config: mockCodexCfg
         ) {
+            if case .partialText = ev, !triedConcurrentRequest {
+                triedConcurrentRequest = true
+                do {
+                    for try await _ in AIRuntimeClient.stream(
+                        request: AIRequest(systemPrompt: "sys", userPrompt: "other document", conversationID: "other"),
+                        config: mockCodexCfg
+                    ) {}
+                    Issue.record("Concurrent request unexpectedly ran on the shared daemon")
+                } catch {
+                    expectEqual(error.localizedDescription, L10n.tr("ai.error.agent_busy"), "Busy daemon rejected a second document")
+                }
+            }
             if case .completed(let done) = ev { codexTurn1 = done }
         }
         let codexDiag = try AIDiagramResponseParser.parse(rawResponse: codexTurn1, requestedChoice: .autoRecommend)
@@ -1385,6 +1410,7 @@ struct MakiDuoCoreTests {
                     sys.stdout.flush()
                     reply = json.loads(sys.stdin.readline())
                     perm_denied = (reply.get("result", {}).get("outcome", {}).get("outcome") == "cancelled")
+                sys.stdout.write(json.dumps({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "unrelated", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "FOREIGN"}}}}) + "\\n")
                 for part in [f"ACP({sid})", f":readonly={perm_denied}"]:
                     sys.stdout.write(json.dumps({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": part}}}}) + "\\n")
                 sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": req_id, "result": {"stopReason": "end_turn"}}) + "\\n")

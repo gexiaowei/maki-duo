@@ -1178,3 +1178,5 @@
 "ai.discovery.not_installed_list" = "未安装：%@";
 "ai.discovery.menu_section_local" = "本地 Agent";
 "ai.discovery.quick_switch_tip" = "切换 AI 引擎";
+
+"ai.error.agent_busy" = "本地助手正在处理另一项请求，请等它完成后重试。";

@@ -409,6 +409,7 @@ public struct MakiPreviewWebView: NSViewRepresentable {
         var lastHandledFindHighlightRev: Int = 0
         var lastHandledFindScrollToken: Int = 0
         var lastPreviewFindQuerySignature: String = ""
+        private var renderedAICandidate = false
         private var renderDebounceTask: Task<Void, Never>?
 
         init(session: DocumentSession, settings: AppSettingsStore, onOpenMarkdownInNewWindow: ((URL) -> Void)?) {
@@ -476,11 +477,13 @@ public struct MakiPreviewWebView: NSViewRepresentable {
                 }
 
             case "toggleCheckbox":
+                guard !renderedAICandidate else { return }
                 if let line = body["line"] as? Int {
                     session.toggleCheckboxFromPreview(oneBasedLine: line)
                 }
 
             case "updateTable":
+                guard !renderedAICandidate else { return }
                 if let startLine = body["startLine"] as? Int,
                    let endLine = body["endLine"] as? Int,
                    let markdownTable = body["markdown"] as? String {
@@ -492,6 +495,7 @@ public struct MakiPreviewWebView: NSViewRepresentable {
                 }
 
             case "openTableEditor":
+                guard !renderedAICandidate else { return }
                 if let startLine = body["startLine"] as? Int,
                    let endLine = body["endLine"] as? Int {
                     session.presentTableEditorFromPreview(startLine: startLine, endLine: endLine)
@@ -605,6 +609,7 @@ public struct MakiPreviewWebView: NSViewRepresentable {
             ]
             guard let jsonData = try? JSONSerialization.data(withJSONObject: payload),
                   let jsonStr = String(data: jsonData, encoding: .utf8) else { return }
+            renderedAICandidate = session.isShowingAICandidatePreview
             webView.evaluateJavaScript("window.renderMakiDocument(\(jsonStr));", completionHandler: nil)
         }
 
