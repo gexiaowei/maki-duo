@@ -409,6 +409,19 @@ try {
   check(Math.abs(window.scrollY - targetScrollY) <= 2, 'Preview scrollY preserved across table re-render: expected ' + targetScrollY + ', got ' + window.scrollY);
   check(spuriousScrollEvents === 0, 'No spurious previewScrolled echo emitted during table DOM reconciliation');
   check(tableWrapAfter._makiTableState.activeRowIdx === 2 && tableWrapAfter._makiTableState.activeColIdx === 1, 'Active table row/col state preserved across reconciliation');
+
+  // Deliberate Tab navigation reveals off-screen target cells without jumping to top
+  const bodyRowsAfter = tableWrapAfter.querySelectorAll('tbody tr');
+  const lastRowAbsTop = bodyRowsAfter[2].getBoundingClientRect().top + window.scrollY;
+  window.scrollTo({ top: Math.max(0, Math.round(lastRowAbsTop - window.innerHeight + 6)), behavior: 'auto' });
+  await new Promise(r => setTimeout(r, 30));
+  const row1LastCell = bodyRowsAfter[1].children[1];
+  const row2FirstCell = bodyRowsAfter[2].children[0];
+  check(row2FirstCell.getBoundingClientRect().bottom > window.innerHeight, 'Third body row starts partially below viewport fold');
+  row1LastCell.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+  await new Promise(r => setTimeout(r, 30));
+  check(row2FirstCell.getBoundingClientRect().bottom <= window.innerHeight + 2, 'Tab navigation reveals off-screen destination cell');
+  check(window.scrollY > 100, 'Tab navigation did not reset scroll to top');
 } finally {
   postBridge = origBridgeForTable;
 }

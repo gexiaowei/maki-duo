@@ -444,6 +444,14 @@
     const state = wrap._makiTableState || { activeRowIdx: 0, activeColIdx: 0, pendingFocus: null };
     wrap._makiTableState = state; // activeRowIdx: -1 = header, >=0 = tbody row index
 
+    const focusAndRevealCell = (targetCell) => {
+      if (!targetCell) return;
+      targetCell.focus({ preventScroll: true });
+      if (targetCell.scrollIntoView) {
+        targetCell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    };
+
     const commitTable = () => {
       const sLine = readStartLine();
       const eLine = readEndLine();
@@ -508,9 +516,9 @@
           const allCells = Array.from(tbl.querySelectorAll('thead th, tbody td'));
           const idx = allCells.indexOf(cell);
           if (e.shiftKey) {
-            if (idx > 0) allCells[idx - 1].focus({ preventScroll: true });
+            if (idx > 0) focusAndRevealCell(allCells[idx - 1]);
           } else if (idx >= 0 && idx + 1 < allCells.length) {
-            allCells[idx + 1].focus({ preventScroll: true });
+            focusAndRevealCell(allCells[idx + 1]);
           } else {
             appendRowAndFocus();
           }
@@ -539,7 +547,7 @@
       state.activeColIdx = 0;
       state.pendingFocus = { row: newRowIdx, col: 0 };
       commitTable();
-      if (tr.firstElementChild) tr.firstElementChild.focus({ preventScroll: true });
+      focusAndRevealCell(tr.firstElementChild);
     };
 
     tbl.querySelectorAll('th, td').forEach(bindEditableCell);
