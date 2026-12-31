@@ -521,6 +521,166 @@
   .maki-ai-btn { display: none; }
   html[data-ai-enabled="true"] .maki-ai-btn { display: inline-flex; }
 
+  .maki-inline-edit-btn { display: none; }
+  html[data-block-edit="true"]:not(.maki-export-clean) .maki-inline-edit-btn { display: inline-flex; }
+
+  /* ==============================================================
+     Preview-Mode Inline Block Editor (⌘3 Live Read & Edit)
+     ============================================================== */
+  html[data-block-edit="true"]:not(.maki-export-clean) #doc-container > [data-line-start]:not(.maki-table-wrap):not(.maki-diagram-card):not(.maki-code-card):not(.maki-block-editor) {
+    border-radius: 6px;
+    transition: box-shadow 0.12s ease, background-color 0.12s ease;
+  }
+  html[data-block-edit="true"]:not(.maki-export-clean) #doc-container > .maki-block-hovered {
+    background-color: color-mix(in srgb, var(--accent) 4.5%, transparent);
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 4.5%, transparent);
+  }
+
+  #maki-block-hover-btn {
+    display: none;
+    position: fixed;
+    z-index: 35;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 8px;
+    border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--bg) 92%, var(--card));
+    color: var(--fg-sub);
+    font-family: var(--font-body);
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition: color 0.12s ease, border-color 0.12s ease, background-color 0.12s ease, opacity 0.12s ease;
+    user-select: none;
+  }
+  #maki-block-hover-btn.visible {
+    display: inline-flex;
+  }
+  #maki-block-hover-btn:hover {
+    color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+    background: color-mix(in srgb, var(--accent) 8%, var(--bg));
+  }
+
+  .maki-block-editor {
+    margin: 0 0 1.15em 0;
+    border: 1.5px solid color-mix(in srgb, var(--accent) 58%, var(--border));
+    border-radius: 10px;
+    background: var(--card);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent), 0 8px 22px rgba(0, 0, 0, 0.07);
+    overflow: hidden;
+  }
+  .maki-block-editor-bar {
+    height: 33px;
+    padding: 0 10px 0 12px;
+    background: color-mix(in srgb, var(--card) 92%, var(--bg));
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--fg-sub);
+    user-select: none;
+  }
+  .maki-block-editor-meta {
+    font-family: var(--font-mono);
+    font-weight: 600;
+    font-size: 10.5px;
+    letter-spacing: 0.02em;
+    color: var(--fg-sub);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .maki-block-editor-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .maki-block-editor-hint {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--fg-sub);
+    opacity: 0.72;
+  }
+  .maki-mini-btn.maki-primary-btn {
+    border-color: color-mix(in srgb, var(--accent) 68%, var(--border));
+    background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .maki-mini-btn.maki-primary-btn:hover {
+    background: color-mix(in srgb, var(--accent) 22%, var(--bg));
+    border-color: var(--accent);
+  }
+  .maki-block-textarea {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    padding: 12px 14px;
+    border: none;
+    outline: none;
+    resize: none;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-mono);
+    font-size: calc(var(--base-size) * 0.93);
+    line-height: 1.62;
+    tab-size: 2;
+    caret-color: var(--accent);
+  }
+  .maki-block-textarea::placeholder {
+    color: var(--fg-sub);
+    opacity: 0.55;
+  }
+
+  #maki-append-zone {
+    display: none;
+    max-width: var(--max-width);
+    margin: -68px auto 52px auto;
+    padding: 0 32px;
+  }
+  html[data-block-edit="true"]:not(.maki-export-clean) #maki-append-zone {
+    display: block;
+  }
+  #maki-append-trigger {
+    width: 100%;
+    min-height: 42px;
+    padding: 10px 14px;
+    border: 1px dashed color-mix(in srgb, var(--border) 82%, transparent);
+    border-radius: 9px;
+    background: transparent;
+    color: var(--fg-sub);
+    font-family: var(--font-body);
+    font-size: 12.5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: text;
+    opacity: 0.42;
+    transition: opacity 0.14s ease, border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+    user-select: none;
+  }
+  #maki-append-trigger:hover,
+  #maki-append-trigger:focus-visible {
+    opacity: 1;
+    color: var(--fg);
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+    background: color-mix(in srgb, var(--accent) 4.5%, transparent);
+    outline: none;
+  }
+  #maki-append-zone.editing #maki-append-trigger {
+    display: none;
+  }
+
   #maki-ai-candidate-banner {
     display: none;
     position: sticky;
@@ -550,6 +710,10 @@
   html.maki-export-clean .maki-code-header button,
   html.maki-export-clean .maki-syntax-banner,
   html.maki-export-clean .maki-ai-btn,
+  html.maki-export-clean .maki-inline-edit-btn,
+  html.maki-export-clean #maki-block-hover-btn,
+  html.maki-export-clean #maki-append-zone,
+  html.maki-export-clean .maki-block-editor,
   html.maki-export-clean #maki-ai-candidate-banner,
   html.maki-export-clean #maki-lightbox {
     display: none !important;
@@ -566,6 +730,10 @@
     .maki-code-header button,
     .maki-syntax-banner,
     .maki-ai-btn,
+    .maki-inline-edit-btn,
+    #maki-block-hover-btn,
+    #maki-append-zone,
+    .maki-block-editor,
     #maki-ai-candidate-banner,
     #maki-lightbox {
       display: none !important;
@@ -674,6 +842,12 @@
     <span id="maki-ai-candidate-label">AI Live Preview</span>
   </div>
   <main id="doc-container"></main>
+  <div id="maki-append-zone">
+    <div id="maki-append-trigger" role="button" tabindex="0">
+      <span id="maki-append-label">Double-click or click here to add a new paragraph...</span>
+    </div>
+  </div>
+  <button type="button" id="maki-block-hover-btn" aria-label="Edit block"></button>
 
   <!-- Fullscreen Pan & Zoom Inspector -->
   <div id="maki-lightbox">

@@ -106,11 +106,15 @@ extension DocumentSession {
 
     public func applyProgrammaticReplacement(_ replacement: TextReplacement, preserveViewport: Bool = false) {
         if viewMode == .previewOnly {
-            let mutable = NSMutableString(string: markdownText)
+            let previousText = markdownText
+            let mutable = NSMutableString(string: previousText)
             if replacement.replaceRange.location >= 0,
                NSMaxRange(replacement.replaceRange) <= mutable.length {
                 mutable.replaceCharacters(in: replacement.replaceRange, with: replacement.replacementText)
                 let updated = mutable as String
+                if updated != previousText {
+                    recordPreviewUndoSnapshot(previousText)
+                }
                 markdownText = updated
                 isDirty = true
                 let maxLen = (updated as NSString).length

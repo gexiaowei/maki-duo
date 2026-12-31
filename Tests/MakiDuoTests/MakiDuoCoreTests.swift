@@ -1588,4 +1588,119 @@ struct MakiDuoCoreTests {
         expectEqual(diagInspection.enclosingDiagram?.language, "mermaid", "Detects cursor inside Mermaid fence")
         expectEqual(diagInspection.enclosingSection?.title, "订单设计", "Detects enclosing H1 section title")
     }
+
+    @Test("PreviewBlockEditor locates, replaces, deletes, and appends Markdown blocks with line-ending fidelity")
+    func previewBlockEditorOperations() {
+        let doc = """
+        # Title
+
+        First paragraph
+        second line
+
+        - item 1
+        - item 2
+
+        ```mermaid
+        flowchart LR
+          A --> B
+        ```
+        """
+
+        // 1. Locate trims trailing blank separator line (e.g. markdown-it loose list/blockquote maps)
+        let listLocated = PreviewBlockEditor.locateBlock(in: doc, startLine: 6, endLine: 8)
+        expectEqual(listLocated?.startLine, 6, "List start line")
+        expectEqual(listLocated?.endLine, 7, "Trailing blank separator line is trimmed")
+        expectEqual(listLocated?.rawMarkdown, "- item 1\n- item 2", "Exact list raw slice")
+
+        // 2. Replace heading and preserve surrounding blank lines
+        let replacedHeading = PreviewBlockEditor.replaceBlock(
+            in: doc,
+            startLine: 1,
+            endLine: 1,
+            newMarkdown: "# Updated Title\n"
+        )
+        expect(replacedHeading?.hasPrefix("# Updated Title\n\nFirst paragraph") == true, "Replaces heading without doubling newline")
+
+        // 3. No-op when content is unchanged (even with extra trailing newline)
+        expectEqual(
+            PreviewBlockEditor.replaceBlock(in: doc, startLine: 1, endLine: 1, newMarkdown: "# Title\n"),
+            nil,
+            "Unchanged block returns nil"
+        )
+
+        // 4. Preserve trailing hard-break spaces on replacement
+        let hardBreakUpdated = PreviewBlockEditor.replaceBlock(
+            in: doc,
+            startLine: 3,
+            endLine: 4,
+            newMarkdown: "Line A  \nLine B  "
+        )
+        expect(hardBreakUpdated?.contains("Line A  \nLine B  \n\n- item 1") == true, "Preserves Markdown hard-break trailing spaces")
+
+        // 5. Delete middle block cleanly collapses one blank separator line
+        let deletedPara = PreviewBlockEditor.replaceBlock(in: doc, startLine: 3, endLine: 4, newMarkdown: "   \n")
+        expectEqual(
+            deletedPara,
+            """
+            # Title
+
+            - item 1
+            - item 2
+
+            ```mermaid
+            flowchart LR
+              A --> B
+            ```
+            """,
+            "Deleting middle block leaves a single blank separator"
+        )
+
+        // 6. Delete EOF block cleanly removes preceding separator
+        let deletedDiagram = PreviewBlockEditor.replaceBlock(in: doc, startLine: 9, endLine: 12, newMarkdown: "")
+        expectEqual(
+            deletedDiagram,
+            """
+            # Title
+
+            First paragraph
+            second line
+
+            - item 1
+            - item 2
+            """,
+            "Deleting EOF block removes preceding blank line cleanly"
+        )
+
+        // 7. CRLF line-ending preservation
+        let crlfDoc = "# H1\r\n\r\nPara 1\r\n\r\nPara 2\r\n"
+        let crlfReplaced = PreviewBlockEditor.replaceBlock(
+            in: crlfDoc,
+            startLine: 3,
+            endLine: 3,
+            newMarkdown: "Line 1\nLine 2"
+        )
+        expectEqual(crlfReplaced, "# H1\r\n\r\nLine 1\r\nLine 2\r\n\r\nPara 2\r\n", "Normalizes replacement to CRLF")
+
+        // 8. Append block to non-empty, trailing-newline, and empty documents
+        expectEqual(
+            PreviewBlockEditor.appendBlock(in: "# H1\n", newMarkdown: "New paragraph\n"),
+            "# H1\n\nNew paragraph\n",
+            "Appends with blank-line separator and preserves trailing newline"
+        )
+        expectEqual(
+            PreviewBlockEditor.appendBlock(in: "# H1", newMarkdown: "New paragraph"),
+            "# H1\n\nNew paragraph",
+            "Appends cleanly when document has no trailing newline"
+        )
+        expectEqual(
+            PreviewBlockEditor.appendBlock(in: "", newMarkdown: "First block"),
+            "First block",
+            "Appends to empty document cleanly"
+        )
+        expectEqual(
+            PreviewBlockEditor.appendBlock(in: "# H1\n", newMarkdown: "   \n "),
+            nil,
+            "Ignores blank append"
+        )
+    }
 }

@@ -16,6 +16,9 @@ extension DocumentSession {
             ) {
                 applyProgrammaticReplacement(rep, preserveViewport: true)
             } else {
+                if viewMode == .previewOnly, updated != markdownText {
+                    recordPreviewUndoSnapshot(markdownText)
+                }
                 markdownText = updated
                 isDirty = true
                 analysis = MarkdownAnalyzer.analyze(updated)
@@ -114,6 +117,53 @@ extension DocumentSession {
                 location: min(selectedRange.location, (updated as NSString).length),
                 length: 0
             )
+        )
+        applyProgrammaticReplacement(rep, preserveViewport: true)
+    }
+
+    public func updateBlockFromPreview(startLine: Int, endLine: Int, newMarkdown: String) {
+        guard !isShowingAICandidatePreview,
+              viewMode == .previewOnly,
+              startLine >= 1,
+              endLine >= startLine else { return }
+        guard let updated = PreviewBlockEditor.replaceBlock(
+            in: markdownText,
+            startLine: startLine,
+            endLine: endLine,
+            newMarkdown: newMarkdown
+        ) else {
+            return
+        }
+        let fullRange = NSRange(location: 0, length: (markdownText as NSString).length)
+        let rep = MinimalTextDiff.computeMinimalReplacement(
+            from: markdownText,
+            to: updated,
+            preservingSelection: selectedRange
+        ) ?? TextReplacement(
+            replaceRange: fullRange,
+            replacementText: updated,
+            newSelectedRange: NSRange(
+                location: min(selectedRange.location, (updated as NSString).length),
+                length: 0
+            )
+        )
+        applyProgrammaticReplacement(rep, preserveViewport: true)
+    }
+
+    public func appendBlockFromPreview(newMarkdown: String) {
+        guard !isShowingAICandidatePreview, viewMode == .previewOnly else { return }
+        guard let updated = PreviewBlockEditor.appendBlock(in: markdownText, newMarkdown: newMarkdown) else {
+            return
+        }
+        let fullRange = NSRange(location: 0, length: (markdownText as NSString).length)
+        let rep = MinimalTextDiff.computeMinimalReplacement(
+            from: markdownText,
+            to: updated,
+            preservingSelection: selectedRange
+        ) ?? TextReplacement(
+            replaceRange: fullRange,
+            replacementText: updated,
+            newSelectedRange: NSRange(location: (updated as NSString).length, length: 0)
         )
         applyProgrammaticReplacement(rep, preserveViewport: true)
     }

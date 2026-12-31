@@ -97,6 +97,7 @@ private struct AuxiliaryPreviewRootView: View {
         MakiPreviewWebView(
             session: session,
             settings: settings,
+            isAuxiliaryPreview: true,
             onOpenMarkdownInNewWindow: onOpenNewMarkdown
         )
         .frame(minWidth: 460, minHeight: 420)

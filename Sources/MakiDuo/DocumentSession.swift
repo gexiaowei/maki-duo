@@ -161,6 +161,14 @@ public final class DocumentSession: Identifiable {
     public var commandToken: Int = 0
     public var pendingEditorAction: PendingEditorAction?
 
+    // Preview-mode inline block editing & document undo/redo stack
+    public var isPreviewInlineEditing: Bool = false
+    public var previewInlineFormatToken: Int = 0
+    public var pendingPreviewInlineFormatAction: String?
+    private var previewUndoStack: [String] = []
+    private var previewRedoStack: [String] = []
+    private static let maxPreviewUndoDepth = 60
+
     // In-document Find & Replace state (shared across Source, Split, and Preview modes)
     public var isFindBarPresented: Bool = false
     public var isReplaceBarExpanded: Bool = false
@@ -299,9 +307,56 @@ public final class DocumentSession: Identifiable {
 
     public func updateMarkdownFromEditor(_ newText: String) {
         guard newText != markdownText else { return }
+        clearPreviewUndoHistory()
         markdownText = newText
         isDirty = true
         scheduleAnalysis(for: newText)
+    }
+
+    // MARK: - Preview-Mode Undo / Redo
+
+    public var canPreviewUndo: Bool { !previewUndoStack.isEmpty }
+    public var canPreviewRedo: Bool { !previewRedoStack.isEmpty }
+
+    func recordPreviewUndoSnapshot(_ previousText: String) {
+        if previewUndoStack.last == previousText { return }
+        previewUndoStack.append(previousText)
+        if previewUndoStack.count > Self.maxPreviewUndoDepth {
+            previewUndoStack.removeFirst(previewUndoStack.count - Self.maxPreviewUndoDepth)
+        }
+        previewRedoStack.removeAll()
+    }
+
+    public func clearPreviewUndoHistory() {
+        previewUndoStack.removeAll()
+        previewRedoStack.removeAll()
+    }
+
+    public func performPreviewUndo() {
+        guard !isShowingAICandidatePreview, let previous = previewUndoStack.popLast() else { return }
+        previewRedoStack.append(markdownText)
+        applyPreviewUndoRedoText(previous)
+    }
+
+    public func performPreviewRedo() {
+        guard !isShowingAICandidatePreview, let next = previewRedoStack.popLast() else { return }
+        previewUndoStack.append(markdownText)
+        applyPreviewUndoRedoText(next)
+    }
+
+    private func applyPreviewUndoRedoText(_ restored: String) {
+        guard restored != markdownText else { return }
+        markdownText = restored
+        isDirty = true
+        let maxLen = (restored as NSString).length
+        let safeLoc = max(0, min(selectedRange.location, maxLen))
+        updateSelection(NSRange(location: safeLoc, length: 0))
+        analysis = MarkdownAnalyzer.analyze(restored)
+        lintReport = MarkdownLinter.lint(
+            restored,
+            baseDirectoryURL: fileURL?.deletingLastPathComponent(),
+            options: AppSettingsStore.shared.lintOptions
+        )
     }
 
     public func updateSelection(_ range: NSRange) {
@@ -370,6 +425,9 @@ public final class DocumentSession: Identifiable {
         if mode != .editorOnly {
             previousPreviewMode = mode
         }
+        if mode != .previewOnly {
+            isPreviewInlineEditing = false
+        }
         viewMode = mode
         if isFindBarPresented {
             recomputeFindMatches(preferredLocation: cursorLocation, shouldScrollToMatch: false)
@@ -383,6 +441,9 @@ public final class DocumentSession: Identifiable {
         } else {
             previousPreviewMode = viewMode
             viewMode = .editorOnly
+        }
+        if viewMode != .previewOnly {
+            isPreviewInlineEditing = false
         }
         if isFindBarPresented {
             recomputeFindMatches(preferredLocation: cursorLocation, shouldScrollToMatch: false)
@@ -437,10 +498,29 @@ public final class DocumentSession: Identifiable {
 
     public func dispatchEditorAction(_ action: PendingEditorAction) {
         if viewMode == .previewOnly {
+            if isPreviewInlineEditing, let inlineActionName = Self.previewInlineFormatActionName(for: action) {
+                pendingPreviewInlineFormatAction = inlineActionName
+                previewInlineFormatToken &+= 1
+                return
+            }
+            isPreviewInlineEditing = false
             viewMode = .split
         }
         pendingEditorAction = action
         commandToken &+= 1
+    }
+
+    private static func previewInlineFormatActionName(for action: PendingEditorAction) -> String? {
+        switch action {
+        case .toggleBold: return "bold"
+        case .toggleItalic: return "italic"
+        case .toggleUnderline: return "underline"
+        case .toggleInlineCode: return "code"
+        case .toggleStrikethrough: return "strikethrough"
+        case .toggleHighlight: return "highlight"
+        case .wrapLink: return "link"
+        default: return nil
+        }
     }
 
     public func showToast(_ text: String, isWarning: Bool? = nil) {

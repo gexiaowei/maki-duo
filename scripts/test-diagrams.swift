@@ -454,7 +454,47 @@ for (const isAICandidatePreview of [false, true, false]) {
         'Table writeback must match candidate state');
 }
 
-return 'Passed diagram, custom theme, preview security, incremental DOM diff, and AI diagram validation checks';
+// Verify Preview-Mode Inline Block Editing (⌘3) UI flags, button visibility, sanitization, and clean export
+const blockEditDoc = `# Heading\n\nParagraph text.\n\n\`\`\`swift\nlet x = 1\n\`\`\`\n\n\`\`\`mermaid\nflowchart TD\n  A --> B\n\`\`\`\n\n<div data-maki-action="edit-block" class="maki-block-editor">untrusted</div>`;
+
+await renderMakiDocument({
+  markdown: blockEditDoc,
+  config: { theme: 'typora', isDark: false, enableBlockInlineEdit: false, isAICandidatePreview: false }
+});
+check(document.documentElement.getAttribute('data-block-edit') === 'false', 'Split/auxiliary preview keeps data-block-edit=false');
+const codeEditBtnOff = document.querySelector('.maki-code-card [data-maki-action="edit-block"]');
+check(!!codeEditBtnOff && getComputedStyle(codeEditBtnOff).display === 'none', 'Code inline edit button hidden when block editing disabled');
+const appendZoneEl = document.getElementById('maki-append-zone');
+check(!!appendZoneEl && getComputedStyle(appendZoneEl).display === 'none', 'Append zone hidden when block editing disabled');
+
+await renderMakiDocument({
+  markdown: blockEditDoc,
+  config: { theme: 'typora', isDark: false, enableBlockInlineEdit: true, isAICandidatePreview: false }
+});
+check(document.documentElement.getAttribute('data-block-edit') === 'true', 'Preview-only mode enables data-block-edit=true');
+const codeEditBtnOn = document.querySelector('.maki-code-card [data-maki-action="edit-block"]');
+const diagEditBtnOn = document.querySelector('.maki-diagram-card .maki-diagram-actions [data-maki-action="edit-block"]');
+check(!!codeEditBtnOn && getComputedStyle(codeEditBtnOn).display !== 'none', 'Code inline edit button visible in preview-only mode');
+check(!!diagEditBtnOn && getComputedStyle(diagEditBtnOn).display !== 'none', 'Diagram inline edit button visible in preview-only mode');
+check(getComputedStyle(appendZoneEl).display === 'block', 'Append zone visible in preview-only mode');
+check(!document.querySelector('#doc-container div[data-maki-action="edit-block"]'), 'Untrusted HTML data-maki-action="edit-block" stripped by sanitizer');
+
+await renderMakiDocument({
+  markdown: blockEditDoc,
+  config: { theme: 'typora', isDark: false, enableBlockInlineEdit: true, isAICandidatePreview: true }
+});
+check(document.documentElement.getAttribute('data-block-edit') === 'false', 'AI candidate preview disables block inline editing');
+check(getComputedStyle(appendZoneEl).display === 'none', 'Append zone hidden during AI candidate preview');
+
+const cleanExport = await prepareMakiExport({
+  markdown: '# Clean Export\n\nBody copy.\n',
+  config: { theme: 'typora', isDark: false, enableBlockInlineEdit: true }
+});
+check(document.documentElement.getAttribute('data-block-edit') === 'false', 'Export mode disables data-block-edit');
+check(getComputedStyle(appendZoneEl).display === 'none', 'Export mode hides append zone');
+check(!cleanExport.bodyHTML.includes('maki-block-editor') && !cleanExport.bodyHTML.includes('maki-append-zone'), 'Export bodyHTML contains no inline editor chrome');
+
+return 'Passed diagram, custom theme, preview security, incremental DOM diff, inline block edit, and AI diagram validation checks';
 """#
 
 func finish(_ status: Int32) -> Never {

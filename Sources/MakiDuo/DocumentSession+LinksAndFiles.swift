@@ -126,6 +126,7 @@ extension DocumentSession {
             forwardStack.removeAll()
         }
 
+        clearPreviewUndoHistory()
         fileURL = targetURL
         markdownText = content
         hasExternalFileConflict = false
@@ -352,6 +353,7 @@ extension DocumentSession {
         }
 
         if !isDirty {
+            clearPreviewUndoHistory()
             markdownText = diskText
             recordDiskBaseline(for: url, content: diskText)
             hasExternalFileConflict = false
@@ -384,6 +386,7 @@ extension DocumentSession {
         }
         do {
             let diskText = try String(contentsOf: url, encoding: .utf8)
+            clearPreviewUndoHistory()
             markdownText = diskText
             recordDiskBaseline(for: url, content: diskText)
             isDirty = false
@@ -486,6 +489,7 @@ extension DocumentSession {
         if fileURL == nil, let prevStagingID = draft.resolvedUntitledStagingSessionID {
             assetManager.adoptStagedAssets(fromPreviousSessionID: prevStagingID)
         }
+        clearPreviewUndoHistory()
         markdownText = draft.markdownText
         isDirty = true
         persistCurrentDraftSynchronously()

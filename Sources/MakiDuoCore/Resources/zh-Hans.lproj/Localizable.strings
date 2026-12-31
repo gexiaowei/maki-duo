@@ -964,6 +964,13 @@
 "preview.ai_repair" = "AI 修复";
 "preview.ai_repair_tip" = "根据引擎报错自动修复此图表语法";
 "preview.ai_candidate_banner" = "AI 预览";
+"preview.block_edit.edit" = "编辑";
+"preview.block_edit.edit_tip" = "就地编辑此块源码（双击）";
+"preview.block_edit.done" = "完成";
+"preview.block_edit.cancel" = "取消";
+"preview.block_edit.append_placeholder" = "点击或双击此处添加新段落…";
+"preview.block_edit.new_block" = "新段落";
+"preview.block_edit.textarea_placeholder" = "在此输入 Markdown…（⌘↵ 保存，Esc 取消）";
 
 "ai.backend.local_cli" = "本地 Agent";
 "ai.backend.openai_http" = "通用 API";

@@ -40,7 +40,14 @@
     diagramWaiting: 'Waiting for valid diagram syntax...',
     diagramSyntaxPrefix: 'Syntax hint: ',
     plantumlNotFound: 'Local plantuml command not found',
-    invalidRegex: 'Invalid regular expression'
+    invalidRegex: 'Invalid regular expression',
+    editBlock: 'Edit',
+    editBlockTip: 'Edit block Markdown (Double-click)',
+    editDone: 'Done',
+    editCancel: 'Cancel',
+    appendBlockPlaceholder: 'Click or double-click here to add a new block...',
+    newBlockTag: 'NEW BLOCK',
+    editTextareaPlaceholder: 'Write Markdown here... (⌘↵ to save, Esc to cancel)'
   };
 
   function t(key) {
@@ -58,6 +65,14 @@
     if (zOut) zOut.title = t('zoomOut');
     const zIn = document.getElementById('lb-zoom-in-btn');
     if (zIn) zIn.title = t('zoomIn');
+    const appendLabel = document.getElementById('maki-append-label');
+    if (appendLabel) appendLabel.textContent = t('appendBlockPlaceholder');
+    const hoverBtn = document.getElementById('maki-block-hover-btn');
+    if (hoverBtn) {
+      hoverBtn.innerHTML = `${MAKI_ICONS.edit}<span>${escapeHTML(t('editBlock'))}</span>`;
+      hoverBtn.title = t('editBlockTip');
+      hoverBtn.setAttribute('aria-label', t('editBlockTip'));
+    }
   }
 
   // Maki Duo "Optical Duotone" Vector Icon System (Indigo structure + Cyan-Teal optical accent, matching Nano Banana toolbar icons!)
@@ -69,6 +84,7 @@
     ai:       `<svg class="maki-ico" viewBox="0 0 16 16"><path d="M6.8 2.5C7 5.2 7.8 6 10.5 6.2 7.8 6.4 7 7.2 6.8 9.9 6.6 7.2 5.8 6.4 3.1 6.2 5.8 6 6.6 5.2 6.8 2.5z"/><path class="accent-fill" d="M12.2 8.8c.15 1.4.55 1.8 1.95 1.95-1.4.15-1.8.55-1.95 1.95-.15-1.4-.55-1.8-1.95-1.95 1.4-.15 1.8-.55 1.95-1.95z"/></svg>`,
     copy:     `<svg class="maki-ico" viewBox="0 0 16 16"><path d="M10.8 5.2V3.8a1.6 1.6 0 0 0-1.6-1.6H3.8a1.6 1.6 0 0 0-1.6 1.6v5.4a1.6 1.6 0 0 0 1.6 1.6h1.4"/><rect class="accent-fill" x="5.3" y="5.3" width="8.2" height="8.2" rx="1.8"/></svg>`,
     file:     `<svg class="maki-ico" viewBox="0 0 16 16"><path d="M9.5 2.2H4.4a1.4 1.4 0 0 0-1.4 1.4v8.8a1.4 1.4 0 0 0 1.4 1.4h7.2a1.4 1.4 0 0 0 1.4-1.4V5.7L9.5 2.2z"/><path class="accent-fill" d="M9.3 2.3v3.5h3.5z"/></svg>`,
+    edit:     `<svg class="maki-ico" viewBox="0 0 16 16"><path d="M11.2 2.4l2.4 2.4-7.8 7.8-3 .6.6-3 7.8-7.8z"/><path class="accent" d="M9.7 3.9l2.4 2.4M2.8 13.4h10.4"/></svg>`,
     check:    `<svg class="maki-ico" viewBox="0 0 16 16"><path class="accent" d="M3.3 8.4l3.1 3.1 6.3-6.6"/></svg>`,
     info:     `<svg class="maki-ico" viewBox="0 0 16 16" style="stroke:currentColor"><circle cx="8" cy="8" r="5.8"/><path d="M8 7.4v3.7M8 5.1h.01"/></svg>`,
     tip:      `<svg class="maki-ico" viewBox="0 0 16 16" style="stroke:currentColor"><path d="M6.1 11.4h3.8M6.6 13.4h2.8M8 2.3a4.2 4.2 0 0 0-2.5 7.6c.45.35.7.85.7 1.4h3.6c0-.55.25-1.05.7-1.4A4.2 4.2 0 0 0 8 2.3z"/></svg>`,
@@ -93,12 +109,15 @@
     enableNomnoml: true,
     plantUMLMode: 'local_cli',
     plantUMLServer: '',
-    enableTableInlineEdit: true
+    enableTableInlineEdit: true,
+    enableBlockInlineEdit: false
   };
   let renderSeq = 0;
   let diagramSlotSeq = 0;
   let lastRenderEnvKey = '';
   let activeInternalStamp = '';
+  let currentSourceMarkdown = '';
+  let currentSourceLines = [];
   let suppressUserScrollReportUntil = 0;
   let lastReportedPreviewLine = 1.0;
   let previewScrollRafPending = false;
@@ -225,6 +244,19 @@
     return defaultImageRule(tokens, idx, options, env, self);
   };
 
+  // Indented code blocks also carry source-line metadata for scroll sync & inline block editing
+  const defaultCodeBlockRule = md.renderer.rules.code_block || function(tokens, idx, options, env, self) {
+    return self.renderToken(tokens, idx, options);
+  };
+  md.renderer.rules.code_block = function(tokens, idx, options, env, self) {
+    const token = tokens[idx];
+    const html = defaultCodeBlockRule(tokens, idx, options, env, self);
+    if (token.map && /^<pre\b/i.test(html)) {
+      return html.replace(/^<pre\b/i, `<pre data-line-start="${token.map[0] + 1}" data-line-end="${token.map[1]}"`);
+    }
+    return html;
+  };
+
   // Custom fence renderer: Diagram Engines vs Highlighted Engineering Code Blocks
   md.renderer.rules.fence = function(tokens, idx) {
     const token = tokens[idx];
@@ -263,6 +295,7 @@
               <button type="button" class="maki-mini-btn" data-maki-action="copy-png" data-slot="${slotId}">${MAKI_ICONS.image}<span>PNG</span></button>
               <button type="button" class="maki-mini-btn" data-maki-action="copy-svg" data-slot="${slotId}">${MAKI_ICONS.code}<span>SVG</span></button>
               <button type="button" class="maki-mini-btn maki-ai-btn" data-maki-action="ai-diagram-edit" title="${escapeHTML(t('aiEditTip'))}">${MAKI_ICONS.ai}<span>${escapeHTML(t('aiEdit'))}</span></button>
+              <button type="button" class="maki-mini-btn maki-inline-edit-btn" data-maki-action="edit-block" title="${escapeHTML(t('editBlockTip'))}">${MAKI_ICONS.edit}<span>${escapeHTML(t('editBlock'))}</span></button>
               <button type="button" class="maki-mini-btn" data-maki-action="jump-line" data-line="${startLine}">${MAKI_ICONS.locate}<span>${escapeHTML(t('source'))}</span></button>
             </div>
           </div>
@@ -271,6 +304,7 @@
             <span style="display:inline-flex;align-items:center;gap:6px;">${MAKI_ICONS.warning}<span id="errmsg-${slotId}"></span></span>
             <div style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0;">
               <button type="button" class="maki-mini-btn maki-ai-btn" data-maki-action="ai-diagram-repair" title="${escapeHTML(t('aiRepairTip'))}">${MAKI_ICONS.ai}<span>${escapeHTML(t('aiRepair'))}</span></button>
+              <button type="button" class="maki-mini-btn maki-inline-edit-btn" data-maki-action="edit-block" title="${escapeHTML(t('editBlockTip'))}">${MAKI_ICONS.edit}<span>${escapeHTML(t('editBlock'))}</span></button>
               <button type="button" class="maki-mini-btn" data-maki-action="jump-line" data-line="${startLine}">${MAKI_ICONS.locate}<span>${escapeHTML(t('locate'))}</span></button>
             </div>
           </div>
@@ -303,7 +337,10 @@
       <div class="maki-code-card"${stampAttr} data-line-start="${startLine}" data-line-end="${endLine}">
         <div class="maki-code-header">
           <span class="maki-code-lang">${escapeHTML(langDisplay)} ${pathChip}</span>
-          <button type="button" class="maki-mini-btn" data-maki-action="copy-code" data-raw="${encodedRaw}">${MAKI_ICONS.copy}<span>${escapeHTML(t('copy'))}</span></button>
+          <div class="maki-diagram-actions">
+            <button type="button" class="maki-mini-btn maki-inline-edit-btn" data-maki-action="edit-block" title="${escapeHTML(t('editBlockTip'))}">${MAKI_ICONS.edit}<span>${escapeHTML(t('editBlock'))}</span></button>
+            <button type="button" class="maki-mini-btn" data-maki-action="copy-code" data-raw="${encodedRaw}">${MAKI_ICONS.copy}<span>${escapeHTML(t('copy'))}</span></button>
+          </div>
         </div>
         <pre><code class="hljs">${highlighted}</code></pre>
       </div>`;
@@ -503,13 +540,17 @@
       };
       cell.addEventListener('mousedown', activateCell);
       cell.addEventListener('click', activateCell);
-      cell.addEventListener('focus', activateCell);
+      cell.addEventListener('focus', () => {
+        activateCell();
+        notifyInlineEditState(true);
+      });
 
       cell.addEventListener('input', () => {
         cell.dataset.dirty = 'true';
       });
 
       cell.addEventListener('blur', () => {
+        notifyInlineEditState(false);
         if (cell.dataset.dirty === 'true') {
           commitTable();
         }
@@ -1468,9 +1509,10 @@
         el.classList.contains('maki-diagram-card') ||
         el.classList.contains('maki-code-card') ||
         el.classList.contains('maki-table-wrap') ||
-        el.classList.contains('maki-table-toolbar')
+        el.classList.contains('maki-table-toolbar') ||
+        el.classList.contains('maki-block-editor')
       )) {
-        el.classList.remove('maki-diagram-card', 'maki-code-card', 'maki-table-wrap', 'maki-table-toolbar');
+        el.classList.remove('maki-diagram-card', 'maki-code-card', 'maki-table-wrap', 'maki-table-toolbar', 'maki-block-editor');
       }
 
       const attrs = Array.from(el.attributes);
@@ -1764,8 +1806,12 @@
       customCSS: '',
       diagramAccent: null,
       diagramCanvas: null,
-      isAICandidatePreview: false
+      isAICandidatePreview: false,
+      enableBlockInlineEdit: false
     }, payload.config || {});
+
+    currentSourceMarkdown = payload.markdown || '';
+    currentSourceLines = splitSourceLines(currentSourceMarkdown);
 
     const htmlEl = document.documentElement;
     if (currentConfig.htmlLang) {
@@ -1774,11 +1820,14 @@
     applyStaticLocalizedLabels();
     const effectiveDark = (currentConfig.forceDark || currentConfig.theme === 'nord') ? true : !!currentConfig.isDark;
     currentConfig.isDark = effectiveDark;
+    const isExportClean = htmlEl.classList.contains('maki-export-clean');
+    const blockEditEnabled = !!(currentConfig.enableBlockInlineEdit && !currentConfig.isAICandidatePreview && !isExportClean);
 
     htmlEl.setAttribute('data-theme', currentConfig.theme || 'typora');
     htmlEl.setAttribute('data-dark', effectiveDark ? 'true' : 'false');
     htmlEl.setAttribute('data-ai-enabled', currentConfig.enableAI ? 'true' : 'false');
     htmlEl.setAttribute('data-ai-candidate', currentConfig.isAICandidatePreview ? 'true' : 'false');
+    htmlEl.setAttribute('data-block-edit', blockEditEnabled ? 'true' : 'false');
     const aiBannerLabel = document.getElementById('maki-ai-candidate-label');
     if (aiBannerLabel) {
       aiBannerLabel.textContent = t('aiCandidateBanner');
@@ -1808,7 +1857,6 @@
 
     if (window.mermaid) DiagramTheme.configureMermaid(effectiveDark);
 
-    const isExportClean = htmlEl.classList.contains('maki-export-clean');
     const envKey = [
       currentConfig.theme || 'typora',
       effectiveDark ? '1' : '0',
@@ -1841,6 +1889,10 @@
     if (activeFindMarks.length > 0) {
       clearMakiFindMarks();
     }
+
+    teardownActiveBlockEditorForRender();
+    suppressNextInlineOpenUntilRender = false;
+    clearHoveredBlock();
 
     const container = document.getElementById('doc-container');
     activeInternalStamp = mintInternalStamp();
@@ -2217,6 +2269,9 @@
         if (line > 0) postBridge({ type: 'aiRepairDiagram', line: line, error: rawErr });
       } else if (act === 'copy-code') {
         copyRawCode(actionBtn);
+      } else if (act === 'edit-block') {
+        const blockEl = findEditableTopLevelBlock(actionBtn);
+        if (blockEl) openInlineBlockEditor(blockEl);
       }
       return;
     }
@@ -2235,10 +2290,586 @@
   });
 
   document.addEventListener('dblclick', (e) => {
+    if (!e.isTrusted) return;
     const stage = e.target.closest('[data-maki-dblaction="lightbox"]');
-    if (!stage || !e.isTrusted) return;
-    window.openDiagramLightbox(stage.dataset.slot || '', stage.dataset.label || '');
+    if (stage) {
+      window.openDiagramLightbox(stage.dataset.slot || '', stage.dataset.label || '');
+      return;
+    }
+    if (!isBlockInlineEditAllowed()) return;
+    if (e.target.closest(
+      'button, input, a, textarea, select, [contenteditable="true"], ' +
+      '.maki-table-wrap, .maki-diagram-card, .maki-code-header, ' +
+      '.maki-block-editor, #maki-lightbox, #maki-block-hover-btn'
+    )) {
+      return;
+    }
+    const blockEl = findEditableTopLevelBlock(e.target);
+    if (!blockEl) {
+      if (e.target === document.body || e.target === document.documentElement || e.target === docContainerEl) {
+        openAppendBlockEditor();
+      }
+      return;
+    }
+    const sel = window.getSelection && window.getSelection();
+    if (sel && sel.removeAllRanges) sel.removeAllRanges();
+    openInlineBlockEditor(blockEl);
   });
+
+  // ==============================================================
+  // Preview-Mode Inline Block Editor (⌘3 Live Read & Edit)
+  // ==============================================================
+  let activeBlockEditor = null;
+  let hoveredBlockEl = null;
+  let inlineEditActiveReported = false;
+  let suppressNextInlineOpenUntilRender = false;
+
+  function notifyInlineEditState(active) {
+    const next = !!active;
+    if (next === inlineEditActiveReported) return;
+    inlineEditActiveReported = next;
+    postBridge({ type: 'inlineEditState', active: next });
+  }
+
+  function splitSourceLines(text) {
+    if (!text) return [];
+    return String(text).replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+  }
+
+  function isBlockInlineEditAllowed() {
+    return !!(
+      currentConfig.enableBlockInlineEdit &&
+      !currentConfig.isAICandidatePreview &&
+      !document.documentElement.classList.contains('maki-export-clean')
+    );
+  }
+
+  function extractRawBlockSlice(startLine, endLine) {
+    const total = currentSourceLines.length;
+    if (total === 0 || !startLine || startLine < 1 || startLine > total) {
+      return null;
+    }
+    const s = Math.max(1, Math.min(startLine, total));
+    let e = Math.max(s, Math.min(endLine || s, total));
+    while (e > s && currentSourceLines[e - 1].trim() === '') {
+      e -= 1;
+    }
+    return {
+      startLine: s,
+      endLine: e,
+      raw: currentSourceLines.slice(s - 1, e).join('\n')
+    };
+  }
+
+  function findEditableTopLevelBlock(target) {
+    const container = document.getElementById('doc-container');
+    if (!container || !target || !target.closest) return null;
+    let node = target.nodeType === Node.ELEMENT_NODE ? target : target.parentElement;
+    while (node && node.parentElement && node.parentElement !== container) {
+      node = node.parentElement;
+    }
+    if (!node || node.parentElement !== container) return null;
+    if (node.classList.contains('maki-table-wrap') || node.classList.contains('maki-block-editor')) {
+      return null;
+    }
+    const startLine = parseInt(node.dataset.lineStart || '0', 10);
+    const endLine = parseInt(node.dataset.lineEnd || '0', 10);
+    if (!startLine || startLine < 1 || !endLine || endLine < startLine) return null;
+    return node;
+  }
+
+  function describeBlockLabel(blockEl, startLine, endLine) {
+    const rangeTag = startLine === endLine ? ('L' + startLine) : ('L' + startLine + '–' + endLine);
+    if (!blockEl) return t('newBlockTag');
+    const tag = (blockEl.tagName || '').toUpperCase();
+    let kind = 'MARKDOWN';
+    if (/^H[1-6]$/.test(tag)) kind = tag;
+    else if (blockEl.classList.contains('maki-diagram-card')) kind = (blockEl.dataset.engine || 'DIAGRAM').toUpperCase();
+    else if (blockEl.classList.contains('maki-code-card') || tag === 'PRE') kind = 'CODE';
+    else if (blockEl.classList.contains('maki-callout')) kind = 'CALLOUT';
+    else if (tag === 'BLOCKQUOTE') kind = 'QUOTE';
+    else if (tag === 'UL' || tag === 'OL') kind = 'LIST';
+    else if (tag === 'HR') kind = 'DIVIDER';
+    return `${kind} · ${rangeTag}`;
+  }
+
+  function isCodeLikeBlock(blockEl) {
+    if (!blockEl) return false;
+    const tag = (blockEl.tagName || '').toUpperCase();
+    return (
+      blockEl.classList.contains('maki-diagram-card') ||
+      blockEl.classList.contains('maki-code-card') ||
+      tag === 'PRE'
+    );
+  }
+
+  function autoResizeTextarea(ta) {
+    if (!ta) return;
+    ta.style.height = 'auto';
+    ta.style.height = Math.max(44, ta.scrollHeight) + 'px';
+  }
+
+  function replaceTextareaRange(ta, start, end, replacement, selectStart, selectEnd) {
+    ta.focus();
+    ta.setSelectionRange(start, end);
+    let inserted = false;
+    try {
+      inserted = document.execCommand('insertText', false, replacement);
+    } catch (_) {
+      inserted = false;
+    }
+    if (!inserted) {
+      ta.setRangeText(replacement, start, end, 'end');
+    }
+    if (typeof selectStart === 'number' && typeof selectEnd === 'number') {
+      ta.setSelectionRange(selectStart, selectEnd);
+    }
+    autoResizeTextarea(ta);
+  }
+
+  function toggleInlineWrapInTextarea(ta, openMarker, closeMarker) {
+    const start = ta.selectionStart;
+    const end = ta.selectionEnd;
+    const val = ta.value;
+    const selected = val.slice(start, end);
+    const openLen = openMarker.length;
+    const closeLen = closeMarker.length;
+
+    if (
+      start >= openLen &&
+      val.slice(start - openLen, start) === openMarker &&
+      val.slice(end, end + closeLen) === closeMarker
+    ) {
+      replaceTextareaRange(ta, start - openLen, end + closeLen, selected, start - openLen, end - openLen);
+      return;
+    }
+    if (
+      selected.length >= openLen + closeLen &&
+      selected.startsWith(openMarker) &&
+      selected.endsWith(closeMarker)
+    ) {
+      const unwrapped = selected.slice(openLen, selected.length - closeLen);
+      replaceTextareaRange(ta, start, end, unwrapped, start, start + unwrapped.length);
+      return;
+    }
+    const wrapped = openMarker + selected + closeMarker;
+    replaceTextareaRange(ta, start, end, wrapped, start + openLen, start + openLen + selected.length);
+  }
+
+  window.applyMakiInlineFormat = function(actionName) {
+    if (!activeBlockEditor || activeBlockEditor.closed || !activeBlockEditor.textarea) return false;
+    const ta = activeBlockEditor.textarea;
+    switch (actionName) {
+      case 'bold':
+        toggleInlineWrapInTextarea(ta, '**', '**');
+        return true;
+      case 'italic':
+        toggleInlineWrapInTextarea(ta, '*', '*');
+        return true;
+      case 'underline':
+        toggleInlineWrapInTextarea(ta, '<u>', '</u>');
+        return true;
+      case 'code':
+        toggleInlineWrapInTextarea(ta, '`', '`');
+        return true;
+      case 'strikethrough':
+        toggleInlineWrapInTextarea(ta, '~~', '~~');
+        return true;
+      case 'highlight':
+        toggleInlineWrapInTextarea(ta, '==', '==');
+        return true;
+      case 'link': {
+        const start = ta.selectionStart;
+        const end = ta.selectionEnd;
+        const selected = ta.value.slice(start, end);
+        const label = selected || 'link';
+        const urlPlaceholder = 'https://';
+        const replacement = `[${label}](${urlPlaceholder})`;
+        const urlStart = start + 1 + label.length + 2;
+        replaceTextareaRange(ta, start, end, replacement, urlStart, urlStart + urlPlaceholder.length);
+        return true;
+      }
+      default:
+        return false;
+    }
+  };
+
+  function clearHoveredBlock() {
+    if (hoveredBlockEl) {
+      hoveredBlockEl.classList.remove('maki-block-hovered');
+      hoveredBlockEl = null;
+    }
+    const btn = document.getElementById('maki-block-hover-btn');
+    if (btn) btn.classList.remove('visible');
+  }
+
+  function positionHoverEditButton(blockEl) {
+    const btn = document.getElementById('maki-block-hover-btn');
+    if (!btn || !blockEl || !blockEl.isConnected || activeBlockEditor || !isBlockInlineEditAllowed()) {
+      clearHoveredBlock();
+      return;
+    }
+    const rect = blockEl.getBoundingClientRect();
+    if (rect.bottom < 8 || rect.top > window.innerHeight - 8 || rect.width < 16) {
+      btn.classList.remove('visible');
+      return;
+    }
+    btn.classList.add('visible');
+    const btnRect = btn.getBoundingClientRect();
+    const top = Math.max(8, Math.min(window.innerHeight - btnRect.height - 8, rect.top + 2));
+    const left = Math.max(8, Math.min(window.innerWidth - btnRect.width - 10, rect.right - btnRect.width + 4));
+    btn.style.top = Math.round(top) + 'px';
+    btn.style.left = Math.round(left) + 'px';
+  }
+
+  function setHoveredBlock(blockEl) {
+    if (blockEl === hoveredBlockEl) {
+      if (blockEl) positionHoverEditButton(blockEl);
+      return;
+    }
+    if (hoveredBlockEl) hoveredBlockEl.classList.remove('maki-block-hovered');
+    hoveredBlockEl = blockEl;
+    if (hoveredBlockEl) {
+      hoveredBlockEl.classList.add('maki-block-hovered');
+      positionHoverEditButton(hoveredBlockEl);
+    } else {
+      const btn = document.getElementById('maki-block-hover-btn');
+      if (btn) btn.classList.remove('visible');
+    }
+  }
+
+  function teardownActiveBlockEditorForRender() {
+    if (!activeBlockEditor) return;
+    const state = activeBlockEditor;
+    state.closed = true;
+    activeBlockEditor = null;
+    if (state.editorEl && state.editorEl.parentNode) {
+      state.editorEl.parentNode.removeChild(state.editorEl);
+    }
+    if (state.blockEl) {
+      state.blockEl.style.display = state.originalDisplay || '';
+    }
+    if (state.isAppend) {
+      const zone = document.getElementById('maki-append-zone');
+      if (zone) zone.classList.remove('editing');
+    }
+    notifyInlineEditState(false);
+  }
+
+  function buildBlockEditorCard({ metaText, initialValue, spellcheck, onCommit, onCancel }) {
+    const editorEl = document.createElement('div');
+    editorEl.className = 'maki-block-editor';
+
+    const bar = document.createElement('div');
+    bar.className = 'maki-block-editor-bar';
+
+    const meta = document.createElement('span');
+    meta.className = 'maki-block-editor-meta';
+    meta.innerHTML = `${MAKI_ICONS.edit}<span>${escapeHTML(metaText)}</span>`;
+
+    const actions = document.createElement('div');
+    actions.className = 'maki-block-editor-actions';
+
+    const hint = document.createElement('span');
+    hint.className = 'maki-block-editor-hint';
+    hint.textContent = '⌘↵ · Esc';
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'maki-mini-btn';
+    cancelBtn.textContent = t('editCancel');
+    cancelBtn.addEventListener('mousedown', (e) => { e.preventDefault(); });
+    cancelBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      onCancel();
+    });
+
+    const doneBtn = document.createElement('button');
+    doneBtn.type = 'button';
+    doneBtn.className = 'maki-mini-btn maki-primary-btn';
+    doneBtn.innerHTML = `${MAKI_ICONS.check}<span>${escapeHTML(t('editDone'))}</span>`;
+    doneBtn.addEventListener('mousedown', (e) => { e.preventDefault(); });
+    doneBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      onCommit();
+    });
+
+    actions.appendChild(hint);
+    actions.appendChild(cancelBtn);
+    actions.appendChild(doneBtn);
+    bar.appendChild(meta);
+    bar.appendChild(actions);
+
+    const ta = document.createElement('textarea');
+    ta.className = 'maki-block-textarea';
+    ta.value = initialValue;
+    ta.rows = Math.max(1, initialValue.split('\n').length);
+    ta.spellcheck = !!spellcheck;
+    ta.placeholder = t('editTextareaPlaceholder');
+
+    editorEl.appendChild(bar);
+    editorEl.appendChild(ta);
+
+    let isComposing = false;
+    ta.addEventListener('compositionstart', () => { isComposing = true; });
+    ta.addEventListener('compositionend', () => { isComposing = false; });
+    ta.addEventListener('input', () => { autoResizeTextarea(ta); });
+
+    ta.addEventListener('keydown', (e) => {
+      if (isComposing || e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onCancel();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        onCommit();
+        return;
+      }
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const start = ta.selectionStart;
+        const end = ta.selectionEnd;
+        const val = ta.value;
+        if (!e.shiftKey && start === end) {
+          replaceTextareaRange(ta, start, end, '  ', start + 2, start + 2);
+        } else {
+          const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+          const blockSlice = val.slice(lineStart, end);
+          const lines = blockSlice.split('\n');
+          const transformed = lines.map((line) => {
+            if (e.shiftKey) {
+              if (line.startsWith('  ')) return line.slice(2);
+              if (line.startsWith('\t')) return line.slice(1);
+              return line;
+            }
+            return '  ' + line;
+          });
+          const joined = transformed.join('\n');
+          replaceTextareaRange(ta, lineStart, end, joined, lineStart, lineStart + joined.length);
+        }
+      }
+    });
+
+    ta.addEventListener('blur', () => {
+      onCommit();
+    });
+
+    return { editorEl, textarea: ta };
+  }
+
+  function closeActiveBlockEditor(shouldCommit) {
+    if (!activeBlockEditor || activeBlockEditor.closed) return;
+    const state = activeBlockEditor;
+    state.closed = true;
+    activeBlockEditor = null;
+
+    const newVal = state.textarea.value;
+
+    if (state.editorEl && state.editorEl.parentNode) {
+      state.editorEl.parentNode.removeChild(state.editorEl);
+    }
+    if (state.blockEl) {
+      state.blockEl.style.display = state.originalDisplay || '';
+    }
+    if (state.isAppend) {
+      const zone = document.getElementById('maki-append-zone');
+      if (zone) zone.classList.remove('editing');
+    }
+    notifyInlineEditState(false);
+
+    if (!shouldCommit) return;
+
+    if (state.isAppend) {
+      if (newVal.trim().length > 0) {
+        suppressNextInlineOpenUntilRender = true;
+        setTimeout(() => { suppressNextInlineOpenUntilRender = false; }, 180);
+        postBridge({ type: 'appendBlock', markdown: newVal });
+      }
+      return;
+    }
+
+    const trimmedNewVal = newVal.replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\n+$/, '');
+    if (trimmedNewVal !== state.initialValue) {
+      suppressNextInlineOpenUntilRender = true;
+      setTimeout(() => { suppressNextInlineOpenUntilRender = false; }, 180);
+      postBridge({
+        type: 'updateBlock',
+        startLine: state.startLine,
+        endLine: state.endLine,
+        markdown: newVal
+      });
+    }
+  }
+
+  function openInlineBlockEditor(blockEl) {
+    if (!isBlockInlineEditAllowed() || suppressNextInlineOpenUntilRender || !blockEl || !blockEl.isConnected) return;
+    if (activeBlockEditor) {
+      const wasSameBlock = (activeBlockEditor.blockEl === blockEl);
+      closeActiveBlockEditor(true);
+      if (wasSameBlock) return;
+    }
+    if (!blockEl.isConnected) return;
+
+    const rawStart = parseInt(blockEl.dataset.lineStart || '0', 10);
+    const rawEnd = parseInt(blockEl.dataset.lineEnd || '0', 10);
+    const slice = extractRawBlockSlice(rawStart, rawEnd);
+    if (!slice) return;
+
+    clearHoveredBlock();
+
+    const originalDisplay = blockEl.style.display;
+    const { editorEl, textarea } = buildBlockEditorCard({
+      metaText: describeBlockLabel(blockEl, slice.startLine, slice.endLine),
+      initialValue: slice.raw,
+      spellcheck: !isCodeLikeBlock(blockEl),
+      onCommit: () => closeActiveBlockEditor(true),
+      onCancel: () => closeActiveBlockEditor(false)
+    });
+
+    activeBlockEditor = {
+      closed: false,
+      isAppend: false,
+      blockEl,
+      originalDisplay,
+      editorEl,
+      textarea,
+      startLine: slice.startLine,
+      endLine: slice.endLine,
+      initialValue: slice.raw
+    };
+
+    blockEl.style.display = 'none';
+    blockEl.parentNode.insertBefore(editorEl, blockEl.nextSibling);
+    autoResizeTextarea(textarea);
+    notifyInlineEditState(true);
+
+    textarea.focus({ preventScroll: true });
+    const endPos = textarea.value.length;
+    textarea.setSelectionRange(endPos, endPos);
+    editorEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  function openAppendBlockEditor() {
+    if (!isBlockInlineEditAllowed()) return;
+    if (activeBlockEditor) {
+      const wasAppend = activeBlockEditor.isAppend;
+      closeActiveBlockEditor(true);
+      if (wasAppend) return;
+    }
+
+    const zone = document.getElementById('maki-append-zone');
+    if (!zone) return;
+
+    clearHoveredBlock();
+    zone.classList.add('editing');
+
+    const { editorEl, textarea } = buildBlockEditorCard({
+      metaText: t('newBlockTag'),
+      initialValue: '',
+      spellcheck: true,
+      onCommit: () => closeActiveBlockEditor(true),
+      onCancel: () => closeActiveBlockEditor(false)
+    });
+
+    activeBlockEditor = {
+      closed: false,
+      isAppend: true,
+      blockEl: null,
+      originalDisplay: '',
+      editorEl,
+      textarea,
+      startLine: 0,
+      endLine: 0,
+      initialValue: ''
+    };
+
+    zone.appendChild(editorEl);
+    autoResizeTextarea(textarea);
+    notifyInlineEditState(true);
+    textarea.focus({ preventScroll: true });
+    editorEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  // Hover affordance & append-zone event listeners
+  const docContainerEl = document.getElementById('doc-container');
+  const blockHoverBtn = document.getElementById('maki-block-hover-btn');
+  const appendTriggerEl = document.getElementById('maki-append-trigger');
+
+  if (docContainerEl) {
+    docContainerEl.addEventListener('mousemove', (e) => {
+      if (!isBlockInlineEditAllowed() || activeBlockEditor) {
+        if (hoveredBlockEl) clearHoveredBlock();
+        return;
+      }
+      const blockEl = findEditableTopLevelBlock(e.target);
+      if (
+        !blockEl ||
+        blockEl.classList.contains('maki-diagram-card') ||
+        blockEl.classList.contains('maki-code-card')
+      ) {
+        if (hoveredBlockEl) clearHoveredBlock();
+        return;
+      }
+      setHoveredBlock(blockEl);
+    }, { passive: true });
+
+    docContainerEl.addEventListener('mouseleave', (e) => {
+      if (blockHoverBtn && e.relatedTarget && (e.relatedTarget === blockHoverBtn || blockHoverBtn.contains(e.relatedTarget))) {
+        return;
+      }
+      clearHoveredBlock();
+    });
+  }
+
+  if (blockHoverBtn) {
+    blockHoverBtn.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+    });
+    blockHoverBtn.addEventListener('click', (e) => {
+      if (!e.isTrusted || !hoveredBlockEl) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const target = hoveredBlockEl;
+      openInlineBlockEditor(target);
+    });
+    blockHoverBtn.addEventListener('mouseleave', (e) => {
+      if (hoveredBlockEl && e.relatedTarget && hoveredBlockEl.contains(e.relatedTarget)) {
+        return;
+      }
+      clearHoveredBlock();
+    });
+  }
+
+  if (appendTriggerEl) {
+    appendTriggerEl.addEventListener('click', (e) => {
+      if (!e.isTrusted) return;
+      openAppendBlockEditor();
+    });
+    appendTriggerEl.addEventListener('dblclick', (e) => {
+      if (!e.isTrusted) return;
+      openAppendBlockEditor();
+    });
+    appendTriggerEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openAppendBlockEditor();
+      }
+    });
+  }
+
+  window.addEventListener('scroll', () => {
+    if (hoveredBlockEl) clearHoveredBlock();
+  }, { passive: true });
+  window.addEventListener('resize', () => {
+    if (hoveredBlockEl) positionHoverEditButton(hoveredBlockEl);
+    if (activeBlockEditor && activeBlockEditor.textarea) {
+      autoResizeTextarea(activeBlockEditor.textarea);
+    }
+  }, { passive: true });
 
   function jumpToSource(line) {
     postBridge({ type: 'jumpToLine', line: line });
@@ -2381,6 +3012,9 @@
 
   // Export pipeline helper: renders full document in clean export mode, awaits all diagrams/images/fonts, and returns exact dimensions & HTML
   window.prepareMakiExport = async function(payload) {
+    teardownActiveBlockEditorForRender();
+    suppressNextInlineOpenUntilRender = false;
+    clearHoveredBlock();
     activeFindPayload = null;
     clearMakiFindMarks();
     document.documentElement.classList.add('maki-export-clean');
