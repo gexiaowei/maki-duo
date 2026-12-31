@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Maki Duo（手卷双生）— 为程序设计而生的 macOS 双屏 Markdown 编辑器</title>
-  <meta name="description" content="原生 macOS 双屏 Markdown 编辑器。全离线 Mermaid / Graphviz / PlantUML / KaTeX 渲染，一键导出 PDF 长卷、单文件 HTML 与 2x 长图，专为架构方案与技术评审打造。">
+  <meta name="description" content="原生 macOS 双屏 Markdown 编辑器。全离线 Mermaid / Graphviz / PlantUML / KaTeX 渲染，一键导出 PDF 长卷、单文件 HTML 与 2x 长图，专为架构方案与技术评审打造；可选接入本机 AI Agent，一键重排版、智能配图、润色与翻译。">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#07080d">
   <meta property="og:title" content="Maki Duo（手卷双生）">
@@ -310,6 +310,25 @@
     .card:hover { border-color: var(--border-strong); }
     .card:hover::before { opacity: 1; }
     .card.span-2 { grid-column: span 2; }
+    .card.span-3 { grid-column: 1 / -1; }
+    .card.ai-card { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 32px; align-items: center; padding: 30px; }
+    .card.ai-card h3 { margin-top: 0; }
+    .card.ai-card .ai-new { font: 600 11px var(--mono); letter-spacing: .08em; color: #0b0c12; background: linear-gradient(90deg, #9a8cff, #35dcc6); padding: 2px 8px; border-radius: 999px; }
+    .ai-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+    .ai-tags span { font: 500 12.5px var(--mono); color: #d7d8e6; padding: 5px 11px; border-radius: 999px; background: rgba(116,113,245,.14); border: 1px solid rgba(160,155,255,.28); }
+    .il-ai { height: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+    .il-ai .ai-head { display: flex; align-items: center; gap: 8px; font: 600 12px var(--mono); color: #d7d8e6; }
+    .il-ai .ai-head i { width: 8px; height: 8px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 0 3px rgba(53,220,198,.18); }
+    .il-ai .ai-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .il-ai .ai-chips span { font: 500 11.5px var(--mono); color: var(--muted); padding: 4px 10px; border-radius: 8px; background: rgba(255,255,255,.05); border: 1px solid var(--border); }
+    .il-ai .ai-chips span.on { color: #fff; background: rgba(116,113,245,.26); border-color: rgba(160,155,255,.55); }
+    .il-ai .ai-diff { font: 12px/1.7 var(--mono); border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
+    .il-ai .ai-diff div { padding: 1px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .il-ai .ai-diff .del { background: rgba(255,95,109,.12); color: #ff9aa4; }
+    .il-ai .ai-diff .add { background: rgba(53,220,198,.12); color: #7ff0e0; }
+    .il-ai .ai-act { display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 600 11.5px var(--mono); color: var(--dim); }
+    .il-ai .ai-act b { font-weight: 600; color: #0b0c12; background: linear-gradient(90deg, #9a8cff, #35dcc6); padding: 4px 12px; border-radius: 8px; }
+    @media (max-width: 960px) { .card.ai-card { grid-template-columns: 1fr; gap: 20px; } }
     .card h3 { margin: 22px 0 8px; font-size: 19px; letter-spacing: -.01em; font-weight: 650; display: flex; align-items: center; gap: 10px; }
     .card p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.65; }
     .card kbd, .kbd {
@@ -787,6 +806,35 @@
         </div>
 
         <div class="bento">
+          <!-- AI -->
+          <article class="card span-3 ai-card reveal">
+            <div>
+              <h3><span data-i18n="feat.ai.t">AI 写作助手</span><span class="ai-new" data-i18n="feat.ai.new">NEW</span></h3>
+              <p data-i18n="feat.ai.d">侧栏里让 AI 帮你重排版、生成图表、润色与翻译。所有改动先以差异形式呈现，逐条接受或保留原文，预览与副屏实时同步；图表在本机校验能否渲染后才会写入。</p>
+              <div class="ai-tags">
+                <span data-i18n="feat.ai.tag1">本机 Codex / Claude / ACP Agent</span>
+                <span data-i18n="feat.ai.tag2">兼容 OpenAI 的 API</span>
+                <span data-i18n="feat.ai.tag3">Key 存入 macOS 钥匙串</span>
+              </div>
+            </div>
+            <div class="illus il-ai" aria-hidden="true">
+              <div class="ai-head"><i></i><span data-i18n="feat.ai.mock.head">AI 助手</span></div>
+              <div class="ai-chips">
+                <span class="on" data-i18n="feat.ai.mock.c1">重新排版</span>
+                <span data-i18n="feat.ai.mock.c2">智能图表</span>
+                <span data-i18n="feat.ai.mock.c3">润色</span>
+                <span data-i18n="feat.ai.mock.c4">翻译</span>
+              </div>
+              <div class="ai-diff">
+                <div class="del">- 订单服务 的 接口  设计</div>
+                <div class="add">+ ## 订单服务接口设计</div>
+                <div class="del">- 创建订单，扣减库存,调用支付</div>
+                <div class="add">+ 1. 创建订单 2. 扣减库存 3. 调用支付</div>
+              </div>
+              <div class="ai-act"><span data-i18n="feat.ai.mock.hint">已接受 2 / 2 处修改</span><b data-i18n="feat.ai.mock.btn">应用</b></div>
+            </div>
+          </article>
+
           <!-- Diagrams -->
           <article class="card span-2 reveal">
             <div class="illus il-diagrams" aria-hidden="true">
@@ -1046,12 +1094,13 @@
           <h2 data-i18n="faq.head">常见问题</h2>
         </div>
         <div class="faq reveal">
-          <details><summary data-i18n="faq.q1">需要联网吗？</summary><p data-i18n="faq.a1">不需要。渲染引擎、字体和样式全部内置，编辑、预览和导出都在本机完成。只有你主动启用图床上传或企业 PlantUML Server 时才会访问网络。</p></details>
+          <details><summary data-i18n="faq.q1">需要联网吗？</summary><p data-i18n="faq.a1">不需要。渲染引擎、字体和样式全部内置，编辑、预览和导出都在本机完成。只有你主动启用图床上传、企业 PlantUML Server 或使用云端 AI 接口时才会访问网络。</p></details>
           <details><summary data-i18n="faq.q2">支持哪些系统？</summary><p data-i18n-html="faq.a2">macOS 14 Sonoma 及以上，提供 Apple Silicon（<code>arm64</code>）与 Intel（<code>x86_64</code>）独立安装包，请按你的 Mac 芯片选择对应版本。</p></details>
           <details><summary data-i18n="faq.q3">该下载哪个版本？</summary><p data-i18n="faq.a3">M1 / M2 / M3 / M4 等 M 系列芯片的 Mac 选 Apple Silicon 版，较早的 Intel 处理器 Mac 选 Intel 版。不确定的话，打开左上角苹果菜单 › 关于本机，看「芯片」或「处理器」一栏。</p></details>
           <details><summary data-i18n="faq.q4">PlantUML 怎么用？</summary><p data-i18n-html="faq.a4">默认调用本机的 <code>plantuml</code> 命令行（例如 <code>brew install plantuml</code>），文稿内容不会离开你的电脑。也可以在设置里改用企业内网的 PlantUML Server。</p></details>
           <details><summary data-i18n="faq.q5">怎么校验下载文件？</summary><p data-i18n-html="faq.a5">每个 Release 都附带 <code>SHA256SUMS.txt</code>，下载后在同目录执行 <code>shasum -a 256 -c SHA256SUMS.txt</code> 即可。</p></details>
           <details><summary data-i18n="faq.q6">免费吗？</summary><p data-i18n-html="faq.a6">免费，并以 MIT 协议开源。源码在 <a href="https://github.com/gexiaowei/maki-duo">GitHub</a>，欢迎提 Issue 和 PR。</p></details>
+          <details><summary data-i18n="faq.q7">AI 助手会上传我的文稿吗？</summary><p data-i18n="faq.a7">AI 助手是可选功能，默认不会发送任何内容。只有你主动在侧栏发起任务时，相关文稿才会发送给你自己配置的本机 Agent（Codex、Claude、ACP 等）或兼容 OpenAI 的 API；API Key 保存在 macOS 钥匙串中。</p></details>
         </div>
       </div>
     </section>
@@ -1099,7 +1148,7 @@
     // ---------- 中英双语切换 ----------
     const SITE_I18N_EN = {
       'doc.title': 'Maki Duo — Dual-Pane macOS Markdown Editor for Software Design',
-      'doc.desc': 'Native macOS dual-pane Markdown editor. Offline Mermaid, Graphviz, PlantUML, and KaTeX rendering, plus 1-click continuous PDF, single-file HTML, and 2x Retina PNG export.',
+      'doc.desc': 'Native macOS dual-pane Markdown editor. Offline Mermaid, Graphviz, PlantUML, and KaTeX rendering, 1-click continuous PDF, single-file HTML, and 2x Retina PNG export, plus an optional AI assistant for re-layout, diagrams, polishing, and translation.',
       'brand.sub': 'Dual-Pane Markdown',
       'nav.features': 'Features',
       'nav.export': 'Export',
@@ -1133,6 +1182,19 @@
       'engines.label': 'BUILT-IN ENGINES · 100% OFFLINE RENDERING',
       'feat.head': 'Everything a technical RFC needs,<br><span class="grad-text">built right in.</span>',
       'feat.sub': 'Not just another generic note app. Every detail is shaped around the real engineering loop: draft → diagram → design review.',
+      'feat.ai.t': 'AI Writing Assistant',
+      'feat.ai.new': 'NEW',
+      'feat.ai.d': 'Ask AI from the side panel to re-layout, diagram, polish, or translate your document. Every change arrives as a reviewable diff — accept hunks one by one or keep the original — with the preview and second display updating live. Diagrams are validated locally before they are written.',
+      'feat.ai.tag1': 'Local Codex / Claude / ACP agents',
+      'feat.ai.tag2': 'OpenAI-compatible API',
+      'feat.ai.tag3': 'Keys stored in macOS Keychain',
+      'feat.ai.mock.head': 'AI Assistant',
+      'feat.ai.mock.c1': 'Re-layout',
+      'feat.ai.mock.c2': 'Smart Diagram',
+      'feat.ai.mock.c3': 'Polish',
+      'feat.ai.mock.c4': 'Translate',
+      'feat.ai.mock.hint': 'Accepted 2 / 2 changes',
+      'feat.ai.mock.btn': 'Apply',
       'feat.c1.t': 'Diagrams Are First-Class Citizens',
       'feat.c1.d': 'Flowcharts, sequence diagrams, ER models, state machines, dependency graphs, and mindmaps — describe them in text and inspect them instantly. Crisp contrast in light & dark themes, double-click pan & zoom lightbox, and 1-click 2x PNG or SVG copy.',
       'feat.c2.t': 'Bidirectional Scroll Sync',
@@ -1189,7 +1251,7 @@
       'key.k8.d': 'Dim surrounding paragraphs while writing',
       'faq.head': 'Frequently Asked Questions',
       'faq.q1': 'Does it require an internet connection?',
-      'faq.a1': 'No. All diagram engines, math fonts, and styles are bundled inside the app. Editing, previewing, and exporting run completely offline unless you explicitly enable an image host or a remote PlantUML server.',
+      'faq.a1': 'No. All diagram engines, math fonts, and styles are bundled inside the app. Editing, previewing, and exporting run completely offline unless you explicitly enable an image host, a remote PlantUML server, or a cloud AI API.',
       'faq.q2': 'Which macOS versions are supported?',
       'faq.a2': 'macOS 14 Sonoma or later, with dedicated native packages for Apple Silicon (<code>arm64</code>) and Intel (<code>x86_64</code>).',
       'faq.q3': 'Which build should I download?',
@@ -1200,6 +1262,8 @@
       'faq.a5': 'Every GitHub Release includes <code>SHA256SUMS.txt</code>. Run <code>shasum -a 256 -c SHA256SUMS.txt</code> in your Downloads folder to verify.',
       'faq.q6': 'Is Maki Duo free?',
       'faq.a6': 'Yes — 100% free and open source under the MIT License on <a href="https://github.com/gexiaowei/maki-duo">GitHub</a>. Issues and PRs are welcome.',
+      'faq.q7': 'Does the AI assistant upload my documents?',
+      'faq.a7': 'The AI assistant is optional and sends nothing by default. Content is sent only when you start a task from the side panel, and only to the local agent (Codex, Claude, ACP, …) or OpenAI-compatible API you configured. API keys live in the macOS Keychain.',
       'dl.head': 'Write in prose.<br><span class="grad-text">Diagrams live beside it.</span>',
       'dl.sub': 'Download, drag into Applications, and double-click any <code>.md</code> file to start drafting your next architecture spec.',
       'dl.rec': 'Recommended for your Mac',
