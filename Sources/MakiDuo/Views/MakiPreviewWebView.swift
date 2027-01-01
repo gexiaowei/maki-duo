@@ -665,7 +665,9 @@ public struct MakiPreviewWebView: NSViewRepresentable {
 
             case "aiEditDiagram":
                 if let line = body["line"] as? Int {
-                    session.jumpEditorToOneBasedLine(line)
+                    if session.viewMode != .previewOnly {
+                        session.jumpEditorToOneBasedLine(line)
+                    }
                     session.aiStudio.present(
                         in: session,
                         preferredScenario: .smartDiagram,
@@ -676,7 +678,9 @@ public struct MakiPreviewWebView: NSViewRepresentable {
             case "aiRepairDiagram":
                 if let line = body["line"] as? Int {
                     let rawErr = (body["error"] as? String) ?? ""
-                    session.jumpEditorToOneBasedLine(line)
+                    if session.viewMode != .previewOnly {
+                        session.jumpEditorToOneBasedLine(line)
+                    }
                     session.aiStudio.present(
                         in: session,
                         preferredScenario: .smartDiagram,
