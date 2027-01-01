@@ -78,44 +78,73 @@ public struct ExportSheetView: View {
                 }
             }
 
-            // Grouped Native Form Options
-            Form {
+            // Grouped Options
+            VStack(alignment: .leading, spacing: 14) {
                 if local.format == .pdf {
-                    Section(L10n.tr("export.sheet.section_pagination")) {
-                        Picker(L10n.tr("export.sheet.layout"), selection: $bindableLocal.pdfPagination) {
-                            ForEach(PDFPaginationStyle.allCases) { style in
-                                Text(style.displayName).tag(style)
+                    optionSection(title: L10n.tr("export.sheet.section_pagination")) {
+                        optionRow(L10n.tr("export.sheet.layout")) {
+                            Picker(L10n.tr("export.sheet.layout"), selection: $bindableLocal.pdfPagination) {
+                                ForEach(PDFPaginationStyle.allCases) { style in
+                                    Text(style.displayName).tag(style)
+                                }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.radioGroup)
+                            .horizontalRadioGroupLayout()
+                            .fixedSize()
+                        }
+                    }
+                }
+
+                optionSection(title: L10n.tr("export.sheet.section_options")) {
+                    optionRow(L10n.tr("export.sheet.theme")) {
+                        Picker(L10n.tr("export.sheet.theme"), selection: $bindableLocal.themeSelectionID) {
+                            Text(L10n.tr("export.sheet.current_theme", settings.resolvedActiveTheme.displayName)).tag("")
+                            Divider()
+                            ForEach(settings.allThemeCatalogItems) { item in
+                                Text(item.source == .cssFile ? "\(item.name) (CSS)" : item.name).tag(item.id)
                             }
                         }
-                        .pickerStyle(.radioGroup)
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .buttonStyle(.borderless)
+                        .frame(maxWidth: 260, alignment: .trailing)
                     }
-                }
 
-                Section(L10n.tr("export.sheet.section_options")) {
-                    Picker(L10n.tr("export.sheet.theme"), selection: $bindableLocal.themeSelectionID) {
-                        Text(L10n.tr("export.sheet.current_theme", settings.resolvedActiveTheme.displayName)).tag("")
-                        Divider()
-                        ForEach(settings.allThemeCatalogItems) { item in
-                            Text(item.source == .cssFile ? "\(item.name) (CSS)" : item.name).tag(item.id)
+                    rowDivider
+
+                    optionRow(L10n.tr("export.sheet.appearance")) {
+                        Picker(L10n.tr("export.sheet.appearance"), selection: $bindableLocal.colorAppearance) {
+                            ForEach(ExportColorAppearance.allCases) { mode in
+                                Text(mode.displayName).tag(mode)
+                            }
                         }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .fixedSize()
                     }
 
-                    Picker(L10n.tr("export.sheet.appearance"), selection: $bindableLocal.colorAppearance) {
-                        ForEach(ExportColorAppearance.allCases) { mode in
-                            Text(mode.displayName).tag(mode)
-                        }
+                    rowDivider
+
+                    optionRow(
+                        L10n.tr("export.sheet.include_toc"),
+                        disabled: session.analysis.outline.isEmpty
+                    ) {
+                        Toggle(L10n.tr("export.sheet.include_toc"), isOn: $bindableLocal.includeTableOfContents)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
                     }
-                    .pickerStyle(.segmented)
 
-                    Toggle(L10n.tr("export.sheet.include_toc"), isOn: $bindableLocal.includeTableOfContents)
-                        .disabled(session.analysis.outline.isEmpty)
+                    rowDivider
 
-                    Toggle(L10n.tr("export.sheet.open_after"), isOn: $bindableLocal.openAfterExport)
+                    optionRow(L10n.tr("export.sheet.open_after")) {
+                        Toggle(L10n.tr("export.sheet.open_after"), isOn: $bindableLocal.openAfterExport)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                    }
                 }
             }
-            .formStyle(.grouped)
-            .scrollDisabled(true)
-            .frame(height: local.format == .pdf ? 276 : 202)
+            .disabled(local.isExporting)
 
             if let errorMessage = local.errorMessage {
                 HStack(spacing: 6) {
@@ -174,6 +203,55 @@ public struct ExportSheetView: View {
         }
         .padding(20)
         .frame(width: 480)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func optionSection<Content: View>(
+        title: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(.primary)
+                .padding(.leading, 4)
+
+            VStack(spacing: 0) {
+                content()
+            }
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.primary.opacity(0.035))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(Color.primary.opacity(0.09), lineWidth: 0.75)
+            )
+        }
+    }
+
+    private func optionRow<Control: View>(
+        _ title: String,
+        disabled: Bool = false,
+        @ViewBuilder control: () -> Control
+    ) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text(title)
+                .font(.system(size: 13))
+                .foregroundStyle(disabled ? .tertiary : .primary)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            control()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .frame(minHeight: 38)
+        .disabled(disabled)
+    }
+
+    private var rowDivider: some View {
+        Divider()
+            .padding(.horizontal, 12)
     }
 
     private func formatCard(_ fmt: ExportFormat) -> some View {
