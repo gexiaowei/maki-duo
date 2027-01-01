@@ -1313,6 +1313,38 @@ struct MakiDuoCoreTests {
         expectEqual(streamedFinal, "PONG_OK", "Local CLI streaming pipes stdin and captures stdout cleanly")
 
         // 2b. End-to-end Persistent JSON-RPC 2.0 tests: Codex App-Server (`codex app-server --stdio`) & Standard ACP
+        expectEqual(
+            AIJSONRPCStdioClient.resolveClientVersion(from: ["CFBundleShortVersionString": "1.3.1"]),
+            "1.3.1",
+            "Reads JSON-RPC clientInfo.version from CFBundleShortVersionString"
+        )
+        expectEqual(
+            AIJSONRPCStdioClient.resolveClientVersion(from: ["CFBundleShortVersionString": "  1.4.0\n"]),
+            "1.4.0",
+            "Trims whitespace when resolving JSON-RPC clientInfo.version"
+        )
+        expectEqual(
+            AIJSONRPCStdioClient.resolveClientVersion(from: ["CFBundleShortVersionString": "   "]),
+            AIJSONRPCStdioClient.fallbackClientVersion,
+            "Falls back when CFBundleShortVersionString is blank"
+        )
+        expectEqual(
+            AIJSONRPCStdioClient.resolveClientVersion(from: [:]),
+            AIJSONRPCStdioClient.fallbackClientVersion,
+            "Falls back when CFBundleShortVersionString is missing"
+        )
+        expectEqual(
+            AIJSONRPCStdioClient.resolveClientVersion(from: nil),
+            AIJSONRPCStdioClient.fallbackClientVersion,
+            "Falls back when Info.plist dictionary is nil"
+        )
+        expectEqual(
+            AIJSONRPCStdioClient.currentClientVersion,
+            AIJSONRPCStdioClient.fallbackClientVersion,
+            "Uses dev fallback version outside packaged .app bundles"
+        )
+
+        let expectedClientVersion = AIJSONRPCStdioClient.currentClientVersion
         let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("maki-rpc-test-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
         defer {
@@ -1339,6 +1371,11 @@ struct MakiDuoCoreTests {
             req_id = msg.get("id")
             if method == "initialize":
                 init_count += 1
+                client_version = msg.get("params", {}).get("clientInfo", {}).get("version", "")
+                if client_version != "\(expectedClientVersion)":
+                    sys.stdout.write(json.dumps({"id": req_id, "error": {"code": -32602, "message": f"unexpected clientInfo.version: {client_version}"}}) + "\\n")
+                    sys.stdout.flush()
+                    continue
                 sys.stdout.write(json.dumps({"id": req_id, "result": {"userAgent": "mock"}}) + "\\n")
                 sys.stdout.flush()
             elif method == "thread/start":
@@ -1437,6 +1474,11 @@ struct MakiDuoCoreTests {
                 perm_denied = (outcome == "cancelled")
                 continue
             if method == "initialize":
+                client_version = msg.get("params", {}).get("clientInfo", {}).get("version", "")
+                if client_version != "\(expectedClientVersion)":
+                    sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": f"unexpected clientInfo.version: {client_version}"}}) + "\\n")
+                    sys.stdout.flush()
+                    continue
                 sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": req_id, "result": {"protocolVersion": 1}}) + "\\n")
                 sys.stdout.flush()
             elif method == "session/new":

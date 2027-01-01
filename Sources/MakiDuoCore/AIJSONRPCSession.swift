@@ -70,6 +70,25 @@ public final class AIJSONRPCDaemonPool: @unchecked Sendable {
 // MARK: - Stateful JSON-RPC 2.0 Stdio Client
 
 public final class AIJSONRPCStdioClient: @unchecked Sendable {
+    public static let fallbackClientVersion = "0.0.0-dev"
+
+    /// Resolves the app version reported in JSON-RPC `initialize` handshakes from the `.app` bundle's
+    /// `CFBundleShortVersionString`, falling back to `fallbackClientVersion` in non-bundled dev/test runs.
+    public static var currentClientVersion: String {
+        guard Bundle.main.bundleURL.pathExtension == "app" else {
+            return fallbackClientVersion
+        }
+        return resolveClientVersion(from: Bundle.main.infoDictionary)
+    }
+
+    public static func resolveClientVersion(from infoDictionary: [String: Any]?) -> String {
+        guard let raw = infoDictionary?["CFBundleShortVersionString"] as? String else {
+            return fallbackClientVersion
+        }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? fallbackClientVersion : trimmed
+    }
+
     private struct ActiveTurnHandler {
         let dialect: AIJSONRPCDialect
         let promptRequestID: Int?
@@ -252,6 +271,7 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
 
         let label = (dialect == .standardACP) ? "ACP" : "Codex Server"
         onStatus(L10n.tr("ai.status.connecting_cli", label))
+        let clientVersion = Self.currentClientVersion
 
         switch dialect {
         case .codexAppServer:
@@ -261,7 +281,7 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
                     "clientInfo": [
                         "name": "MakiDuo",
                         "title": "Maki Duo",
-                        "version": "1.3.0"
+                        "version": clientVersion
                     ]
                 ],
                 timeoutSeconds: 15
@@ -276,7 +296,7 @@ public final class AIJSONRPCStdioClient: @unchecked Sendable {
                     "clientCapabilities": [:] as [String: Any],
                     "clientInfo": [
                         "name": "MakiDuo",
-                        "version": "1.3.0"
+                        "version": clientVersion
                     ]
                 ],
                 timeoutSeconds: 20
